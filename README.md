@@ -3,13 +3,13 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-brightgreen.svg)](https://www.minecraft.net/) [![NeoForge](https://img.shields.io/badge/NeoForge-orange.svg)](https://neoforged.net/) [![License](https://img.shields.io/badge/License-GPL--3.0-lightgrey.svg)](https://www.gnu.org/licenses/gpl-3.0.html) [![Version](https://img.shields.io/github/v/release/ZeroG-Network-PTY-LTD/NeoEssentials?label=Version)](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases) [![Discord](https://img.shields.io/discord/709351422088708196?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/dUGAQF2Mga)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrwhiteflamesyt)
 
-> NeoEssentials is a comprehensive, config-driven essentials mod for Minecraft NeoForge 1.21.1 servers (this is the primary development branch — see [`26.1.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.1.x) for the pinned Minecraft 26.1-26.1.2 build, or [`26.2.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.2.x) for the pinned Minecraft 26.2 build). It provides 100+ commands, GUI tools, advanced administration, a real-time web dashboard, animated tablist, full localization support, and a PlaceholderAPI system — all managed by modular JSON config files.
+> NeoEssentials is a comprehensive, config-driven essentials mod for Minecraft NeoForge 1.21.1 servers (this is the primary development branch, see [`26.1.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.1.x) for the pinned Minecraft 26.1-26.1.2 build, [`26.2.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.2.x) for the pinned Minecraft 26.2 build, or [`26.3.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.3.x) for the pinned Minecraft 26.3 build). It provides 100+ commands, GUI tools, advanced administration, a real-time web dashboard, animated tablist, full localization support, and a PlaceholderAPI system, all managed by modular JSON config files.
 
 ## 🌟 Overview
 
 NeoEssentials brings essential server management, player utilities, and advanced admin features to NeoForge servers. All features are strictly documented and driven by config files for reliability and transparency.
 
-**Server-Side Only**: No client install required — works with vanilla clients.  
+**Server-Side Only**: No client install required, works with vanilla clients.  
 **100+ Commands**: Covers all major server functions, utilities, and moderation.  
 **Modern UI**: GUI commands, color code support, animated tablist, and web dashboard.
 
@@ -27,7 +27,7 @@ NeoEssentials brings essential server management, player utilities, and advanced
 - **API & Placeholder System**: `{neoessentials_*}` PlaceholderAPI tokens, stat placeholders (deaths, kills, playtime), custom expansion API, and REST API endpoints.
 - **Tablist System**: Animated header/footer, per-group/per-player overrides, hex/gradient/rainbow colors, fake player entries, layout config, and full PlaceholderAPI support.
 - **Sidebar Scoreboard System**: Config-driven named boards with conditions, animation, per-group/per-player overrides, a persisted toggle, and true per-viewer rendering.
-- **Leaderboard System**: `/leaderboard` (`/lb`) ranks money, any vanilla-tracked stat, or custom admin-defined boards — config-driven, with a `LeaderboardAPI` for other mods and a hologram generator.
+- **Leaderboard System**: `/leaderboard` (`/lb`) ranks money, any vanilla-tracked stat, or custom admin-defined boards, config-driven, with a `LeaderboardAPI` for other mods and a hologram generator.
 - **Localization System**: Set the server language with one config line (`"language": "fr_fr"`). Supports 9 built-in languages with `en_us` fallback for missing keys.
 
 ## 📖 Documentation
@@ -58,11 +58,11 @@ Start at [Home](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/wiki/Home
 ### Installation
 1. Download the latest release [![Version](https://img.shields.io/github/v/release/ZeroG-Network-PTY-LTD/NeoEssentials?label=Version)](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases)
 2. Place the JAR file in your server's `mods` folder
-3. Start your server — config files are auto-generated
+3. Start your server, config files are auto-generated
 4. Configure permissions and features as needed
 5. Reload with `/neoessentials reload` to apply changes without restarting
 
-### Essential Configuration Files (Split Config Mode — Recommended)
+### Essential Configuration Files (Split Config Mode, Recommended)
 ```
 config/neoessentials/
 ├── main.json           # Modules, logging, localization, permissions settings, kits settings, economy settings
@@ -122,9 +122,9 @@ See [APISystem](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/wiki/APIS
 ## 🔗 Integration & Compatibility
 
 - **LuckPerms** and **FTB Ranks** supported for permission management
-- **Server-Side Only** — no client mod required
+- **Server-Side Only**: no client mod required
 - **Vanilla Client Support**
-- **Performance Optimized** — dirty-check caching for tablist team packets, configurable refresh intervals
+- **Performance Optimized**: dirty-check caching for tablist team packets, configurable refresh intervals
 
 ## 🛠️ Development
 
