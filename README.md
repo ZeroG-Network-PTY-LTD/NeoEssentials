@@ -172,3 +172,7 @@ NeoEssentials is licensed under the GNU General Public License v3.0 (or later). 
 **🌟 Ready to enhance your server? Download NeoEssentials and give your players the essential tools they need!**
 
 *Made with ❤️ for the Minecraft community*
+
+### A note on AI assistance
+
+Parts of this project, including code, documentation, and this README, are developed with the help of AI coding assistants, directed and reviewed by the maintainer. We're disclosing this openly rather than hiding it.
