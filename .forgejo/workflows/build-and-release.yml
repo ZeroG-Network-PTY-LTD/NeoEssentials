@@ -36,9 +36,12 @@ name: Build & Release Jar (Forgejo)
 # Also optionally mirrors every release onto GitHub too (see the "Mirror release to GitHub"
 # step), since README/CurseForge/Modrinth links point at GitHub Releases and nothing else
 # publishes there now that CI moved off GitHub Actions entirely (there are no .github/workflows
-# left in this repo). That step needs its own repo secret, GITHUB_RELEASE_TOKEN - a GitHub
+# left in this repo). That step needs its own repo secret, GH_RELEASE_TOKEN - a GitHub
 # Personal Access Token (classic "repo" scope, or fine-grained with "Contents: Read and write"
-# on this repo) - add it the same way, via Settings > Actions > Secrets. It's best-effort: if
+# on this repo) - add it the same way, via Settings > Actions > Secrets. Named GH_ rather than
+# GITHUB_ because Forgejo (like GitHub Actions) reserves the GITHUB_ prefix for its own
+# built-in secrets/variables and rejects a custom secret name that starts with it. It's
+# best-effort: if
 # the secret is unset or the GitHub API call fails, the step logs a warning and the job still
 # succeeds, since the Forgejo release above is the real source of truth, this is only a
 # convenience mirror.
@@ -291,7 +294,7 @@ jobs:
       - name: Mirror release to GitHub
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
           GH_API: https://api.github.com
           GH_REPO: ZeroG-Network-PTY-LTD/NeoEssentials
           TAG: ${{ env.TAG }}
@@ -303,7 +306,7 @@ jobs:
           JAR_NAME: ${{ steps.jar.outputs.name }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "GITHUB_RELEASE_TOKEN not set - skipping GitHub release mirror."
+            echo "GH_RELEASE_TOKEN not set - skipping GitHub release mirror."
             exit 0
           fi
 
