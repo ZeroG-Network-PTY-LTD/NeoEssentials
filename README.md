@@ -56,7 +56,7 @@ Start at [Home](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/wiki/Home
 ## 🚀 Quick Start
 
 ### Installation
-1. Download the latest release [![Version](https://img.shields.io/github/v/release/ZeroG-Network-PTY-LTD/NeoEssentials?label=Version)](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases)
+1. Download the latest release [![Version](https://img.shields.io/github/v/release/ZeroG-Network-PTY-LTD/NeoEssentials?label=Version)](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases), or grab the newest dev build directly from [git.zerognetwork.co.za](https://git.zerognetwork.co.za/ZeroG-Network-PTY-LTD/NeoEssentials/releases)
 2. Place the JAR file in your server's `mods` folder
 3. Start your server, config files are auto-generated
 4. Configure permissions and features as needed

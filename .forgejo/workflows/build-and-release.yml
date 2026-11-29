@@ -32,6 +32,16 @@ name: Build & Release Jar (Forgejo)
 # Forgejo's own built-in Actions token isn't used for this, for the same reason GitHub's
 # workflow uses a dedicated CI_BUILD_NUMBER_PAT instead of the default GITHUB_TOKEN: the
 # default token doesn't reliably have the needed permissions.
+#
+# Also optionally mirrors every release onto GitHub too (see the "Mirror release to GitHub"
+# step), since README/CurseForge/Modrinth links point at GitHub Releases and nothing else
+# publishes there now that CI moved off GitHub Actions entirely (there are no .github/workflows
+# left in this repo). That step needs its own repo secret, GITHUB_RELEASE_TOKEN - a GitHub
+# Personal Access Token (classic "repo" scope, or fine-grained with "Contents: Read and write"
+# on this repo) - add it the same way, via Settings > Actions > Secrets. It's best-effort: if
+# the secret is unset or the GitHub API call fails, the step logs a warning and the job still
+# succeeds, since the Forgejo release above is the real source of truth, this is only a
+# convenience mirror.
 
 on:
   push:
@@ -269,6 +279,105 @@ jobs:
               break
             fi
             echo "Attempt $attempt: PATCH body -> HTTP $patch_code, retrying..."
+            sleep $((RANDOM % 5 + 1))
+          done
+
+      # Mirrors the release above onto GitHub too (see the top-of-file comment for why). Uses
+      # the same TAG and the same get-or-create-with-retry pattern as the Forgejo release just
+      # above, for the same reason: up to 4 branches can race to create the same tagged release
+      # within the same UTC hour. Every failure path here logs a warning and exits 0 rather than
+      # failing the job - a broken or missing GitHub mirror must never take down the real
+      # (Forgejo) release, which already succeeded by the time this step runs.
+      - name: Mirror release to GitHub
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_RELEASE_TOKEN }}
+          GH_API: https://api.github.com
+          GH_REPO: ZeroG-Network-PTY-LTD/NeoEssentials
+          TAG: ${{ env.TAG }}
+          TITLE: ${{ env.TITLE }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          JAR_PATH: ${{ steps.jar.outputs.path }}
+          JAR_NAME: ${{ steps.jar.outputs.name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "GITHUB_RELEASE_TOKEN not set - skipping GitHub release mirror."
+            exit 0
+          fi
+
+          LINE="- \`$BRANCH\`: commit $SHA (build $BUILD_NUMBER)"
+
+          release_id=""
+          for attempt in 1 2 3 4 5; do
+            get_code=$(curl -s -o /tmp/gh_release.json -w "%{http_code}" -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GH_API/repos/$GH_REPO/releases/tags/$TAG")
+            if [ "$get_code" == "200" ]; then
+              release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/gh_release.json','utf8')).id)")
+              echo "Found existing GitHub release $TAG -> id $release_id"
+              break
+            fi
+
+            create_code=$(curl -s -o /tmp/gh_release.json -w "%{http_code}" -X POST -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TITLE\",\"body\":\"$LINE\",\"target_commitish\":\"$SHA\",\"prerelease\":true}" \
+              "$GH_API/repos/$GH_REPO/releases")
+            if [ "$create_code" == "201" ]; then
+              release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/gh_release.json','utf8')).id)")
+              echo "Created GitHub release $TAG -> id $release_id"
+              break
+            fi
+
+            echo "Attempt $attempt: GET tag -> HTTP $get_code, POST create -> HTTP $create_code, retrying..."
+            sleep $((RANDOM % 5 + 1))
+          done
+
+          if [ -z "$release_id" ]; then
+            echo "::warning::Could not get or create GitHub mirror release $TAG after 5 attempts. Forgejo release is unaffected."
+            exit 0
+          fi
+
+          # GitHub's upload endpoint is a different host (uploads.github.com) and takes the raw
+          # file body with Content-Type set to the asset's media type, not a multipart form like
+          # Forgejo's API above.
+          jar_name_encoded=$(node -e "console.log(encodeURIComponent(process.env.JAR_NAME))")
+          asset_code=$(curl -s -o /tmp/gh_asset.json -w "%{http_code}" -X POST -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/java-archive" --data-binary "@${JAR_PATH}" \
+            "https://uploads.github.com/repos/$GH_REPO/releases/$release_id/assets?name=${jar_name_encoded}")
+          echo "POST upload GitHub asset -> HTTP $asset_code"; cat /tmp/gh_asset.json; echo
+          if [ "$asset_code" != "201" ]; then
+            echo "::warning::Failed to upload GitHub mirror asset (HTTP $asset_code). Forgejo release is unaffected."
+            exit 0
+          fi
+
+          for attempt in 1 2 3 4 5; do
+            get_code=$(curl -s -o /tmp/gh_current.json -w "%{http_code}" -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GH_API/repos/$GH_REPO/releases/$release_id")
+            if [ "$get_code" != "200" ]; then
+              sleep $((RANDOM % 5 + 1))
+              continue
+            fi
+
+            already_present=$(LINE="$LINE" node -e "
+              const body = JSON.parse(require('fs').readFileSync('/tmp/gh_current.json','utf8')).body || '';
+              console.log(body.includes(process.env.LINE) ? 'yes' : 'no');
+            ")
+            if [ "$already_present" == "yes" ]; then
+              echo "Branch line already present in GitHub release body, nothing to append."
+              break
+            fi
+
+            new_body=$(LINE="$LINE" node -e "
+              const body = JSON.parse(require('fs').readFileSync('/tmp/gh_current.json','utf8')).body || '';
+              console.log(JSON.stringify((body ? body + '\n' : '') + process.env.LINE));
+            ")
+            patch_code=$(curl -s -o /tmp/gh_patched.json -w "%{http_code}" -X PATCH -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+              -d "{\"body\":${new_body}}" \
+              "$GH_API/repos/$GH_REPO/releases/$release_id")
+            if [ "$patch_code" == "200" ]; then
+              echo "Appended branch line to GitHub release body."
+              break
+            fi
             sleep $((RANDOM % 5 + 1))
           done
 
