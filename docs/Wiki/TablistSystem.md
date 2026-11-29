@@ -3,28 +3,28 @@
 > **Config file:** `config/neoessentials/tablist.json`  
 > **Reload in-game:** `/tablist reload`  
 > **Admin permission:** `neoessentials.tablist.admin`  
-> **Introduced:** build.74 — BungeeTabListPlus-inspired rewrite
+> **Introduced:** build.74, a BungeeTabListPlus-inspired rewrite
 
 ---
 
 ## Overview
 
 The NeoEssentials tablist system replaces the vanilla player list header and footer with a fully
-customizable, animated display inspired by **BungeeTabListPlus** (BTLP). It operates in
-**independent mode** by default — NeoEssentials owns the tablist entirely, no proxy plugin needed —
-while optionally integrating with a BungeeCord/Velocity proxy for cross-server data.
+customisable, animated display inspired by **BungeeTabListPlus** (BTLP). It operates in
+**independent mode** by default: NeoEssentials owns the tablist entirely, and no proxy plugin is
+needed. It can optionally integrate with a BungeeCord/Velocity proxy for cross-server data.
 
 | Feature | Details |
 |---------|---------|
-| **Independent mode** | NeoEssentials owns header/footer/player-rows — no proxy plugin required |
+| **Independent mode** | NeoEssentials owns header/footer/player-rows. No proxy plugin required |
 | **Animated frames** | Header and footer cycle through an array of strings at a configurable tick rate |
 | **20+ placeholders** | Standard, proxy-aware, economy, session, stats, and AFK tokens |
 | **Per-group / per-player** | Different header/footer per permission group or per player UUID |
-| **Group-weight sorting** | Players sorted by rank weight (admins first) then alphabetically — BTLP `ContextAwareOrdering` |
-| **Fake player entries** | Decorative separator rows, section labels, padding, and custom skins/heads — BTLP `fakePlayers` concept |
+| **Group-weight sorting** | Players sorted by rank weight (admins first) then alphabetically, BTLP `ContextAwareOrdering` |
+| **Fake player entries** | Decorative separator rows, section labels, padding, and custom skins/heads. BTLP `fakePlayers` concept |
 | **Layout configuration** | 1–4 column grid with per-group column sections + headers, playersByServer grouping, excludeServers/hiddenServers |
 | **Proxy integration** | Optional BungeeCord bridge for `{network_online}` / `{server_online:X}` data |
-| **Hex / gradients / rainbow** | Full `RichTextFormatter` syntax support — `&#RRGGBB`, `<gradient:…>`, `<rainbow>` |
+| **Hex / gradients / rainbow** | Full `RichTextFormatter` syntax support: `&#RRGGBB`, `<gradient:…>`, `<rainbow>` |
 
 References: [BungeeTabListPlus](https://github.com/CodeCrafter47/BungeeTabListPlus), [TAB](https://github.com/NEZNAMY/TAB), [Simple TabList](https://modrinth.com/plugin/simple-tablist)
 
@@ -37,21 +37,21 @@ All color and formatting tags are supported in `header`, `footer`, `playerFormat
 
 ### Legacy Codes (`&`)
 ```
-&0–&9 &a–&f    — color codes
+&0–&9 &a–&f    : color codes
 &k  obfuscated   &l  bold   &m  strikethrough
 &n  underline    &o  italic  &r  reset
 ```
 
 ### Hex Colors
 ```
-&#RRGGBB                       — inline  e.g.  &#FF5500
-<color:#RRGGBB>text</color>    — span with explicit close
+&#RRGGBB                       : inline, e.g. &#FF5500
+<color:#RRGGBB>text</color>    : span with explicit close
 ```
 
 ### Gradients
 ```
-<gradient:FF0000-0000FF>text</gradient>            — 2-stop
-<gradient:FF0000-FFFF00-00FF00>text</gradient>     — multi-stop
+<gradient:FF0000-0000FF>text</gradient>            : 2-stop
+<gradient:FF0000-FFFF00-00FF00>text</gradient>     : multi-stop
 ```
 
 ### Rainbow
@@ -66,12 +66,12 @@ All color and formatting tags are supported in `header`, `footer`, `playerFormat
 ```
 
 > **Always close your `<gradient:...>` tags.** An unclosed `<gradient:...>` (no matching
-> `</gradient>`) is treated as "gradient the rest of the line" — handy when you genuinely want a
-> gradient to run to the end of a header/footer line, but if you follow it with plain `&`-codes
+> `</gradient>`) is treated as "gradient the rest of the line". That is handy when you genuinely want a
+> gradient to run to the end of a header/footer line. But if you follow it with plain `&`-codes
 > (e.g. `&r`, `&8`, `&e`) intending them to reset back to normal color, those codes get folded
-> into the swallowed gradient region instead. As of the current build, single legacy `&`-codes
+> into the swallowed gradient region instead. In the current build, single legacy `&`-codes
 > (`&0`–`&f`, `&k`–`&r`) inside a gradient region are passed through atomically rather than being
-> split character-by-character, so this degrades gracefully — but closing the tag explicitly is
+> split character-by-character, so this degrades gracefully. Closing the tag explicitly is
 > still the clearest way to control exactly where a gradient starts and stops:
 > ```
 > <gradient:00FFC8-0080FF>&lGradiented Text</gradient>&r &8| &enormal text again
@@ -91,7 +91,7 @@ All color and formatting tags are supported in `header`, `footer`, `playerFormat
 | `{max}` | Server max slots |
 | `{ping}` | Viewing player's ping (ms) |
 | `{world}` | Current dimension path (`overworld`, `the_nether`, `the_end`) |
-| `{tps}` | Server TPS — auto-coloured green/yellow/red |
+| `{tps}` | Server TPS, auto-coloured green/yellow/red |
 | `{time}` | Server real-world time (`HH:mm`) |
 | `{server_name}` | Plain server name (`general.serverName` in config.json) |
 | `{server_motd}` | Configured MOTD (`/motd` if set, otherwise `server.properties`) |
@@ -105,7 +105,7 @@ All color and formatting tags are supported in `header`, `footer`, `playerFormat
 
 ### Multi-line frames
 
-Vanilla's tab list header/footer already renders embedded `\n` as a real line break — you can
+Vanilla's tab list header/footer already renders embedded `\n` as a real line break. You can
 either drop `{newline}` into a plain string frame:
 
 ```json
@@ -113,7 +113,7 @@ either drop `{newline}` into a plain string frame:
 ```
 
 or, for a frame with several lines, write it as its own JSON array of lines instead of one long
-string — the outer array is still the list of animation frames (unchanged), but any *element* of
+string. The outer array is still the list of animation frames (unchanged), but any *element* of
 it can itself be an array of lines, which get joined with `\n` for you:
 
 ```json
@@ -124,7 +124,7 @@ it can itself be an array of lines, which get joined with `\n` for you:
 ```
 
 That's two animation frames, each two lines tall. A flat array of plain strings (no nesting)
-keeps meaning exactly what it always has — multiple single-line frames, not lines of one frame.
+keeps meaning exactly what it always has: multiple single-line frames, not lines of one frame.
 
 ### BTLP-Style (Proxy & Network)
 
@@ -164,7 +164,7 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
 
 > **Resolution order:** Native tablist tokens (e.g. `{tps}`, `{ping}`) are resolved first, then `PlaceholderManager.setPlaceholders()` handles all remaining `{…}` tokens. Both can be mixed in the same line.
 
-> **TPS colouring:** `{tps}` is automatically formatted — `&a` (≥19), `&e` (≥15), `&c` (<15). Use `{tps}` directly; no manual colour needed.
+> **TPS colouring:** `{tps}` is automatically formatted: `&a` (≥19), `&e` (≥15), `&c` (<15). Use `{tps}` directly; no manual colour needed.
 
 ---
 
@@ -174,11 +174,11 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
 
 ```json
 {
-  "_configVersion": 3,
+  "_configVersion": 5,
   "tablist": {
 
     "enabled": true,
-    "refreshInterval": 20,
+    "refreshInterval": 10,
 
     "independentMode": true,
 
@@ -200,6 +200,10 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
     "showAfkIndicator": true,
     "afkSuffix": " &7[AFK]",
 
+    "nametagSettings": {
+      "enabled": true
+    },
+
     "groupColors": {
       "owner":   "&#FF4444",
       "admin":   "&c",
@@ -211,7 +215,7 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
     "groups": {
       "admin": {
         "header": [
-          "<gradient:FF0000-AA0000>&l⚑ ADMIN PANEL ⚑&r {newline}&8{player} — ping &e{ping}ms",
+          "<gradient:FF0000-AA0000>&l⚑ ADMIN PANEL ⚑&r {newline}&8{player}: ping &e{ping}ms",
           "<gradient:AA0000-FF0000>&l⚑ ADMIN PANEL ⚑&r {newline}&8Coords &e{x}&8, &e{y}&8, &e{z}"
         ],
         "footer": "&cAdmin tools: &f/vanish /kick /ban /mute &8| &7{world}"
@@ -221,7 +225,7 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
           "<gradient:00CFFF-0080FF>&l★ VIP ★&r &8| &e{online}&8/&e{max} &7players",
           "<gradient:0080FF-00CFFF>&l★ VIP ★&r &8| &7Welcome back, &b{player}!"
         ],
-        "footer": "&#00CFFF{player}&7 — &aBalance: &f{balance} &8| &7Ping: &a{ping}ms"
+        "footer": "&#00CFFF{player}&7: &aBalance: &f{balance} &8| &7Ping: &a{ping}ms"
       }
     },
 
@@ -264,17 +268,17 @@ Any `{neoessentials_*}` token registered with the PlaceholderAPI system is also 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `enabled` | boolean | `true` | Enable/disable the whole system |
-| `refreshInterval` | int | `20` | Update interval in ticks (20 = 1 s) |
+| `refreshInterval` | int | `10` (shipped) | Update interval in ticks (20 = 1 s). If the key is missing, the code falls back to `20` |
 | `independentMode` | boolean | `true` | NeoEssentials owns the tablist entirely |
-| `header` | string or array | — | Header frame(s) — see [Multi-line frames](#multi-line-frames) |
-| `footer` | string or array | — | Footer frame(s) — see [Multi-line frames](#multi-line-frames) |
+| `header` | string or array | (shipped sample) | Header frame(s). See [Multi-line frames](#multi-line-frames) |
+| `footer` | string or array | (shipped sample) | Footer frame(s). See [Multi-line frames](#multi-line-frames) |
 | `playerFormat` | string | `"&f{prefix}&r{player}{suffix}"` | Player row display format |
 | `hideVanished` | boolean | `true` | Exclude vanished players from `{online}` |
 | `showAfkIndicator` | boolean | `true` | Append `afkSuffix` to AFK players |
 | `afkSuffix` | string | `" &7[AFK]"` | AFK display suffix |
-| `groupColors` | object | — | Quick `{displayname}` colour prefix per group |
-| `groups` | object | — | Per-group `header`/`footer`/`nametagPrefix`/`nametagSuffix` overrides |
-| `players` | object | — | Per-player UUID `header`/`footer`/`nametagPrefix`/`nametagSuffix` overrides |
+| `groupColors` | object | (shipped sample) | Quick `{displayname}` colour prefix per group |
+| `groups` | object | `{}` | Per-group `header`/`footer`/`nametagPrefix`/`nametagSuffix` overrides |
+| `players` | object | `{}` | Per-player UUID `header`/`footer`/`nametagPrefix`/`nametagSuffix` overrides |
 | `nametagSettings.enabled` | boolean | `true` | Whether NeoEssentials manages the above-head nametag prefix/suffix at all |
 
 ---
@@ -298,8 +302,8 @@ Nametag prefix/suffix (below) use the same priority order.
 
 The text shown above a player's head (and, since Minecraft ties both to the same scoreboard
 team property, their tab-list row) is a prefix/suffix pair. **By default this is exactly the
-same prefix/suffix chat already uses** — whatever your permission system (internal groups, or
-an external adapter like LuckPerms) has set — so there's nothing to configure to get a nametag
+same prefix/suffix chat already uses**: whatever your permission system (internal groups, or
+an external adapter like LuckPerms) has set. There's nothing to configure to get a nametag
 that matches chat.
 
 To make the nametag say something *different* from chat, set an override in `tablist.json`:
@@ -317,7 +321,7 @@ Or per-player, under `players` (keyed by UUID), with the same two keys. Priority
 per-player > per-group > the permission-system default, same as header/footer.
 
 `nametagPrefix`/`nametagSuffix` (and a permission-system default value, if it contains any)
-are resolved through the **same placeholder pipeline as header/footer** — every token listed
+are resolved through the **same placeholder pipeline as header/footer**. Every token listed
 under [Placeholders](#placeholders) works here too, e.g.:
 
 ```jsonc
@@ -330,10 +334,10 @@ under [Placeholders](#placeholders) works here too, e.g.:
 ```
 
 The only tokens that don't make sense here are `{prefix}`/`{suffix}` themselves (a nametag
-override referencing its own value) — if one somehow does, it's returned unresolved rather
+override referencing its own value). If one somehow does, it's returned unresolved rather
 than looping forever.
 
-In-game (runtime, not persisted — add to `tablist.json` manually to survive `/tablist reload`):
+In-game (runtime, not persisted; add to `tablist.json` manually to survive `/tablist reload`):
 
 ```
 /tablist player <name> nametag prefix <text>
@@ -345,22 +349,22 @@ In-game (runtime, not persisted — add to `tablist.json` manually to survive `/
 ```
 
 If you'd rather have a different mod/plugin manage nametags entirely, set
-`nametagSettings.enabled` to `false` — NeoEssentials will still use the scoreboard team for
+`nametagSettings.enabled` to `false`. NeoEssentials will still use the scoreboard team for
 tablist sorting/columns, it just won't set any prefix/suffix on it.
 
 > **Discord chat-bridge mods showing the rank prefix twice?** As of build 68, this no longer
-> requires disabling the nametag prefix at all — see
+> requires disabling the nametag prefix at all. See
 > [Discord Integration](ChatSystem.md#discord-integration-simple-discord-link) for the real fix.
 > The short version: vanilla Minecraft folds a scoreboard team's prefix/suffix into
-> `Player.getDisplayName()` for any mod to read, and some Discord bridges (e.g. SDLink's
+> `Player.getDisplayName()` for any mod to read. Some Discord bridges (e.g. SDLink's
 > `%display_name%`/rank-sync) read that already-prefixed name AND separately re-resolve the
 > same rank prefix themselves, doubling it in Discord even though it's correct in-game and in
 > the nametag/tab-list. NeoEssentials' own Discord messages now resolve the prefix independently
-> (via the permission system directly, not the vanilla team), so they can never double — pair
+> (via the permission system directly, not the vanilla team), so they can never double. Pair
 > that with disabling the bridge mod's own *native* relay (its conflict detection already warns
-> you when this applies) and Discord shows a single correct prefix with the nametag/tab-list
+> you when this applies), and Discord shows a single correct prefix with the nametag/tab-list
 > completely unaffected. `nametagSettings.enabled: false` is only still relevant if you want a
-> *different* mod/plugin to own nametags entirely — not as a Discord workaround anymore.
+> *different* mod/plugin to own nametags entirely, not as a Discord workaround anymore.
 
 ---
 
@@ -369,7 +373,7 @@ tablist sorting/columns, it just won't set any prefix/suffix on it.
 `independentMode: true` (default) means NeoEssentials is the **sole owner** of the tablist.
 No proxy plugin should attempt to manage this server's tab simultaneously.
 
-With independent mode on, proxy integration (`proxy`) is used **for data only** — it can
+With independent mode on, proxy integration (`proxy`) is used **for data only**. It can
 supply `{network_online}` and `{server_online:X}` counts without taking over header/footer
 rendering. The actual display is always controlled by NeoEssentials.
 
@@ -395,13 +399,13 @@ player counts in your header/footer.
 }
 ```
 
-| Field | Description |
-|-------|-------------|
-| `enabled` | Activates BungeeCord plugin-messaging queries |
-| `serverLabel` | Display name for this server (used by `{server_label}`) |
-| `pollIntervalTicks` | How often to query the proxy (100 ticks = 5 s) |
-| `showNetworkPlayers` | Include network players in the tab row list |
-| `knownServers` | Servers to poll for player counts; auto-populated from `GetServers` reply |
+| Field | Default | Description |
+|-------|---------|-------------|
+| `enabled` | `false` | Activates BungeeCord plugin-messaging queries |
+| `serverLabel` | `"Main"` | Display name for this server (used by `{server_label}`) |
+| `pollIntervalTicks` | `100` | How often to query the proxy (100 ticks = 5 s) |
+| `showNetworkPlayers` | `false` | Include network players in the tab row list |
+| `knownServers` | `[]` | Servers to poll for player counts. Auto-populated from the proxy's `GetServers` reply |
 
 Once enabled, `{network_online}`, `{current_server}`, and `{server_online:NAME}` will
 be populated. If the proxy hasn't replied yet or proxy is unreachable, `{network_online}`
@@ -430,12 +434,12 @@ for separator lines, section headers, or grid padding.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `id` | string | `slot_N` | Unique slot identifier (used to derive stable UUID) |
-| `name` | string | `""` | Display text — supports all color/format syntax |
+| `name` | string | `""` | Display text. Supports all color/format syntax |
 | `latency` | int | `0` | Displayed ping bar ms. `-1` = disconnected icon, `0` = green |
 | `listed` | boolean | `true` | Whether the entry appears in the visible tab list |
-| `skinOwner` | string | — | Mirror a real player's current skin (resolved async, see below) |
-| `skinTexture` | string | — | Raw base64 `textures` property value for a fully custom skin/head |
-| `skinSignature` | string | — | Signature paired with `skinTexture` (optional — vanilla doesn't re-verify it for tab-list rendering) |
+| `skinOwner` | string | none | Mirror a real player's current skin (resolved async, see below) |
+| `skinTexture` | string | none | Raw base64 `textures` property value for a fully custom skin/head |
+| `skinSignature` | string | none | Signature paired with `skinTexture` (optional, since vanilla doesn't re-verify it for tab-list rendering) |
 
 Each fake entry uses a **stable UUID** derived from its `id` via `UUID.nameUUIDFromBytes()`,
 so the same entry is always represented by the same UUID across server restarts and reloads.
@@ -455,8 +459,8 @@ Fake entries show the default Steve/Alex head unless given a skin:
 
 - `skinTexture`/`skinSignature` take priority over `skinOwner` when both are present, and apply
   immediately (no network call needed).
-- `skinOwner` is resolved **asynchronously** via the server's profile cache + session service —
-  the entry briefly shows the default skin until resolution completes, after which the tab list
+- `skinOwner` is resolved **asynchronously** via the server's profile cache and session service.
+  The entry briefly shows the default skin until resolution completes, after which the tab list
   refreshes automatically. Results are cached until the next `/tablist reload`.
 - If `skinOwner` names an unknown player, a warning is logged and the entry keeps the default skin.
 
@@ -495,24 +499,24 @@ Manage at runtime with `/tablist fakeplayer`:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `columns` | int (1–4) | `1` | Visual columns (BTLP supports up to 4×20 = 80 slots) |
-| `sortByGroupWeight` | boolean | `true` | Sort players by descending group weight then alphabetically |
-| `groupSections` | boolean | `false` | Enable the BTLP-style column grid: each permission group gets its own column(s), with padding + optional header row (see below) |
+| `sortByGroupWeight` | boolean | `true` | Sort players by descending group weight, then alphabetically |
+| `groupSections` | boolean | `false` | Enable the BTLP-style column grid: each permission group gets its own column(s), with padding and an optional header row (see below) |
 | `playersByServer` | boolean | `false` | Bucket players by proxy server name (requires `proxy.enabled`) |
 | `excludeServers` | array | `[]` | Server names fully excluded from this tab (BTLP `excludeServers`) |
 | `hiddenServers` | array | `[]` | Server names whose players are hidden (BTLP `hiddenServers`) |
-| `maxSlotsPerColumn` | int | `20` | Rows per column; total grid size = `columns × maxSlotsPerColumn` |
+| `maxSlotsPerColumn` | int | `20` | Rows per column. Total grid size = `columns × maxSlotsPerColumn` |
 | `fillEmptySlots` | boolean | `true` | Pad the grid out to the full `columns × maxSlotsPerColumn` size with invisible filler rows (only relevant when `groupSections` is on) |
 | `sectionHeaders` | object | `{}` | Per-group header row text shown at the top of that group's column (only relevant when `groupSections` is on) |
 
 **Sorting** (`sortByGroupWeight`, `groupSections` off) encodes group weight into scoreboard team
 names (`ne_<sortKey>_<group>`) so the Minecraft client renders players in the correct order
-without packet interception — the same approach BungeeTabListPlus uses via `ContextAwareOrdering`.
+without packet interception. This is the same approach BungeeTabListPlus uses via `ContextAwareOrdering`.
 
 ### The Column Grid (`groupSections`)
 
 Vanilla Minecraft has **no packet field for "use N columns"** on this mod's target version
-(1.21.1) — the client always computes the column count itself from the total number of tab
-entries (real players + any decorative ones). BungeeTabListPlus's classic trick, and the one used
+(1.21.1). The client always computes the column count itself from the total number of tab
+entries (real players plus any decorative ones). BungeeTabListPlus's classic trick, and the one used
 here, is to **pad the tab list to a fixed total entry count** so the client's auto-computed
 column count stays stable no matter how many real players are online.
 
@@ -521,13 +525,13 @@ When `groupSections: true`:
 1. Online players are bucketed by permission group, highest weight first (same order as
    `groupColors`).
 2. Each group is packed into consecutive slots. Before a **new** group starts, the grid is padded
-   with invisible filler rows up to the next column boundary — so a group's players never
+   with invisible filler rows up to the next column boundary, so a group's players never
    straddle two columns.
 3. If `sectionHeaders` has an entry for that group, a header row is inserted at the very top of
    its column, using the same `&`/hex/gradient syntax as everything else.
 4. If `fillEmptySlots` is true (default), any slots remaining after the last group are padded
-   with invisible fillers too, so the grid is always exactly `columns × maxSlotsPerColumn` entries
-   — keeping the client's column count fixed even when very few players are online.
+   with invisible fillers too, so the grid is always exactly `columns × maxSlotsPerColumn` entries.
+   This keeps the client's column count fixed even when very few players are online.
 
 Example with the config above (4 columns × 20 rows = 80 slots) and players in `owner`, `vip`,
 and `member`:
@@ -539,17 +543,17 @@ Steve                Alex              Bob
 (17 filler rows)  (19 filler rows) (17 filler rows)  (20 filler rows)
 ```
 
-Ordering is enforced the same way as plain weight-sorting — via scoreboard team names — but each
+Ordering is enforced the same way as plain weight-sorting, via scoreboard team names. Each
 slot (including headers and fillers) gets a **unique, zero-padded position key** so the client's
 alphabetical team sort reproduces the exact grid layout computed above. This is recomputed once
-per tick cycle (not per-viewer, since scoreboard teams are global state) so it stays in sync as
+per tick cycle (not per-viewer, since scoreboard teams are global state), so it stays in sync as
 players join, leave, or switch groups.
 
 **Caveats carried over from BTLP-era plugins:**
-- If real players + header rows exceed `columns × maxSlotsPerColumn`, the overflow simply spills
-  past the last column — size the grid generously for your expected peak population.
+- If real players plus header rows exceed `columns × maxSlotsPerColumn`, the overflow simply spills
+  past the last column. Size the grid generously for your expected peak population.
 - Groups with zero online players are skipped entirely (no empty header row for an empty group).
-- This feature and `playersByServer` are independent — you can combine per-group columns with
+- This feature and `playersByServer` are independent. You can combine per-group columns with
   proxy server bucketing, though the two aren't merged into a single grid automatically.
 
 ---
@@ -566,7 +570,7 @@ All sub-commands require `neoessentials.tablist.admin` (or operator level 4).
 | `/tablist enable` | Enable the tablist system |
 | `/tablist disable` | Disable; restores vanilla appearance |
 | `/tablist preview` | Force-send your own current header/footer |
-| `/tablist info` | Full status — mode, proxy, layout, fake players, group overrides |
+| `/tablist info` | Full status: mode, proxy, layout, fake players, group overrides |
 | `/tablist set header <text>` | Set global header at runtime (lost on reload) |
 | `/tablist set footer <text>` | Set global footer at runtime (lost on reload) |
 
@@ -637,7 +641,7 @@ Each frame is displayed for `refreshInterval` ticks before advancing.
 `{session_minutes}` and other stat tokens update each frame.
 
 **Lower `refreshInterval` → smoother animation, more network packets.**  
-Recommended: `10` (½ s per frame), `20` (1 s, default), `40` (2 s, very light).
+Recommended: `10` (½ s per frame, the shipped default), `20` (1 s), `40` (2 s, very light).
 
 > **Flicker-free at low intervals:** As of build.184, the tablist system uses a dirty-check cache for scoreboard team prefix/suffix packets. Team update packets are only sent when the displayed value actually changes, so using `refreshInterval: 1` (20 fps animation) will not cause the player prefix to flicker or disappear.
 

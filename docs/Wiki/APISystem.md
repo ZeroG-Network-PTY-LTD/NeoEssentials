@@ -14,8 +14,8 @@ NeoEssentials exposes five integration surfaces for server admins and mod develo
 | **Placeholder Java API** | Register custom tokens (`PlaceholderProvider`) or grouped expansions (`PlaceholderExpansion`) |
 | **REST API** | HTTP endpoints for external tools, dashboards, and automation |
 | **`NeoEssentialsAPI`** | Single stable entry-point exposing Economy, Permissions, and Placeholder services |
-| **Vault API** | Standalone, dependency-free economy/permission/chat interop for *other NeoForge mods* — see [`docs/VaultAPI.md`](../VaultAPI) |
-| **`LeaderboardAPI`** | Register your own ranked-stat boards — same one-line pattern as the Placeholder API, see [Leaderboard System → LeaderboardAPI](LeaderboardSystem#leaderboardapi--for-mod-developers) |
+| **Vault API** | Standalone, dependency-free economy/permission/chat interop for *other NeoForge mods*, see [`docs/VaultAPI.md`](../VaultAPI) |
+| **`LeaderboardAPI`** | Register your own ranked-stat boards, same one-line pattern as the Placeholder API, see [Leaderboard System → LeaderboardAPI](LeaderboardSystem#leaderboardapi--for-mod-developers) |
 
 ---
 
@@ -30,27 +30,28 @@ Short-form aliases (legacy, no prefix) are also supported in most contexts.
 | Placeholder | Short-form | Description |
 |---|---|---|
 | `{neoessentials_name}` | `{player}` | Player's real username |
-| `{neoessentials_displayname}` | — | Display name (nick or real name) |
+| `{neoessentials_username}` | n/a | Same as `{neoessentials_name}` |
+| `{neoessentials_displayname}` | n/a | Display name (nick or real name) |
 | `{neoessentials_prefix}` | `{prefix}` | Permission group prefix |
 | `{neoessentials_suffix}` | `{suffix}` | Permission group suffix |
 | `{neoessentials_group}` | `{group}` | Primary permission group name |
 | `{neoessentials_balance}` | `{balance}` | Economy balance (raw number) |
-| `{neoessentials_balance_formatted}` | — | Economy balance (formatted string) |
-| `{neoessentials_balance_raw}` | — | Economy balance as a plain number with no trailing zeros |
-| `{neoessentials_currency_symbol}` | — | Configured currency symbol (e.g. `$`) |
-| `{neoessentials_baltop_rank}` | — | Player's rank on the `/baltop` leaderboard (`"N/A"` if unavailable) |
-| `{neoessentials_pay_toggle}` | — | `"enabled"`/`"disabled"` — whether the player currently accepts `/pay` payments |
+| `{neoessentials_balance_formatted}` | n/a | Economy balance (formatted string) |
+| `{neoessentials_balance_raw}` | n/a | Economy balance as a plain number with no trailing zeros |
+| `{neoessentials_currency_symbol}` | n/a | Configured currency symbol (e.g. `$`) |
+| `{neoessentials_baltop_rank}` | n/a | Player's rank on the `/baltop` leaderboard (`"N/A"` if unavailable) |
+| `{neoessentials_pay_toggle}` | n/a | `"enabled"`/`"disabled"`, whether the player currently accepts `/pay` payments |
 | `{neoessentials_world}` | `{world}` | Current dimension name |
 | `{neoessentials_x}` | `{x}` | Player X coordinate |
 | `{neoessentials_y}` | `{y}` | Player Y coordinate |
 | `{neoessentials_z}` | `{z}` | Player Z coordinate |
-| `{neoessentials_biome}` | — | Current biome name |
-| `{neoessentials_health}` | — | Current health |
-| `{neoessentials_max_health}` | — | Maximum health |
-| `{neoessentials_food}` | — | Food/saturation level |
-| `{neoessentials_level}` | — | Experience level |
-| `{neoessentials_exp}` | — | Experience progress (0–100 %) |
-| `{neoessentials_gamemode}` | — | Gamemode (survival / creative / …) |
+| `{neoessentials_biome}` | n/a | Current biome name |
+| `{neoessentials_health}` | n/a | Current health |
+| `{neoessentials_max_health}` | n/a | Maximum health |
+| `{neoessentials_food}` | n/a | Food/saturation level |
+| `{neoessentials_level}` | n/a | Experience level |
+| `{neoessentials_exp}` | n/a | Experience progress (0–100 %) |
+| `{neoessentials_gamemode}` | n/a | Gamemode (survival / creative / …) |
 | `{neoessentials_ping}` | `{ping}` | Connection latency (ms) |
 
 ### Stat Placeholders
@@ -77,11 +78,10 @@ Short-form aliases (legacy, no prefix) are also supported in most contexts.
 | `{neoessentials_online_players}` | `{online}` | Number of online players |
 | `{neoessentials_max_players}` | `{max}` | Maximum player slots |
 | `{neoessentials_server_name}` | `{server_name}` | Plain server name (`general.serverName` in config.json) |
-| `{neoessentials_server_motd}` | `{server_motd}` | The configured MOTD (`/motd` if set, otherwise `server.properties`) — usually multi-line/heavily formatted, not meant for a single scoreboard/tablist line |
+| `{neoessentials_server_motd}` | `{server_motd}` | The configured MOTD (`/motd` if set, otherwise `server.properties`), usually multi-line/heavily formatted, not meant for a single scoreboard/tablist line |
 | `{neoessentials_time}` | `{time}` | Server time (12-hour format) |
-| `{neoessentials_time_24}` | — | Server time (24-hour format) |
-| `{neoessentials_date}` | — | Current date (`yyyy-MM-dd`) |
-| `{neoessentials_tps}` | `{tps}` | Server TPS |
+| `{neoessentials_time_24}` | n/a | Server time (24-hour format) |
+| `{neoessentials_date}` | n/a | Current date (`yyyy-MM-dd`) |
 
 ### Utility Placeholders
 
@@ -108,7 +108,7 @@ run LuckPerms's or FTB Ranks's own PlaceholderAPI expansion:
 > **These are aliases into NeoEssentials' own permission system, not a live bridge to the
 > LuckPerms/FTB Ranks plugin's own placeholder expansion.** They resolve through
 > `PermissionAPI`, which checks whichever external adapter is actually active (LuckPerms, FTB
-> Ranks, or neither) and falls back to the internal permission system — so `{luckperms_prefix}`
+> Ranks, or neither) and falls back to the internal permission system, so `{luckperms_prefix}`
 > works correctly even on a server that has never installed LuckPerms at all. The equivalent
 > `{neoessentials_prefix}`/`{neoessentials_group}` tokens above resolve identically; these
 > exist purely so pasted-in text using the other naming convention still works.
@@ -117,7 +117,7 @@ run LuckPerms's or FTB Ranks's own PlaceholderAPI expansion:
 
 ## Custom Placeholders (Java API)
 
-### 1. Single placeholder — `PlaceholderProvider`
+### 1. Single placeholder, `PlaceholderProvider`
 
 `PlaceholderProvider` is a public `@FunctionalInterface` you can implement with a lambda or class.
 
@@ -136,12 +136,12 @@ NeoEssentialsAPI.getPlaceholderManager()
 ```
 
 `PlaceholderProvider.onRequest(ServerPlayer player, String params)`:
-- `player` — the `ServerPlayer` context, **may be null** for server-wide resolution
-- `params` — the part after `:` in `{mymod_stat:some_param}` — may be null
+- `player`, the `ServerPlayer` context, **may be null** for server-wide resolution
+- `params`, the part after `:` in `{mymod_stat:some_param}`, may be null
 
 Return `null` to leave the original token unchanged in the output string.
 
-### 2. Expansion — multiple placeholders under one prefix
+### 2. Expansion, multiple placeholders under one prefix
 
 Extend `PlaceholderExpansion` to register many related placeholders at once.
 Expansion id `"mymod"` → placeholders `{mymod_kills}`, `{mymod_deaths}`, `{mymod_playtime}`.
@@ -149,7 +149,7 @@ Expansion id `"mymod"` → placeholders `{mymod_kills}`, `{mymod_deaths}`, `{mym
 > **Important:** the expansion identifier must be lowercase, alphanumeric, and contain **no underscores**.
 > Resolution splits a placeholder token on its first `_` to separate the expansion id from the
 > placeholder name (`{mymod_kills}` → id `mymod`, placeholder `kills`), so an id like `"my_mod"`
-> would never match — `{my_mod_kills}` would look for an expansion named `"my"`.
+> would never match, `{my_mod_kills}` would look for an expansion named `"my"`.
 
 ```java
 import com.zerog.neoessentials.api.PlaceholderExpansion;
@@ -212,7 +212,7 @@ PlaceholderAPI.unregisterExpansion(myExpansionInstance);
 
 ---
 
-## NeoEssentialsAPI — Full Reference
+## NeoEssentialsAPI: Full Reference
 
 The `NeoEssentialsAPI` class is the single stable entry-point for inter-mod integration.
 
@@ -235,7 +235,7 @@ EconomyService eco = NeoEssentialsAPI.getEconomyService();
 eco.deposit(uuid, 100.0);
 eco.withdraw(uuid, 50.0);
 double balance   = eco.getBalance(uuid);
-boolean hasEnough = eco.getBalance(uuid) >= 30.0;   // no has(uuid, amount) helper — compare getBalance()
+boolean hasEnough = eco.getBalance(uuid) >= 30.0;   // no has(uuid, amount) helper, compare getBalance()
 boolean hasAcct   = eco.hasAccount(uuid);
 ```
 
@@ -246,7 +246,7 @@ boolean hasAcct   = eco.hasAccount(uuid);
 | `EconomyDepositEvent` | Balance increased | ✅ |
 | `EconomyWithdrawEvent` | Balance decreased | ✅ |
 
-Both events extend `EconomyEvent` and expose `getPlayerId()`, `getAmount()` (double), and `getBigDecimalAmount()` (precise `BigDecimal`). They implement `ICancellableEvent` — cancel the event to veto the deposit/withdrawal.
+Both events extend `EconomyEvent` and expose `getPlayerId()`, `getAmount()` (double), and `getBigDecimalAmount()` (precise `BigDecimal`). They implement `ICancellableEvent`, cancel the event to veto the deposit/withdrawal.
 
 ### Permissions API
 
@@ -305,62 +305,62 @@ if (minor >= 2) {
 
 ## REST API (External Dashboard)
 
-> **The mod no longer ships its own dashboard UI.** `webDashboard.mode` is `"external"` —
+> **The mod no longer ships its own dashboard UI.** `webDashboard.mode` is `"external"`,
 > the embedded HTTP server on `config.json → webDashboard.port` (default `8080`) serves
 > **REST only**; a separately-hosted dashboard app is the actual UI. Everything below is the
 > integration surface for that app.
 >
-> **This section is a summary.** The full, exhaustive reference — every route across all ~29
+> **This section is a summary.** The full, exhaustive reference, every route across all ~29
 > endpoint groups, real example request/response JSON pulled from a live server, quirks like
-> binary downloads and non-UUID path segments, and the WebSocket protocol — lives in
+> binary downloads and non-UUID path segments, and the WebSocket protocol, lives in
 > **[`docs/API.md`](../API.md)** at the repo root. That file is what an external dashboard
 > developer should actually build against; treat this wiki section as an index into it.
 
 ### Authentication
 
-Two credential types, both presented the same way — `Authorization: Bearer <token>` — tried in
+Two credential types, both presented the same way, `Authorization: Bearer <token>`, tried in
 this order by the server:
 
-1. **API key** (recommended for a dashboard backend) — a long-lived, independently-revocable
+1. **API key** (recommended for a dashboard backend), a long-lived, independently-revocable
    credential, never expiring on its own. The recommended way to get one connected is
    **pairing**, not manually running `/apikey create` and copy-pasting the token:
 
    #### Pairing
 
-   1. On the external dashboard's own admin Configuration page, click "Generate Pairing Code" —
+   1. On the external dashboard's own admin Configuration page, click "Generate Pairing Code",
       it shows a one-time code (valid 10 minutes) and the exact command to run.
    2. On the Minecraft server console (or in-game, if OP), run the command it showed:
       ```
       /dashboard pair "<dashboardUrl>" <code>
       ```
-      The URL must be quoted — unquoted command arguments can't contain `:` or `/`.
+      The URL must be quoted, unquoted command arguments can't contain `:` or `/`.
       Requires permission `neoessentials.dashboard.pair`.
    3. In that single round trip: the mod mints an API key and sends it to the dashboard (for the
       dashboard's own outbound calls to this API), and the dashboard mints a token back for the
-      mod's outbound account-sync webhook (see below) — both directions connected, nothing
+      mod's outbound account-sync webhook (see below), both directions connected, nothing
       hand-copied between two config files.
 
    `/dashboard unpair` clears the connection and revokes the key that was minted for it.
 
-   The manual path still exists for scripting/one-off keys:
+   The manual path still exists for scripting/one-off keys (requires `neoessentials.dashboard.apikeys`):
    ```
    /apikey create <label> [role]     # role: ADMIN (default) | OPERATOR | MODERATOR | VIEWER
    /apikey list
    /apikey revoke <id>
    ```
-   The full token (`neo_<keyId>_<secret>`) is printed **exactly once** at creation — only its
+   The full token (`neo_<keyId>_<secret>`) is printed **exactly once** at creation, only its
    salted hash is stored, so it can't be recovered later, only revoked and re-created. Never put
    it in frontend/browser code; it belongs on the external dashboard's own server, which then
-   calls this API on the browser's behalf. Also manageable over REST once a first key exists —
+   calls this API on the browser's behalf. Also manageable over REST once a first key exists:
    `GET/POST /api/apikeys`, `DELETE /api/apikeys/{id}` (ADMIN-gated).
-2. **Session token** — from `POST /api/auth/login` (username/password) or the Discord-linked
-   flow — see [Web Dashboard](WebDashboard) for account registration. This is the mod's own
+2. **Session token**, from `POST /api/auth/login` (username/password) or the Discord-linked
+   flow, see [Web Dashboard](WebDashboard) for account registration. This is the mod's own
    human-login concept; an external dashboard backend calling this API as a service should
    generally prefer an API key instead.
 
-Every route is gated as **PUBLIC** (no token needed — a small deliberate set: public moderation
+Every route is gated as **PUBLIC** (no token needed, a small deliberate set: public moderation
 lookup, `/api/docs/*`, `/api/ping`), **AUTH** (any valid key/session, any role), or **ADMIN**
-(the credential's role must be `ADMIN`) — see `docs/API.md` for the exact tier of every route.
+(the credential's role must be `ADMIN`), see `docs/API.md` for the exact tier of every route.
 
 ```bash
 # Login (session-based)
@@ -369,7 +369,7 @@ curl -X POST http://localhost:8080/api/auth/login \
      -d '{"username":"admin","password":"secret"}'
 # Response includes: {"success":true,"sessionId":"...", "user":{...}}
 
-# Authenticated request — works identically with a session id or an API key
+# Authenticated request, works identically with a session id or an API key
 curl http://localhost:8080/api/placeholders/list \
      -H "Authorization: Bearer <sessionId-or-api-key>"
 ```
@@ -385,7 +385,7 @@ curl http://localhost:8080/api/placeholders/list \
 | `/api/logging` | Dashboard's own request/error/performance logs |
 | `/api/admin` | Restart/stop/save/reload/broadcast |
 | `/api/files` | Sandboxed config/log file browser, editor, backups |
-| `/api/permissions` | Groups, users, aliases, node catalog — the internal permission system |
+| `/api/permissions` | Groups, users, aliases, node catalog, the internal permission system |
 | `/api/motd`, `/api/rules` | MOTD profiles + rotation; server rules (both ADMIN-gated for writes) |
 | `/api/teleport` | Teleport/home/warp/spawn/back settings |
 | `/api/placeholders` | List/resolve/stats for the placeholder registry |
@@ -396,14 +396,14 @@ curl http://localhost:8080/api/placeholders/list \
 | `/api/users` | Dashboard account management + external-dashboard user sync (see below) |
 | `/api/moderation`, `/api/public/moderation` | Bans/mutes/kicks/warns/notes/reports (public variant is unauthenticated, privacy-limited) |
 | `/api/kits`, `/api/holograms`, `/api/warps` | Read/manage kits (read-only), holograms, warps (holograms/warps ADMIN-gated for writes) |
-| `/api/scoreboard` | Read/manage scoreboards and their lines — see [Scoreboard System](ScoreboardSystem) |
-| `/api/leaderboard` | Leaderboard rankings for economy/stats providers — see [Leaderboard System](LeaderboardSystem) |
+| `/api/scoreboard` | Read/manage scoreboards and their lines, see [Scoreboard System](ScoreboardSystem) |
+| `/api/leaderboard` | Leaderboard rankings for economy/stats providers, see [Leaderboard System](LeaderboardSystem) |
 | `/api/commands` | Run arbitrary server commands (blocklist applies) |
 | `/api/economy` | Balance lookups + admin give/take/set |
 | `/api/stats` | Economy/activity/performance dashboards, 60-min history |
 | `/api/docs` | The mod's own public in-game documentation content (unrelated to this API doc) |
 
-A live event feed also runs on `websocketPort` (default `8081`) alongside REST — channels
+A live event feed also runs on `websocketPort` (default `8081`) alongside REST, channels
 `events`/`chat`/`stats`, authenticated the same way (session id or API key). Full protocol in
 `docs/API.md`.
 
@@ -411,7 +411,7 @@ A live event feed also runs on `websocketPort` (default `8081`) alongside REST �
 
 If the external dashboard has its own user accounts and wants a matching mod-side account to
 exist (or vice versa), see the **"Keeping dashboard accounts in sync"** section under `/api/users`
-in `docs/API.md` — covers `POST /api/users/sync` (idempotent create-or-update, for the external
+in `docs/API.md`, covers `POST /api/users/sync` (idempotent create-or-update, for the external
 dashboard pushing its accounts into the mod) and the outbound webhook fired whenever a
 dashboard_user is created/updated/deleted here (in-game `/dashboardregister` included), so the
 external dashboard can mirror it back out automatically. The webhook's target URL and auth token
@@ -448,7 +448,9 @@ All files are available in the JAR and auto-deployed to `neoessentials/languages
 
 ### Switching Language
 
-In `config.json` under the `localization` section:
+In-game, run `/language set fr_fr` (or the shortcut `/language fr_fr`). The choice is written to `config.json` and applied immediately.
+
+Or edit `config.json` under the `localization` section:
 
 ```json
 "localization": {
@@ -467,7 +469,7 @@ Then reload in-game:
 ### Custom / Overriding Translations
 
 Edit any file in `neoessentials/languages/custom/<lang>.json`.
-Changes are preserved across mod updates — new keys from the JAR are merged in without overwriting your edits.
+Changes are preserved across mod updates. New keys from the JAR are merged in without overwriting your edits, unless `localization.preserveCustomTranslations` is `true`.
 
 ### Adding a New Language
 
@@ -480,7 +482,7 @@ Changes are preserved across mod updates — new keys from the JAR are merged in
 
 ```json
 {
-  "_langVersion": 17,
+  "_langVersion": "23",
   "commands.neoessentials.home.teleported": "§aTeleported to home §e{0}§a.",
   "commands.neoessentials.home.not_found": "§cHome §e{0}§c not found."
 }

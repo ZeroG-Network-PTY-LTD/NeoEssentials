@@ -1,6 +1,6 @@
-# NeoEssentials — Permission System
+# NeoEssentials: Permission System
 
-> **Last updated:** 2026-04-01 · **Version:** 1.0.2.6+build.28 (Mail permission-node section re-verified 2026-08-25 against v1.0.7 — the rest of this ~1500-line reference has not had a full node-by-node re-audit since the version above; treat other sections as probably-but-not-recently-verified accurate)
+> **Last updated:** 2026-11-29 · **Version:** 1.0.2.6+build.28 (the configuration, auto-promotion, command, temp, context, alias, and API sections were re-checked against the source on 2026-11-29. The node tables have not had a full node-by-node re-audit, so treat individual rows as probably accurate.)
 > **Source of truth:** `PermissionRegistry.registerAllPermissions()` in the mod source.  
 > All nodes listed here are **actively registered** and recognised by the permission engine.  
 > Nodes marked `✅ default` are granted to every player automatically (including non-OP).  
@@ -19,7 +19,7 @@
 8. [API for Other Mods](#api-for-other-mods)
 9. [Wildcards & Inheritance](#wildcards--inheritance)
 10. [Dynamic Nodes](#dynamic-nodes)
-11. [Permission Nodes — Full Reference](#permission-nodes--full-reference)
+11. [Permission Nodes: Full Reference](#permission-nodes-full-reference)
     - [Core](#core)
     - [Economy](#economy)
     - [Teleportation](#teleportation)
@@ -43,22 +43,41 @@
 
 | Key | Default | Description |
 |---|---|---|
-| `useExternalPermissions` | `false` | Use LuckPerms / FTB Ranks instead of built-in engine |
-| `defaultGroup` | `"default"` | Group assigned to new players |
+| `useExternalPermissions` | `true` in the shipped `config.json`, `false` if the key is missing | Use LuckPerms / FTB Ranks instead of the built-in engine. See [External Permission Mods](#external-permission-mods). |
+| `defaultGroup` | `"guest"` in the shipped `config.json`, `"default"` if the key is missing | Group assigned to new players |
 | `opsBypassPermissions` | `true` | OPs (level 2+) bypass all permission checks **before** they are evaluated (fast path) |
-| `vanillaOpFallback` | `true` | OPs (level 2+) are granted access as a **last resort after** all permission systems have been consulted — prevents lockouts when configs are corrupted or external mods crash |
+| `vanillaOpFallback` | `true` | OPs (level 2+) are granted access as a **last resort after** all permission systems have been consulted, prevents lockouts when configs are corrupted or external mods crash |
 | `cachePermissions` | `true` | Cache permission lookups for performance |
-| `permissionCacheExpiryMinutes` | `5` | How long cached results are valid |
+| `permissionCacheExpiryMinutes` | `30` in the shipped `config.json`, `5` if the key is missing | How long cached results are valid (minutes) |
+| `opsBypassEconomyModifierPermissions` | `false` | Whether the two OP-bypass settings above also apply to the graded economy nodes (`neoessentials.economy.sellmultiplier.*`, `.taxexempt`, `.nopaycooldown`, `.maxbalance.*`, `.paylimit.*`). Off means OPs keep normal command access but do not get these bonuses automatically. |
+| `wildcardsGrantEconomyModifierPermissions` | `false` | Whether a wildcard such as `neoessentials.*` can satisfy those same graded economy nodes. Off means they must be listed explicitly. |
+| `auditLogging` | `true` (shipped) | Log all permission grant and revoke actions |
 
 > **`opsBypassPermissions` vs `vanillaOpFallback`**
 >
 > | Setting | When it fires | Effect |
 > |---|---|---|
 > | `opsBypassPermissions: true` | **Before** any permission check | OPs always get in, permission system not consulted at all |
-> | `vanillaOpFallback: true` | **After** all checks return false | OP gets in only when every other system denied or failed — a safety net, not a bypass |
+> | `vanillaOpFallback: true` | **After** all checks return false | OP gets in only when every other system denied or failed, a safety net, not a bypass |
 >
 > Most servers should keep **both** `true` (the defaults).
 > Set `opsBypassPermissions: false` + `vanillaOpFallback: true` if you want OPs to be subject to normal permission management in LuckPerms/FTB Ranks, while still having a lockout-prevention net for when those systems fail.
+
+### Automatic group promotion
+
+`config.json` → `permissionsAutoPromote` moves a player from one group to another once their vanilla play time reaches a threshold. The shipped default moves `guest` players into `member` after 24 hours.
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Turn auto-promotion on or off |
+| `fromGroup` | `"guest"` | The player must currently be in this group |
+| `toGroup` | `"member"` | The group the player is moved into |
+| `requiredPlaytimeHours` | `24` | Hours of play time (the vanilla play-time statistic) required |
+
+- Checked every 5 minutes, for online players only.
+- Only affects the built-in permission system. It does nothing while LuckPerms or FTB Ranks is the active adapter.
+- Changes apply after `/neoe reload`. No restart is needed.
+- The promoted player gets a success message in chat.
 
 **Permission data file:** `neoessentials/permissions.json`
 
@@ -69,11 +88,11 @@
 1. When a player runs a command, `PermissionValidator.validatePermission()` is called.
 2. It checks `PermissionAPI.hasPermission(uuid, node)`.
 3. `PermissionAPI` checks in this order:
-   1. **Emergency mode** — if the permission system failed to initialise at startup, all checks immediately answer `true` for OPs and `false` for everyone else.  Run `/neoe reload` once the config is fixed to exit this mode.
-   2. **`opsBypassPermissions`** — if enabled and the player is OP (level 2+), `true` is returned immediately without consulting any permission system.
-   3. **External adapter** (LuckPerms / FTB Ranks) — if configured and healthy, its answer is used.  If it throws an exception or is marked unhealthy (5+ consecutive failures) execution falls through.
-   4. **Internal `permissions.json`** — the built-in group/user engine is consulted.  Checks explicit grants, group membership, wildcard nodes, and inheritance.
-   5. **`vanillaOpFallback`** — if enabled and the player is OP (level 2+), `true` is returned as a last resort regardless of what steps 3–4 said.  This fires only when *all* other systems returned `false` or failed.
+   1. **Emergency mode**, if the permission system failed to initialise at startup, all checks immediately answer `true` for OPs and `false` for everyone else.  Run `/neoe reload` once the config is fixed to exit this mode.
+   2. **`opsBypassPermissions`**, if enabled and the player is OP (level 2+), `true` is returned immediately without consulting any permission system.
+   3. **External adapter** (LuckPerms / FTB Ranks), if configured and healthy, its answer is used.  If it throws an exception or is marked unhealthy (5+ consecutive failures) execution falls through.
+   4. **Internal `permissions.json`**, the built-in group/user engine is consulted.  Checks explicit grants, group membership, wildcard nodes, and inheritance.
+   5. **`vanillaOpFallback`**, if enabled and the player is OP (level 2+), `true` is returned as a last resort regardless of what steps 3–4 said.  This fires only when *all* other systems returned `false` or failed.
 4. If denied, the player sees:
    ```
    You don't have permission to use this command.
@@ -85,7 +104,7 @@
 
 ## Group Priorities
 
-Every group has an integer `priority` field (default `0`). When a group inherits from multiple parent groups, the parents are checked in **descending priority order** — the highest-priority group in the inheritance chain is consulted first.
+Every group has an integer `priority` field (default `0`). When a group inherits from multiple parent groups, the parents are checked in **descending priority order**, the highest-priority group in the inheritance chain is consulted first.
 
 **Why it matters:** Negative permissions (e.g. `-neoessentials.teleport.tpr`) and positive grants in a higher-priority parent win over lower-priority parents. Without explicit priorities the check order is unspecified.
 
@@ -115,7 +134,7 @@ Every group has an integer `priority` field (default `0`). When a group inherits
 
 ## Temporary Permissions
 
-Temporary permissions are time-limited grants that **expire automatically** — no manual revocation needed. They work for both individual players and groups.
+Temporary permissions are time-limited grants that **expire automatically**, no manual revocation needed. They work for both individual players and groups.
 
 ### Duration format
 
@@ -130,7 +149,7 @@ Combine `d` (days), `h` (hours), `m` (minutes), `s` (seconds) in any order:
 | `1d12h30m` | 1 day, 12 hours, 30 minutes |
 | `2h30m15s` | 2 hours, 30 minutes, 15 seconds |
 
-### Commands — users
+### User commands
 
 | Command | Permission required | Description |
 |---|---|---|
@@ -138,7 +157,7 @@ Combine `d` (days), `h` (hours), `m` (minutes), `s` (seconds) in any order:
 | `/permissions user <player> removetemp <node>` | `neoessentials.permissions.user.temp` | Revoke a temporary permission early |
 | `/permissions user <player> listtemp` | `neoessentials.permissions.info.user` | List all active temp permissions with time remaining |
 
-### Commands — groups
+### Group commands
 
 | Command | Permission required | Description |
 |---|---|---|
@@ -149,12 +168,12 @@ Combine `d` (days), `h` (hours), `m` (minutes), `s` (seconds) in any order:
 ### How it works
 
 1. The expiry timestamp (UTC epoch-ms) is stored alongside the permission node.
-2. **Resolution order** — temp permissions are evaluated *after* negative-permission (`-node`) denials but *before* regular user and group permissions. An explicit `-node` deny still wins.
-3. **Auto-expiry** — a server-tick handler runs every 30 seconds. When an entry's timestamp has passed:
-   - The entry is removed from memory and from disk (`playerdata.json` / `permissions.json`).
+2. **Resolution order**, temp permissions are evaluated *after* negative-permission (`-node`) denials but *before* regular user and group permissions. An explicit `-node` deny still wins.
+3. **Auto-expiry**, a server-tick handler runs every 30 seconds. When an entry's timestamp has passed:
+   - The entry is removed from memory and from storage.
    - If the affected player is online they receive the chat message `§eYour temporary permission §f<node>§e has expired.`
    - The expiry is written to the audit log with executor `SYSTEM` and action `USER_TEMP_PERM_EXPIRED` / `GROUP_TEMP_PERM_EXPIRED`.
-4. **Restart safety** — temp permissions are persisted on disk. On reload, only entries whose expiry is still in the future are loaded; expired entries are silently discarded.
+4. **Restart safety**, temp permissions are persisted on disk. On reload, only entries whose expiry is still in the future are loaded; expired entries are silently discarded.
 
 ### Worked example
 
@@ -168,8 +187,8 @@ Combine `d` (days), `h` (hours), `m` (minutes), `s` (seconds) in any order:
 
 # Check what's active:
 /permissions user Steve listtemp
-# → neoessentials.fly          — expires in 1h 58m 32s
-# → neoessentials.gamemode.creative — expires in 1h 58m 32s
+# → neoessentials.fly          (expires in 1h 58m 32s)
+# → neoessentials.gamemode.creative (expires in 1h 58m 32s)
 ```
 
 ### Audit log events
@@ -207,7 +226,7 @@ When a `PermissionContext` is supplied the resolution chain becomes:
 8. **Context grant** (group, inheritance-aware) → return `true` (then evaluate condition)
 9. Regular group permission grant → return `true` (then evaluate condition)
 
-Context **denies always win** over regular grants — they cannot be overridden from below.
+Context **denies always win** over regular grants, they cannot be overridden from below.
 
 ### Supported context keys
 
@@ -226,7 +245,7 @@ Context **denies always win** over regular grants — they cannot be overridden 
 
 All keys have tab-completion in `/permissions`.
 
-### Commands — groups
+### Group commands
 
 | Command | Permission | Description |
 |---|---|---|
@@ -235,7 +254,7 @@ All keys have tab-completion in `/permissions`.
 | `/permissions group <g> context remove <contextKey> <node>` | `neoessentials.permissions.group.context` | Remove override |
 | `/permissions group <g> context list` | `neoessentials.permissions.group.context` | List all overrides |
 
-### Commands — users
+### User commands
 
 | Command | Permission | Description |
 |---|---|---|
@@ -264,7 +283,7 @@ Contextual overrides are saved in:
 - Groups → `neoessentials/permissions.json` under `"contextualPermissions"`
 - Users → `neoessentials/permissions/playerdata.json` under `"contextualPermissions"`
 
-Existing files without the key are treated as having no overrides — fully backward-compatible.
+Existing files without the key are treated as having no overrides, fully backward-compatible.
 
 ### Audit log events
 
@@ -279,7 +298,7 @@ Existing files without the key are treated as having no overrides — fully back
 
 ## Permission Conditions
 
-Conditions are optional runtime expressions attached to a permission node. When the permission would otherwise be **granted**, the condition is re-evaluated against the player's current context. If the condition fails the grant is withheld (the player does **not** see a "no permission" message — the permission is simply absent at that moment).
+Conditions are optional runtime expressions attached to a permission node. When the permission would otherwise be **granted**, the condition is re-evaluated against the player's current context. If the condition fails the grant is withheld (the player does **not** see a "no permission" message, the permission is simply absent at that moment).
 
 > Conditions are a **secondary filter** on top of the regular grant. They cannot make a denied permission succeed.
 
@@ -292,8 +311,8 @@ atom     ::= "time:day" | "time:night"
            | "health:above:<0-20>"    e.g. health:above:10
            | "health:below:<0-20>"    e.g. health:below:5
            | "op:true" | "op:false"
-compound ::= atom (" AND " atom)*    — ALL atoms must match
-           | atom (" OR "  atom)*    — ANY atom must match
+compound ::= atom (" AND " atom)*    # ALL atoms must match
+           | atom (" OR "  atom)*    # ANY atom must match
 ```
 
 ### Examples
@@ -318,11 +337,11 @@ Conditions are persisted under `"conditions"` in the same JSON files as regular 
 
 ## Permission Aliases
 
-The alias system maps **short or legacy node names** to their canonical NeoEssentials equivalents. Aliases are resolved transparently **before every permission check** — neither the player nor the admin needs to know whether a legacy name was used.
+The alias system maps **short or legacy node names** to their canonical NeoEssentials equivalents. Aliases are resolved transparently **before every permission check**, neither the player nor the admin needs to know whether a legacy name was used.
 
 ### Storage
 
-> **Storage note:** As of the DataStore migration, aliases are persisted through the active **DataStore** (see [Storage Backend](Storage)) in a `permission_aliases` collection — one record per alias, each holding `alias` and `target` fields. With the default `json` backend this lives at `neoessentials/store/permission_aliases.json`; with `sqlite`/`mysql` it's a table in the configured database.
+> **Storage note:** As of the DataStore migration, aliases are persisted through the active **DataStore** (see [Storage Backend](Storage)) in a `permission_aliases` collection, one record per alias, each holding `alias` and `target` fields. With the default `json` backend this lives at `neoessentials/store/permission_aliases.json`; with `sqlite`/`mysql` it's a table in the configured database.
 >
 > `config/neoessentials/permission_aliases.json` is now only consulted for a **one-time legacy migration**: if the `permission_aliases` collection is empty on startup, any aliases found in that file are imported and the collection becomes the source of truth from then on. Editing the legacy file after that point has no effect.
 
@@ -354,7 +373,7 @@ See [API for Other Mods](#api-for-other-mods) for the full API reference.
 ## API for Other Mods
 
 Other NeoForge mods can interact with NeoEssentials' permission system using the clean
-`PermissionsService` interface — no need to import internal NeoEssentials classes.
+`PermissionsService` interface, no need to import internal NeoEssentials classes.
 
 ### Getting the service
 
@@ -372,7 +391,7 @@ PermissionsService perms = NeoEssentialsAPI.getPermissionsService();
 // Simple check (no context)
 boolean canFly = perms.hasPermission(player.getUUID(), "neoessentials.fly");
 
-// Convenience overload — builds context automatically
+// Convenience overload, builds context automatically
 boolean canFly = perms.hasPermission(player, "neoessentials.fly");
 
 // Full context-aware check
@@ -425,7 +444,7 @@ boolean external  = perms.isUsingExternalAdapter(); // true = LuckPerms/FTB Rank
 |---|---|
 | `hasPermission(UUID, String)` | Check permission (no context) |
 | `hasPermission(UUID, String, PermissionContext)` | Check permission with context |
-| `hasPermission(ServerPlayer, String)` | Convenience — builds context from live player |
+| `hasPermission(ServerPlayer, String)` | Convenience, builds context from live player |
 | `getGroup(UUID)` | Get player's permission group name |
 | `getPrefix(UUID)` | Get player's display prefix |
 | `getSuffix(UUID)` | Get player's display suffix |
@@ -462,7 +481,7 @@ boolean external  = perms.isUsingExternalAdapter(); // true = LuckPerms/FTB Rank
 | `neoessentials.fireball.*` | Shoot **any** projectile type via `/fireball` |
 | `neoessentials.warps.*` | Access **all** server warps regardless of per-warp restrictions |
 
-> **Negative permissions** — prefix a node with `-` to explicitly deny it even if a wildcard grants it.  
+> **Negative permissions**, prefix a node with `-` to explicitly deny it even if a wildcard grants it.  
 > Example: give `neoessentials.*` then add `-neoessentials.item.enchant.unsafe` to deny unsafe enchanting.
 
 > **Note on startup warnings (fixed in v1.0.2.6+build.7):**
@@ -497,7 +516,7 @@ Unlike the player-warp limit above, the config default (`warpSettings.maxGlobalW
 in `config.json`, `-1` = unlimited) applies to **everyone**, including players with no
 override permission at all. To restrict a specific group (e.g. the default/member rank)
 while leaving staff or VIP unrestricted:
-1. Set `maxGlobalWarpsPerPlayer` to the restrictive value (e.g. `2`) — this becomes the
+1. Set `maxGlobalWarpsPerPlayer` to the restrictive value (e.g. `2`), this becomes the
    default cap for every group.
 2. Grant `neoessentials.warp.limit.global.unlimited` (or a higher `.global.<number>`) to the
    groups that should not be restricted.
@@ -506,24 +525,24 @@ A permission node only ever raises this cap for the group that has it, never low
 the config default.
 
 ### Per-kit nodes
-Pattern: `neoessentials.kits.<kitname>` — grants access to that specific kit.  
-Pattern: `neoessentials.kits.<kitname>.nocooldown` — bypasses the cooldown for that kit.  
+Pattern: `neoessentials.kits.<kitname>`, grants access to that specific kit.  
+Pattern: `neoessentials.kits.<kitname>.nocooldown`, bypasses the cooldown for that kit.  
 These are **registered automatically** when a kit is created via `/createkit`.
 
 ### Per-warp nodes
-Pattern: `neoessentials.warps.<warpname>` — grants access to that specific warp.  
-Only enforced when `teleportation.warpSettings.perWarpPermission` is enabled (default: off) —
+Pattern: `neoessentials.warps.<warpname>`, grants access to that specific warp.  
+Only enforced when `teleportation.warpSettings.perWarpPermission` is enabled (default: off),
 otherwise the base `neoessentials.teleport.warp` permission grants every warp.
 
 ### Per-crate nodes
-Pattern: `neoessentials.crate.open.<crateId>` — grants access to open that specific crate.  
-Only enforced when `crateSettings.permission-based-crate-open` is enabled (default: off) — a
+Pattern: `neoessentials.crate.open.<crateId>`, grants access to open that specific crate.  
+Only enforced when `crateSettings.permission-based-crate-open` is enabled (default: off), a
 crate key alone is normally enough to open any crate; this lets an admin additionally require
 the permission for specific crates (e.g. a "legendary" crate) even if a player holds a key.
 
 ### Per-entity (spawnmob) nodes
 Pattern: `neoessentials.spawnmob.spawn.<namespace>.<entity>` (or `<namespace>.*` for a wildcard
-namespace) — grants permission to spawn that specific entity type via `/spawnmob` or the
+namespace), grants permission to spawn that specific entity type via `/spawnmob` or the
 dashboard's "Spawn mob" player action.  
 Only enforced when `spawnmobSettings.permission-based-mob-spawn` is enabled (default: off).
 Entity types listed in `spawnmobSettings.mob-spawn-blacklist` are blocked outright regardless
@@ -532,7 +551,7 @@ that it was a separate code path that bypassed it entirely.)
 
 ### Per-item (spawnitem) nodes
 Pattern: `neoessentials.item.spawn.<namespace>.<item>` (or `<namespace>.*` for a wildcard
-namespace) — grants permission to spawn that specific item via `/item`/`/i`, `/give`, a kit
+namespace), grants permission to spawn that specific item via `/item`/`/i`, `/give`, a kit
 reward, a crate reward, or the dashboard's "Give item" player action.  
 Only enforced when `items.permission-based-item-spawn` is enabled (default: off). Items listed
 in `items.item-spawn-blacklist` are blocked outright regardless of permissions, for all of the
@@ -544,34 +563,34 @@ returns an error instead of silently handing out the item.)
 
 ### Per-enchantment (enchant) nodes
 Pattern: `neoessentials.item.enchant.with.<namespace>.<enchantment>` (or `<namespace>.*` for a
-wildcard namespace) — grants permission to apply that specific enchantment via `/enchant`.  
-Only enforced when `items.permission-based-enchant-type` is enabled (default: off) — the base
+wildcard namespace), grants permission to apply that specific enchantment via `/enchant`.  
+Only enforced when `items.permission-based-enchant-type` is enabled (default: off), the base
 `neoessentials.item.enchant` permission otherwise allows any enchantment.
 
 ### Per-effect (potion) nodes
 Pattern: `neoessentials.potion.with.<namespace>.<effect>` (or `<namespace>.*` for a wildcard
-namespace) — grants permission to apply that specific mob effect to a held potion via
+namespace), grants permission to apply that specific mob effect to a held potion via
 `/potion add`.  
-Only enforced when `items.permission-based-potion-effect` is enabled (default: off) — the base
+Only enforced when `items.permission-based-potion-effect` is enabled (default: off), the base
 `neoessentials.potion` permission otherwise allows adding any effect.
 
 ### Per-effect (status effect) nodes
 Pattern: `neoessentials.effect.with.<namespace>.<effect>` (or `<namespace>.*` for a wildcard
-namespace) — grants permission to apply that specific status effect via `/effect` or the
+namespace), grants permission to apply that specific status effect via `/effect` or the
 dashboard's "Apply effect" player action (checked against the *target* player for the
 dashboard action, since there's no in-game sender to check there).  
-Only enforced when `items.permission-based-effect-type` is enabled (default: off) — the base
+Only enforced when `items.permission-based-effect-type` is enabled (default: off), the base
 `neoessentials.effect` permission otherwise allows applying any effect.
 
 ---
 
-## Permission Nodes — Full Reference
+## Permission Nodes: Full Reference
 
 ### Core
 
 | Node | Default | Description |
 |---|---|---|
-| `neoessentials.use` | ✅ default | Basic mod usage — required for all commands |
+| `neoessentials.use` | ✅ default | Basic mod usage, required for all commands |
 | `neoessentials.info` | ✅ default | View mod information (`/neoe`) |
 
 ---
@@ -634,7 +653,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.teleport.home.delete` | ✅ default | Delete a home | `/delhome` |
 | `neoessentials.teleport.home.list` | ✅ default | List homes | `/homes` |
 | `neoessentials.teleport.home.others` |  op-only | Access other players' homes | `/home <player>:<name>` |
-| `neoessentials.home.<number>` | — | **Dynamic** — sets home limit (see above) | |
+| `neoessentials.home.<number>` | n/a | **Dynamic**, sets home limit (see above) | |
 
 #### Warp System
 | Node | Default | Description | Command |
@@ -644,15 +663,15 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.teleport.warp.others` |  op-only | Warp another player to a warp | `/warp <name> <player>` |
 | `neoessentials.teleport.warp.create` |  op-only | Create a warp | `/setwarp` |
 | `neoessentials.teleport.warp.delete` |  op-only | Delete a warp | `/delwarp` |
-| `neoessentials.warps.<name>` | — | **Per-warp** — access to specific warp (when `perWarpPermission: true` in config) | |
+| `neoessentials.warps.<name>` | n/a | **Per-warp**, access to specific warp (when `perWarpPermission: true` in config) | |
 | `neoessentials.warps.*` |  op-only | Access ALL warps regardless of per-warp permissions | |
 | `neoessentials.teleport.pwarp` | ✅ default | Use player warps | `/pwarp` |
 | `neoessentials.teleport.pwarp.create` | ✅ default | Create a player warp | `/pwarp create` |
 | `neoessentials.teleport.pwarp.delete` | ✅ default | Delete a player warp | `/pwarp delete` |
 | `neoessentials.teleport.pwarp.list` | ✅ default | List player warps | `/pwarp list` |
-| `neoessentials.warp.limit.<number>` | — | **Dynamic** — sets player-warp limit | |
+| `neoessentials.warp.limit.<number>` | n/a | **Dynamic**, sets player-warp limit | |
 | `neoessentials.warp.limit.unlimited` |  op-only | Unlimited player warps | |
-| `neoessentials.warp.limit.global.<number>` | — | **Dynamic** — raises this group's personal cap on `/setwarp` warps | |
+| `neoessentials.warp.limit.global.<number>` | n/a | **Dynamic**, raises this group's personal cap on `/setwarp` warps | |
 | `neoessentials.warp.limit.global.unlimited` |  op-only | No personal cap on `/setwarp` warps for this group | |
 
 #### Spawn System
@@ -689,8 +708,8 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.kits.create` |  op-only | Create a kit from inventory | `/createkit` |
 | `neoessentials.kits.delete` |  op-only | Delete a kit | `/delkit` |
 | `neoessentials.kits.override` |  op-only | Override all kit restrictions | |
-| `neoessentials.kits.<kitname>` | — | **Dynamic** — access to specific kit | |
-| `neoessentials.kits.<kitname>.nocooldown` | — | **Dynamic** — bypass cooldown for specific kit | |
+| `neoessentials.kits.<kitname>` | n/a | **Dynamic**, access to specific kit | |
+| `neoessentials.kits.<kitname>.nocooldown` | n/a | **Dynamic**, bypass cooldown for specific kit | |
 
 ---
 
@@ -701,7 +720,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.crate.open` |  op-only | Open a crate with a key | `/crate open <id>` |
 | `neoessentials.crate.preview` |  op-only | Preview a crate's possible rewards | `/crate preview <id>` |
 | `neoessentials.crate.admin` |  op-only | Crate administration (create/edit/give keys/reload) | `/crate admin ...` |
-| `neoessentials.crate.open.<crateId>` | — | **Dynamic** — per-crate open permission, only checked when `crateSettings.permission-based-crate-open` is enabled | |
+| `neoessentials.crate.open.<crateId>` | n/a | **Dynamic**, per-crate open permission, only checked when `crateSettings.permission-based-crate-open` is enabled | |
 
 ---
 
@@ -772,7 +791,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.spawnmob` |  op-only | Spawn entities at own location | `/spawnmob <mob> [amount]`, `/mob` |
 | `neoessentials.spawnmob.others` |  op-only | Spawn entities at another player | `/spawnmob <mob> [amount] <player>` |
 | `neoessentials.spawnmob.spawn` |  op-only | General mob-spawn gate, only checked when `spawnmobSettings.permission-based-mob-spawn` is enabled | `/spawnmob <mob>` |
-| `neoessentials.spawnmob.spawn.<namespace>.<entity>` |  op-only | Per-entity-type permission (e.g. `neoessentials.spawnmob.spawn.minecraft.wither`), or `<namespace>.*` for a wildcard — only checked when `permission-based-mob-spawn` is enabled | `/spawnmob <mob>` |
+| `neoessentials.spawnmob.spawn.<namespace>.<entity>` |  op-only | Per-entity-type permission (e.g. `neoessentials.spawnmob.spawn.minecraft.wither`), or `<namespace>.*` for a wildcard, only checked when `permission-based-mob-spawn` is enabled | `/spawnmob <mob>` |
 | `neoessentials.unlimited` |  op-only | Toggle unlimited item use | `/unlimited [list\|clear\|<item>]` |
 | `neoessentials.unlimited.others` |  op-only | Toggle unlimited items for another player | `/unlimited <item> <player>` |
 | `neoessentials.condense` |  op-only | Condense items to storage blocks | `/condense [item]` |
@@ -808,7 +827,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.world` |  op-only | Teleport to a world/dimension | `/world [name]` |
 | `neoessentials.world.others` |  op-only | Teleport another player to a world | `/world <name> <player>` |
 | `neoessentials.spawner` |  op-only | Change a mob spawner type | `/spawner <mob>` |
-| `neoessentials.spawner.*` |  op-only | Change spawner to any mob | wildcard — grants all mob types |
+| `neoessentials.spawner.*` |  op-only | Change spawner to any mob | wildcard, grants all mob types |
 | `neoessentials.spawner.<mob>` |  op-only | Change spawner to a specific mob | e.g. `neoessentials.spawner.zombie` |
 | `neoessentials.recipe` | ✅ default | Show/unlock crafting recipe for an item | `/recipe [item]` |
 | `neoessentials.tpauto` | ✅ default | Auto-accept all incoming teleport requests | `/tpauto [on\|off]` |
@@ -867,7 +886,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.item.enchant.unsafe` |  op-only | Apply enchants beyond vanilla limits | `/enchant` |
 | `neoessentials.item.enchant.others` |  op-only | Enchant another player's item | `/enchant <player>` |
 | `neoessentials.item.enchant.any` |  op-only | Enchant any item (ignore type restrictions) | `/enchant` |
-| `neoessentials.item.enchant.with.<namespace>.<enchantment>` | — | **Dynamic** — per-enchantment-type permission (e.g. `neoessentials.item.enchant.with.minecraft.mending`), or `<namespace>.*` for a wildcard — only checked when `items.permission-based-enchant-type` is enabled | |
+| `neoessentials.item.enchant.with.<namespace>.<enchantment>` | n/a | **Dynamic**, per-enchantment-type permission (e.g. `neoessentials.item.enchant.with.minecraft.mending`), or `<namespace>.*` for a wildcard, only checked when `items.permission-based-enchant-type` is enabled | |
 | `neoessentials.item.powertool` |  op-only | Use the powertool system | `/powertool` |
 | `neoessentials.item.powertool.toggle` |  op-only | Toggle powertool on/off | `/pttoggle` |
 | `neoessentials.item.dispose` | ✅ default | Use the item disposal chest | `/dispose` |
@@ -875,7 +894,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.item.clearinventory.others` |  op-only | Clear another player's inventory | `/clearinv <player>` |
 | `neoessentials.item` |  op-only | Use `/item`/`/i` to spawn items | `/item <item> [amount]` |
 | `neoessentials.item.spawn` |  op-only | General item-spawn gate, only checked when `items.permission-based-item-spawn` is enabled | `/item`, `/give` |
-| `neoessentials.item.spawn.<namespace>.<item>` | — | **Dynamic** — per-item-type permission (e.g. `neoessentials.item.spawn.minecraft.bedrock`), or `<namespace>.*` for a wildcard — only checked when `permission-based-item-spawn` is enabled. Enforced by both `/item` and `/give` | |
+| `neoessentials.item.spawn.<namespace>.<item>` | n/a | **Dynamic**, per-item-type permission (e.g. `neoessentials.item.spawn.minecraft.bedrock`), or `<namespace>.*` for a wildcard, only checked when `permission-based-item-spawn` is enabled. Enforced by both `/item` and `/give` | |
 | `neoessentials.invsee` |  op-only | View another player's inventory | `/invsee` |
 | `neoessentials.invsee.edit` |  op-only | Edit another player's inventory | `/invsee` |
 | `neoessentials.enderchest` |  op-only | View another player's ender chest | `/ec <player>` |
@@ -900,12 +919,11 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 #### Mail
 | Node | Default | Description | Command |
 |---|---|---|---|
-| `neoessentials.mail` | ✅ default | View mail status, read own mail | `/mail`, `/mail read` |
+| `neoessentials.mail` | ✅ default | View mail status, read own mail, delete own mail by ID | `/mail`, `/mail read`, `/mail delete` |
 | `neoessentials.mail.send` | ✅ default | Send mail to a player | `/mail send` |
 | `neoessentials.mail.sendtemp` | ✅ default | Send an expiring mail to a player | `/mail sendtemp` |
 | `neoessentials.mail.sendall` |  op-only | Broadcast mail to every player | `/mail sendall` |
 | `neoessentials.mail.sendtempall` |  op-only | Broadcast expiring mail to every player | `/mail sendtempall` |
-| `neoessentials.mail` | ✅ default | Delete own mail by ID | `/mail delete` |
 | `neoessentials.mail.clear` | ✅ default | Clear own mailbox (or one message by index) | `/mail clear [index]` |
 | `neoessentials.mail.clear.others` |  op-only | Clear another player's mailbox | `/mail clear <player> [index]` |
 | `neoessentials.mail.clearall` |  op-only | Wipe every player's mailbox | `/mail clearall` |
@@ -913,11 +931,11 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 #### Moderation Chat
 | Node | Default | Description | Command |
 |---|---|---|---|
-| `neoessentials.chat.mute` |  op-only | Mute, unmute, and view muted players — `/mute`, `/unmute`, and `/mutelist` all share this single node | `/mute`, `/unmute`, `/mutelist` |
+| `neoessentials.chat.mute` |  op-only | Mute, unmute, and view muted players, `/mute`, `/unmute`, and `/mutelist` all share this single node | `/mute`, `/unmute`, `/mutelist` |
 | `neoessentials.chat.mute.exempt` |  op-only | Exempt from being muted | |
 | `neoessentials.chat.ignore.exempt` |  op-only | Exempt from being ignored | |
 
-> `/mute`, `/unmute`, and `/mutelist` all enforce the same `neoessentials.chat.mute` node — there is
+> `/mute`, `/unmute`, and `/mutelist` all enforce the same `neoessentials.chat.mute` node, there is
 > no separate `chat.unmute`/`chat.mutelist` node to grant.
 
 #### Formatting & Colours
@@ -926,10 +944,10 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.chat.color` |  op-only | Use `&0-9`, `&a-f` colour codes in chat |
 | `neoessentials.chat.color.hex` |  op-only | Use `&#RRGGBB` hex colours in chat |
 | `neoessentials.chat.format` |  op-only | Use `&k-o`, `&r` formatting codes in chat |
-| `neoessentials.chat.namedcolors` |  op-only | Use `<tag>`-style rich text (named colors, gradient, rainbow, hover, click) in chat messages — this is the node actually enforced by the chat pipeline |
-| `neoessentials.chat.richtext` |  op-only | Registered node — not currently checked anywhere |
-| `neoessentials.chat.gradient` |  op-only | Registered node — not currently checked anywhere |
-| `neoessentials.chat.rainbow` |  op-only | Registered node — not currently checked anywhere |
+| `neoessentials.chat.namedcolors` |  op-only | Use `<tag>`-style rich text (named colors, gradient, rainbow, hover, click) in chat messages, this is the node actually enforced by the chat pipeline |
+| `neoessentials.chat.richtext` |  op-only | Registered node, not currently checked anywhere |
+| `neoessentials.chat.gradient` |  op-only | Registered node, not currently checked anywhere |
+| `neoessentials.chat.rainbow` |  op-only | Registered node, not currently checked anywhere |
 
 #### Chat Channels
 | Node | Default | Description |
@@ -973,7 +991,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.moderation.unfreezeall` |  op-only | Unfreeze all players | `/unfreezeall` |
 | `neoessentials.moderation.freezelist` |  op-only | List frozen players | `/freezelist` |
 | **Jailing** | | | |
-| `neoessentials.moderation.jail` |  op-only | Jail a player (both indefinite and timed — `/jailfor` shares this node) | `/jail`, `/jailfor`, `/togglejail` |
+| `neoessentials.moderation.jail` |  op-only | Jail a player (both indefinite and timed, `/jailfor` shares this node) | `/jail`, `/jailfor`, `/togglejail` |
 | `neoessentials.moderation.unjail` |  op-only | Unjail a player | `/unjail` |
 | `neoessentials.moderation.setjail` |  op-only | Create or delete a jail location | `/setjail`, `/deljail` |
 | `neoessentials.moderation.jaillist` |  op-only | List jail locations | `/jaillist`, `/jails` |
@@ -1004,7 +1022,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.moderation.notify` |  op-only | Receive moderation action notifications | |
 | `neoessentials.moderation.notifications` |  op-only | Receive moderation event broadcasts | |
 
-> Both `/jail` and `/jailfor` enforce the same `neoessentials.moderation.jail` node — there is no
+> Both `/jail` and `/jailfor` enforce the same `neoessentials.moderation.jail` node, there is no
 > separate node to gate timed jails apart from indefinite ones.
 
 ---
@@ -1121,7 +1139,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 ### Web Dashboard
 
 > Unlike the sections above, dashboard nodes are **not** pre-registered via
-> `PermissionRegistry.registerAllPermissions()` — they are checked ad hoc by the `/dashboard`
+> `PermissionRegistry.registerAllPermissions()`, they are checked ad hoc by the `/dashboard`
 > and `/dashboardregister` commands and the dashboard's own auth layer, so they won't appear in
 > `/permissions list` / `/permissions search`. Grant them explicitly per group.
 
@@ -1143,7 +1161,7 @@ each entry naming a tab id and whether it grants read-only or read/write access 
 `resourcepacks`, `rules`, `scoreboard`, `server`, `serverlogs`, `shops`, `stats`, `tasks`, `teleport`,
 `users`, `warps`, `whitelist`. Two tabs never appear here: the database browser and the raw player-data
 dump are intentionally unmappable to any tab, so they stay full-Admin-only no matter what a CUSTOM
-role is granted — the same way `users` and `apikeys` can't be handed to a CUSTOM role either, since all
+role is granted, the same way `users` and `apikeys` can't be handed to a CUSTOM role either, since all
 four mint or inspect privilege/data sensitive enough that only a real Admin should reach them.
 
 ---
@@ -1272,8 +1290,6 @@ four mint or inspect privilege/data sensitive enough that only a real Admin shou
         "neoessentials.moderation.vanishlist",
         "neoessentials.moderation.notify",
         "neoessentials.chat.mute",
-        "neoessentials.chat.unmute",
-        "neoessentials.chat.mutelist",
         "neoessentials.chat.socialspy",
         "neoessentials.chat.staff",
         "neoessentials.staff",
@@ -1307,15 +1323,15 @@ four mint or inspect privilege/data sensitive enough that only a real Admin shou
 
 ## External Permission Mods
 
-### Overview — Three Permission Tiers
+### Overview: Three Permission Tiers
 
 NeoEssentials supports three configurations:
 
 | Tier | Setup | What `permissions.json` controls |
 |---|---|---|
 | **Built-in + NeoForge bridge** *(default)* | No extra mods needed | All NeoEssentials commands **and** any mod that uses NeoForge's permission API (WorldEdit, FTB Chunks, etc.) |
-| **LuckPerms** | Install LuckPerms, set `useExternalPermissions: true` | Nothing — LuckPerms manages everything |
-| **FTB Ranks** | Install FTB Ranks, set `useExternalPermissions: true` | Nothing — FTB Ranks manages everything |
+| **LuckPerms** | Install LuckPerms, set `useExternalPermissions: true` | Nothing, LuckPerms manages everything |
+| **FTB Ranks** | Install FTB Ranks, set `useExternalPermissions: true` | Nothing, FTB Ranks manages everything |
 
 ---
 
@@ -1325,7 +1341,7 @@ At every startup NeoEssentials logs an **External Permissions Compatibility Repo
 
 ```
 ╔══════════════════════════════════════════════════════════════════════╗
-║        NeoEssentials — External Permissions Compatibility Report      ║
+║        NeoEssentials - External Permissions Compatibility Report      ║
 ╠══════════════════════════════════════════════════════════════════════╣
 ║  Active adapter  : FTB Ranks                    v2101.1.3           ║
 ║  Health status   : ✓ HEALTHY                                         ║
@@ -1336,17 +1352,17 @@ At every startup NeoEssentials logs an **External Permissions Compatibility Repo
 ```
 
 A `⚠ NEWER THAN TESTED` warning is emitted if the installed version is newer than the
-last-tested minor line. This is informational only — permission checks still proceed.
+last-tested minor line. This is informational only, permission checks still proceed.
 
 ---
 
-### Built-in Mode — NeoForge Permission Handler Bridge
+### Built-in Mode: NeoForge Permission Handler Bridge
 
 As of **v1.0.2.6**, when no competing permission mod is installed, NeoEssentials automatically
 registers itself as the active **NeoForge permission handler** (`neoessentials:handler`).
 
-This means that **any mod** that uses NeoForge's `PermissionAPI.getPermission(player, node)` API —
-including WorldEdit, FTB Chunks, WTHIT, and others — will have its Boolean permission nodes
+This means that **any mod** that uses NeoForge's `PermissionAPI.getPermission(player, node)` API,
+including WorldEdit, FTB Chunks, WTHIT, and others, will have its Boolean permission nodes
 evaluated against `permissions.json`.
 
 #### Adding permissions for external mods
@@ -1360,7 +1376,7 @@ evaluated against `permissions.json`.
     },
     {
       "name": "builder",
-      "permissions": ["neoessentials.player", "worldedit.edit", "worldedit.selection.*"]
+      "permissions": ["neoessentials.use", "worldedit.edit", "worldedit.selection.*"]
     }
   ]
 }
@@ -1448,11 +1464,11 @@ The `.*` wildcard works for any mod prefix:
 
 | Mod | Tested version | Integration type | Notes |
 |---|---|---|---|
-| **LuckPerms** | 5.4.x | Full — `LuckPermsAdapter` | Context-aware via QueryOptions |
-| **FTB Ranks** | 2101.1.3 | Full — `FtbRanksAdapter` | 4-API-signature probe for compatibility |
-| **WorldEdit** (NeoForge) | Any | Passive — NeoForge handler bridge | Grant `worldedit.*` in `permissions.json` |
-| **FTB Chunks** | Any | Passive — NeoForge handler bridge | Grant `ftbchunks.*` in `permissions.json` |
-| Any NeoForge mod using `PermissionAPI` | Any | Passive — NeoForge handler bridge | Add their nodes to `permissions.json` |
+| **LuckPerms** | 5.4.x | Full, `LuckPermsAdapter` | Context-aware via QueryOptions |
+| **FTB Ranks** | 2101.1.3 | Full, `FtbRanksAdapter` | 4-API-signature probe for compatibility |
+| **WorldEdit** (NeoForge) | Any | Passive, NeoForge handler bridge | Grant `worldedit.*` in `permissions.json` |
+| **FTB Chunks** | Any | Passive, NeoForge handler bridge | Grant `ftbchunks.*` in `permissions.json` |
+| Any NeoForge mod using `PermissionAPI` | Any | Passive, NeoForge handler bridge | Add their nodes to `permissions.json` |
 
 ---
 
@@ -1535,7 +1551,7 @@ admins know exactly what to grant.
 | `/permissions group addtemp/removetemp` | `neoessentials.permissions.group.temp` |  |
 | `/permissions group create` | `neoessentials.permissions.group.create` |  |
 | `/permissions group delete` | `neoessentials.permissions.group.delete` |  |
-| `/permissions user setgroup` | `neoessentials.permissions.user.group` |  |
+| `/permissions user setgroup` | `neoessentials.permissions.user.groups` |  |
 | `/permissions user add/remove` | `neoessentials.permissions.user.permissions` |  |
 | `/permissions user context add/remove/list` | `neoessentials.permissions.user.context` |  |
 | `/permissions user addtemp/removetemp` | `neoessentials.permissions.user.temp` |  |
@@ -1554,7 +1570,7 @@ neoessentials.*                       # grant all
 
 ---
 
-## GUI Management — Web Dashboard API
+## GUI Management: Web Dashboard API
 
 The web dashboard exposes a full REST API for permission management.
 All endpoints require Bearer token authentication (`Authorization: Bearer <token>`).

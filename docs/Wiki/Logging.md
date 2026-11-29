@@ -1,6 +1,6 @@
 # Logging System
 
-> **Version:** 1.0.7 · **Config:** `config.json` → `logging` section
+> **Version:** 1.0.8 · **Config:** `config.json` → `logging` section (`main.json` in split-config mode)
 
 ---
 
@@ -34,15 +34,15 @@ independent toggles:
 | Toggle | Default | Where it shows up | What it covers |
 |---|---|---|---|
 | `normal` | `true` | Console + `logs/latest.log` | Routine, non-error messages for that category (e.g. "migrated N transaction records") |
-| `debug` | `false` | `logs/debug.log` only | Verbose tracing — request/decision/outcome for that category's key operations |
+| `debug` | `false` | `logs/debug.log` only | Verbose tracing: request, decision, and outcome for that category's key operations |
 
 **Warnings and errors are never gated by either toggle.** Turning a category off can only
-silence its routine chatter or opt-in verbose tracing — a real problem in that subsystem will
+silence its routine chatter or opt-in verbose tracing. A real problem in that subsystem will
 always be logged, so you can't accidentally hide an actual bug by disabling a category.
 
-`debug` messages don't need any extra setup to reach `logs/debug.log` — the platform's default
-Log4j2 configuration already routes DEBUG-level output there, separately from the INFO+ level
-that reaches the console and `logs/latest.log`. There's no NeoEssentials-specific log file.
+`debug` messages don't need any extra setup to reach `logs/debug.log`. The server's default
+Log4j2 configuration routes DEBUG-level output there, separately from the INFO+ level that
+reaches the console and `logs/latest.log`. NeoEssentials doesn't write a log file of its own.
 
 ---
 
@@ -60,24 +60,24 @@ that reaches the console and `logs/latest.log`. There's no NeoEssentials-specifi
 | Web Dashboard | `webDashboard` | HTTP request handling, authentication, analytics, backups, cloud storage, the map/websocket features |
 | Discord | `discord` | Chat bridge adapters (SDLink, Mc2Discord, DCIntegration) |
 | Config | `config` | Config file load/migration/version-check/split-config decisions |
-| Commands | `commands` | Command registration/dispatch tracing, **and** (as of build.61) a "PlayerName issued command: /..." console line for every player command — set `commands.normal: false` to turn that line off |
+| Commands | `commands` | Command registration/dispatch tracing. Also logs a `PlayerName issued command: /...` console line for every player command. Set `commands.normal` to `false` to turn that line off. |
 | General | `general` | Everything else: database/storage, scheduler, security, items, inventory, holograms, tags, teams, resource packs, shop, vault, localization |
-| Votifier | `votifier` | Vote listener, vote broadcasting, vote party, key generation — see [Votifier](votifier) |
-| Crates | `crates` | Crate open/preview/reward rolls, key give/take, admin crate management — see [NeoEcrates](neoecrates) |
+| Votifier | `votifier` | Vote listener, vote broadcasting, vote party, key generation. See [Votifier](votifier). |
+| Crates | `crates` | Crate open/preview/reward rolls, key give/take, admin crate management. See [NeoEcrates](neoecrates). |
 
 ---
 
 ## Example: Debugging a Broken Warp
 
-Flip on verbose tracing for just teleportation, without touching anything else:
+Turn on verbose tracing for just teleportation, without touching anything else:
 
 ```json
 "teleportation": { "normal": true, "debug": true }
 ```
 
-`/neoessentials reload`, reproduce the issue, then check `logs/debug.log` for a trace of the
-warp request — target resolution, permission/cooldown checks, and the actual teleport
-execution. Turn it back off once you're done; leaving `debug` on for a busy category can add a
+Run `/neoessentials reload`, reproduce the issue, then check `logs/debug.log` for a trace of the
+warp request: target resolution, permission and cooldown checks, and the actual teleport
+execution. Turn it back off once you're done. Leaving `debug` on for a busy category can add a
 meaningful amount of log volume over time.
 
 ---
@@ -88,10 +88,14 @@ Older configs used a single `logging.enableDebugLogging` boolean. On first boot 
 updating, this is migrated automatically:
 
 - If `enableDebugLogging` was `true`, every category's `debug` flag is seeded to `true`, so you
-  don't silently lose verbose output you were relying on — you can then dial individual
+  don't silently lose verbose output you were relying on. You can then dial individual
   categories back down.
 - If it was `false` or unset, categories are simply populated with their defaults above.
 - The old key is left on disk (unused, harmless) rather than removed.
 
-This migration is one-time — once `logging.categories` exists in your config, it's yours to
+This migration is one-time. Once `logging.categories` exists in your config, it's yours to
 edit freely.
+
+---
+
+*Back to [Wiki Home](Home)*

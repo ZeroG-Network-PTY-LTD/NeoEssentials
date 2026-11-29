@@ -1,6 +1,6 @@
 # Utility Systems
 
-> **Version:** 1.0.4+build.16
+> **Version:** 1.0.8 · Last checked against the source 2026-11-29
 
 ---
 
@@ -32,14 +32,14 @@ Miscellaneous quality-of-life commands covering player info, server admin tools,
 
 | Command | Aliases | Permission | Description |
 |---|---|---|---|
-| `/seen <player>` | — | `neoessentials.seen` | Show online/offline status with location or last-seen time |
+| `/seen <player>` | none | `neoessentials.seen` | Show online/offline status with location or last-seen time |
 | `/near [radius]` | `/nearby` | `neoessentials.near` | List nearby players and their distance (default 100 blocks, max 500) |
-| `/ping [player]` | `/pong` | `neoessentials.ping` | Show own latency (colour-coded). Checking others requires `neoessentials.ping.others` |
-| `/playtime [player]` | — | `neoessentials.playtime` | Show total play time in h/m/s. Others requires `neoessentials.playtime.others` |
-| `/whois <player>` | — | `neoessentials.whois` | Show UUID, dimension, coords, gamemode, ping, health, food. Detailed view requires `neoessentials.whois.detailed` |
-| `/realname <nick>` | — | `neoessentials.realname` | Look up real username from nickname |
+| `/ping [player]` | none | `neoessentials.ping` | Show own latency (colour-coded). Checking others requires `neoessentials.ping.others` |
+| `/playtime [player]` | none | `neoessentials.playtime` | Show total play time in h/m/s. Others requires `neoessentials.playtime.others` |
+| `/whois <player>` | none | `neoessentials.whois` | Show UUID, dimension, coords, gamemode, ping, health, food. Detailed view requires `neoessentials.whois.detailed` |
+| `/realname <nick>` | none | `neoessentials.realname` | Look up real username from nickname |
 | `/list` | `/who`, `/online` | `neoessentials.list` | List online players with count |
-| `/motd` | — | `neoessentials.motd` | Display the active server MOTD |
+| `/motd` | none | `neoessentials.motd` | Display the active server MOTD |
 
 > **Permissions note:** `neoessentials.whois` is an **admin-only** node (`default: false`). Use `neoessentials.whois.detailed` for detailed diagnostics (IPs, internal flags). `neoessentials.ping.others` is granted to all players by default.
 
@@ -55,7 +55,7 @@ Miscellaneous quality-of-life commands covering player info, server admin tools,
 | `/nick <name>` | `neoessentials.nick` | Set your nickname |
 | `/nick reset` | `neoessentials.nick` | Remove your nickname |
 | `/nick off` | `neoessentials.nick` | Alias for `/nick reset` |
-| `/nickname …` | `neoessentials.nick` | Full alias — redirects to `/nick` |
+| `/nickname <name>` | `neoessentials.nick` | Full alias that redirects to `/nick` |
 | `/setnick <player> <name>` | `neoessentials.nick.others` | Set another player's nickname (admin) |
 | `/setnick <player> reset` | `neoessentials.nick.others` | Remove another player's nickname (admin) |
 
@@ -69,10 +69,10 @@ Miscellaneous quality-of-life commands covering player info, server admin tools,
 
 ### Nickname rules
 
-- **Length:** 3–16 characters (after stripping colour codes).
-- **Characters:** `a-z A-Z 0-9 _ & # §` only.
-- **Uniqueness:** case-insensitive; two players cannot share the same plain-text nick.
-- **Colour codes:** `&0–9`, `&a–f`, `&k–r`, and hex `&#RRGGBB` are all supported when the player has `neoessentials.nick.color`.
+- **Length:** 3 to 16 visible characters (colour codes are not counted).
+- **Characters:** `a-z A-Z 0-9 _ & # §` only, plus colour markup.
+- **Uniqueness:** case-insensitive. Two players cannot share the same plain-text nick.
+- **Colour codes:** `&0-9`, `&a-f`, `&k-r`, and hex `&#RRGGBB` are supported when the player has `neoessentials.nick.color`.
 
 ### Storage
 
@@ -108,17 +108,17 @@ Use `&` color codes in MOTD messages (e.g. `&aGreen text &cRed text`). They are 
 
 ### Profiles
 
-Profiles are persisted through the pluggable **DataStore** backend (JSON by default — see
+Profiles are persisted through the pluggable **DataStore** backend (JSON by default, see
 [Storage Backend](Storage)), across two collections:
 
-- `motd_profiles` — one record per profile, keyed by profile name, holding `motd`/`author`/`timestamp`
-- `motd_meta` — a single `"settings"` record holding `activeProfile`, `rotationEnabled`,
+- `motd_profiles`: one record per profile, keyed by profile name, holding `motd`/`author`/`timestamp`
+- `motd_meta`: a single `"settings"` record holding `activeProfile`, `rotationEnabled`,
   `rotationIntervalMinutes`, and `rotationCurrentIndex`
 
 > **Legacy file:** `config/neoessentials/motd_data.json` (both the multi-profile layout and
 > the older single-MOTD-at-root layout) is only read once, automatically, to migrate its
 > contents into the DataStore collections above the first time the profile collection is
-> empty — it is never written to again afterward.
+> empty. It is never written to again afterward.
 
 ### Dashboard API
 
@@ -139,7 +139,7 @@ The dashboard exposes `/api/motd` for full profile management:
 
 ## Rules System
 
-The Rules system stores server rules in `config/neoessentials/rules_data.json`.  
+The Rules system stores server rules in `config/neoessentials/rules_data.json`.
 Rules are **auto-generated with sensible defaults** on first startup if no file exists.
 
 ### Commands
@@ -154,6 +154,8 @@ Rules are **auto-generated with sensible defaults** on first startup if no file 
 | `/rules insert <n> <text>` | `neoessentials.rules.admin` | Insert rule before position *n* |
 | `/rules clear` | `neoessentials.rules.admin` | Remove all rules |
 | `/rules reload` | `neoessentials.rules.admin` | Reload rules from disk without a server restart |
+
+Each rule is limited to **200 characters**. Longer text is rejected.
 
 ### Color codes
 
@@ -173,13 +175,13 @@ Rules are stored in `config/neoessentials/rules_data.json`:
 }
 ```
 
-**Location:** `config/neoessentials/rules_data.json`  
-**Generated automatically:** Yes — 10 default rules are written on first start if the file is absent.  
-**Edit in-game:** Use `/rules add`, `/rules edit`, `/rules remove`.  
+**Location:** `config/neoessentials/rules_data.json`
+**Generated automatically:** Yes. Default rules are written on first start if the file is absent.
+**Edit in-game:** Use `/rules add`, `/rules edit`, `/rules remove`.
 **Edit on disk:** Modify `rules_data.json` directly, then run `/rules reload` in-game.
 
-> **Legacy migration:** Servers upgrading from NeoEssentials <1.0.2.6 may have `rules.json`.  
-> NeoEssentials automatically detects and migrates it to `rules_data.json` on first load — no manual action needed.
+> **Legacy migration:** Servers upgrading from NeoEssentials <1.0.2.6 may have `rules.json`.
+> NeoEssentials automatically detects and migrates it to `rules_data.json` on first load. No manual action is needed.
 
 ### Console feedback
 
@@ -235,7 +237,6 @@ The `/helpop` command lets players send requests to online staff. Staff receive 
 
 - Messages are broadcast to all online players who have `neoessentials.helpop.receive`.
 - The sender's name is prefixed in the staff notification (e.g. `[HelpOp] PlayerName: message`).
-- Console operators always receive helpop messages.
 
 ---
 
@@ -275,7 +276,7 @@ Shows Y-coordinate information including depth below sea level and height above 
 
 - Current Y level
 - Depth below / height above sea level (Y=63)
-- Height above bedrock (Y=−64)
+- Height above bedrock (Y=-64)
 - Layer description (e.g. *Deepslate Region*, *Nether*, *Diamond Level*)
 
 ---
@@ -284,25 +285,25 @@ Shows Y-coordinate information including depth below sea level and height above 
 
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
-| `/fly` | `/fly [on\|off] [player]` | `neoessentials.fly` | Toggle flight |
-| `/god` | `/god [on\|off] [player]` | `neoessentials.god` | Toggle god mode |
-| `/heal` | `/heal [player]` | `neoessentials.heal` | Full health, hunger, and saturation |
-| `/feed` | `/feed [player]` | `neoessentials.feed` | Full hunger and saturation |
-| `/speed` | `/speed [walk\|fly] <0-10> [player]` | `neoessentials.speed` | Set walk or fly speed |
-| `/ext` | `/ext [player]` | `neoessentials.ext` | Extinguish fire |
-| `/extinguish` | alias | same | Alias |
+| `/fly` | `/fly [on\|off] [player]` | `neoessentials.fly` (+ `.others` for `[player]`) | Toggle flight |
+| `/god` | `/god [on\|off] [player]` | `neoessentials.god` (+ `.others` for `[player]`) | Toggle god mode |
+| `/heal` | `/heal [player]` | `neoessentials.heal` (+ `.others`) | Full health, hunger, and saturation |
+| `/feed` | `/feed [player]` | `neoessentials.feed` (+ `.others`) | Full hunger and saturation |
+| `/speed` | `/speed [walk\|fly] <0-10> [player]` | `neoessentials.speed` (+ `.others`) | Set walk or fly speed |
+| `/ext` | `/ext [player]` | `neoessentials.ext` (+ `.others`) | Extinguish fire |
+| `/extinguish` | `/extinguish [player]` | same | Alias |
 | `/burn` | `/burn <player> [seconds]` | `neoessentials.burn` | Set fire ticks on a player |
 | `/give` | `/give <player> <item> [amount]` | `neoessentials.give` (+ `.others` to target another player) | Give items to a player |
 | `/more` | `/more [amount]` | `neoessentials.more` | Fill held stack to max |
+| `/hat` | `/hat` | `neoessentials.hat` | Wear held item as helmet |
+| `/exp` | `/exp [show\|set\|give] [amount] [player]` | `neoessentials.exp` (+ `.set` / `.give`, and `.others` variants) | Show, set, or give XP |
+| `/xp` | `/xp ...` | same | Alias for `/exp` |
+| `/gamemode` | `/gamemode <mode\|0-3> [player]` | `neoessentials.gamemode` (+ `.others`) | Change gamemode |
+| `/gms`, `/gmc`, `/gma`, `/gmsp` | `/gms [player]` etc. | same | Gamemode shortcuts |
 
 `/give` respects `items.item-spawn-blacklist` and the opt-in `items.permission-based-item-spawn`
 mode (per-item `neoessentials.item.spawn.<namespace>.<item>` permission) the same way `/item`
-does — see [Permission System](PermissionSystem#dynamic-nodes).
-| `/hat` | `/hat` | `neoessentials.hat` | Wear held item as helmet |
-| `/exp` | `/exp [show\|set\|give] [amount] [player]` | `neoessentials.exp` | Show, set, or give XP |
-| `/xp` | alias | same | Alias for `/exp` |
-| `/gamemode` | `/gamemode <mode\|0-3> [player]` | `neoessentials.gamemode` | Change gamemode |
-| `/gms`, `/gmc`, `/gma`, `/gmsp` | shortcut | same | Gamemode shortcuts |
+does. See [Permission System](PermissionSystem#dynamic-nodes).
 
 ---
 
@@ -310,8 +311,8 @@ does — see [Permission System](PermissionSystem#dynamic-nodes).
 
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
-| `/ptime` | `/ptime [reset\|day\|noon\|night\|<ticks>] [player]` | `neoessentials.ptime` | Set client-side time (server time unaffected) |
-| `/pweather` | `/pweather [reset\|sun\|storm\|clear\|rain] [player]` | `neoessentials.pweather` | Set client-side weather |
+| `/ptime` | `/ptime [reset\|day\|noon\|night\|<ticks>] [player]` | `neoessentials.ptime` (+ `.others`) | Set client-side time (server time unaffected) |
+| `/pweather` | `/pweather [reset\|sun\|storm\|clear\|rain] [player]` | `neoessentials.pweather` (+ `.others`) | Set client-side weather |
 
 ---
 
@@ -327,11 +328,11 @@ does — see [Permission System](PermissionSystem#dynamic-nodes).
 | `/day`, `/night` | shortcuts | `neoessentials.time.set` | Shortcuts (use the set-time permission, not `neoessentials.time`) |
 | `/weather` | `/weather <sun\|storm\|thunder> [dur]` | `neoessentials.weather` | Set server weather |
 | `/sun`, `/storm`, `/thunder` | shortcuts | same | Shortcuts |
-| `/sudo` | `/sudo <player> <command>` | `neoessentials.sudo` | Run a command as another player |
+| `/sudo` | `/sudo <player> <command>` | `neoessentials.sudo` | Run a command as another player (`c:` prefix sends chat). Respects `neoessentials.sudo.exempt` |
 | `/gc` | `/gc` | `neoessentials.gc` | Show TPS, memory, uptime, chunks |
 | `/mem` | alias | same | Alias |
 | `/backup` | `/backup` | `neoessentials.backup` | Trigger a server backup |
-| `/kill` | `/kill <player>` | `neoessentials.kill` | Kill a player |
+| `/kill` | `/kill <player>` | `neoessentials.kill` | Kill a player (`neoessentials.kill.exempt` protects a target) |
 | `/spawner` | `/spawner <mob>` | `neoessentials.spawner` | Set spawner type at looked block |
 | `/spawnmob` | `/spawnmob <mob> [amount] [player]` | `neoessentials.spawnmob` (+ `.others` for `[player]`) | Spawn entities at a player |
 | `/mob` | alias | same | Alias |
@@ -341,16 +342,16 @@ does — see [Permission System](PermissionSystem#dynamic-nodes).
 
 `/spawnmob` also supports an opt-in per-entity-type restriction
 (`spawnmobSettings.permission-based-mob-spawn` + `neoessentials.spawnmob.spawn.<namespace>.<entity>`)
-and a blacklist (`spawnmobSettings.mob-spawn-blacklist`) — see [Permission System](PermissionSystem#dynamic-nodes).
+and a blacklist (`spawnmobSettings.mob-spawn-blacklist`). See [Permission System](PermissionSystem#dynamic-nodes).
 Both are off by default.
 
 `/effect` similarly supports an opt-in per-effect-type restriction
-(`items.permission-based-effect-type` + `neoessentials.effect.with.<namespace>.<effect>`) —
-off by default, letting admins reserve specific status effects for a rank even if everyone
+(`items.permission-based-effect-type` + `neoessentials.effect.with.<namespace>.<effect>`).
+It is off by default, and lets admins reserve specific status effects for a rank even if everyone
 has the base `/effect` permission.
 
 `/unlimited` rejects any item listed in `items.item-spawn-blacklist` outright, regardless of
-permissions — the same blacklist `/item`/`/give`/crate rewards respect, since making a
+permissions. This is the same blacklist `/item`, `/give`, and crate rewards respect, since making a
 blacklisted item (bedrock, TNT, etc.) infinite is just as much a bypass as spawning one.
 
 ---
@@ -359,18 +360,19 @@ blacklisted item (bedrock, TNT, etc.) infinite is just as much a bypass as spawn
 
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
-| `/fireball` | `/fireball [type] [speed] [ride]` | `neoessentials.fireball.<type>` | Shoot a projectile (11 types) |
-| `/tree` | `/tree <type>` | `neoessentials.tree` | Grow a tree at your feet |
-| `/bigtree` | `/bigtree` | `neoessentials.tree` | Grow a big tree |
-| `/break` | `/break` | `neoessentials.break` | Instantly break looked-at block |
-| `/ice` | `/ice [player]` | `neoessentials.ice` | Fully freeze a player (powder snow mechanic) |
-| `/lightning` | `/lightning [player]` | `neoessentials.lightning` | Strike lightning |
+| `/fireball` | `/fireball [type] [speed] [ride]` | `neoessentials.fireball.<type>` | Shoot a projectile in your look direction (11 types) |
+| `/tree` | `/tree <type>` | `neoessentials.tree` | Grow a tree at the block you are looking at |
+| `/bigtree` | `/bigtree` | `neoessentials.tree` | Grow a large oak tree at the block you are looking at |
+| `/break` | `/break` | `neoessentials.break` | Instantly break the looked-at block (bedrock needs `neoessentials.break.bedrock`) |
+| `/ice` | `/ice [player]` | `neoessentials.ice` (+ `.others`) | Fully freeze a player (powder snow mechanic) |
+| `/lightning` | `/lightning [player]` | `neoessentials.lightning` (+ `.others`) | Strike lightning at the look target or a player |
 | `/smite` | alias | same | Alias |
 | `/remove` | `/remove <type> [radius]` | `neoessentials.remove` | Remove entities by type in radius |
-| `/nuke` | `/nuke` | `neoessentials.nuke` | Remove all nearby entities |
 | `/tptoggle` | `/tptoggle [on\|off]` | `neoessentials.tptoggle` | Toggle receiving TP requests |
 | `/msgtoggle` | `/msgtoggle [on\|off]` | `neoessentials.msgtoggle` | Toggle receiving private messages |
 | `/rtoggle` | `/rtoggle [on\|off]` | `neoessentials.rtoggle` | Toggle receiving `/reply` messages |
+
+> `/nuke` is listed under [Fun Commands](#fun-commands).
 
 ---
 
@@ -379,11 +381,12 @@ blacklisted item (bedrock, TNT, etc.) infinite is just as much a bypass as spawn
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
 | `/me` | `/me <action>` | `neoessentials.me` | Broadcast a third-person action message |
-| `/firework` | `/firework clear\|power <0-127>\|fire [amount]\|color <hex[,hex]> [fade:<hex>] [shape:<shape>] [effect:<effect>]` | `neoessentials.firework` (`fire` additionally needs `neoessentials.firework.fire`) | Edit and launch the firework rocket you're holding — there's no bare `/firework` with no subcommand |
-| `/antioch` | `/antioch` | `neoessentials.antioch` | Launch a Holy Hand Grenade 🐇 |
+| `/firework` | `/firework clear\|power <0-127>\|fire [amount]\|color <hex[,hex]> [fade:<hex>] [shape:<shape>] [effect:<effect>]` | `neoessentials.firework` (`fire` additionally needs `neoessentials.firework.fire`) | Edit and launch the firework rocket you're holding. There's no bare `/firework` with no subcommand |
+| `/antioch` | `/antioch` | `neoessentials.antioch` | Spawn a lit TNT at the block you are looking at. Passing any argument triggers an easter-egg broadcast |
+| `/nuke` | `/nuke [player...]` | `neoessentials.nuke` | Rain TNT down on the named player(s), or on all online players if no target is given |
 | `/kittycannon` | `/kittycannon` | `neoessentials.kittycannon` | Launch a kitten |
 | `/beezooka` | `/beezooka` | `neoessentials.beezooka` | Launch bees |
-| `/rest` | `/rest` | `neoessentials.rest` | Skip the night (vote) |
+| `/rest` | `/rest` | `neoessentials.rest` | Reset your sleep timer to prevent phantom spawns |
 | `/info` | `/info` | `neoessentials.info` | Show server/mod info |
 | `/itemdb` | `/itemdb [item]` | `neoessentials.itemdb` | Show registry info for held/named item |
 

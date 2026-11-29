@@ -6,7 +6,7 @@
 
 ## Overview
 
-Full-featured chat system with format templates, rich text (gradients/rainbow/hover/click), per-group and per-player formatting, channel routing, Discord relay, mute/ignore, social spy, and per-player time/weather. All chat is logged to the server console.
+Full-featured chat system with format templates, rich text (gradients/rainbow/hover/click), per-group and per-player formatting, channel routing, Discord relay, mute/ignore, social spy, anti-spam filters, and per-player time/weather. All chat is logged to the server console.
 
 ---
 
@@ -15,23 +15,31 @@ Full-featured chat system with format templates, rich text (gradients/rainbow/ho
 | Key | Default | Description |
 |---|---|---|
 | `modules.chatEnabled` | `true` | Master switch for chat handling (top-level `modules` section, not under `chat`) |
-| `chat-format` | *(object)* | Per-group/world/default format templates — see [Format Priority](#format-priority) below |
+| `chat-format` | *(object)* | Per-group/world/default format templates, see [Format Priority](#format-priority) below |
+| `formatTemplates.enabled` | `false` | When `true`, the named template in `formatTemplates.activeTemplate` is used instead of `chat-format`, see [Named Format Templates](#named-format-templates) |
+| `enable-chat-formatting` | `true` | Apply the `chat-format` templates at all. `false` falls back to vanilla chat formatting |
+| `enable-color-codes` | `true` | Allow `&`-color codes (including hex) to render in formatted chat at all. This is a prerequisite gate above the per-player [Colour Permissions](#player-message-colour-permissions) below |
+| `logChatToConsole` | `true` | Print formatted messages to server console. `false` suppresses chat from the console |
 | `enableChatEnhancements` | `true` | Clickable names, mentions, URL linking, `[item]` display |
 | `clickablePlayerNames` | `true` | Make player names clickable (hover for stats, click to message) |
+| `showProfileLinkInChat` | `true` | Append a small clickable profile-link icon after clickable names. Needs `clickablePlayerNames` and a dashboard URL (`webDashboard.externalDashboard.url` in external mode, or `webDashboard.publicUrl` in internal mode). Silently does nothing if no URL is set |
 | `autoLinkUrls` | `true` | Automatically linkify URLs in chat |
 | `allowItemLinks` | `true` | Allow `[item]` placeholder to show the held item |
-| `mentions.enabled` | `true` | `@PlayerName` mention system (highlight color, sound, permission gate — see `mentions.*`) |
-| `badges.enabled` | `true` | Rank badges/status icons — see [Rank Badges & Status Icons](#rank-badges--status-icons) |
-| `richText.enabled` | **`false`** | Gradient/rainbow rich-text tags. **Off by default** — enable this to use `<gradient>`/`<rainbow>` (hover/click tags aren't gated by this flag) |
-| `conditionalFormatting.enabled` | `false` | `<if:time=...>`/`<if:health<50>`/`<if:afk>`-style conditional format tags — a separate feature from `richText`, not otherwise documented on this page yet |
-| `channels` | *(object)* | Per-channel definitions — see [Chat Channels](ChatChannels) |
-| `enable-chat-formatting` | `true` | Apply the `chat-format` templates at all — `false` falls back to vanilla chat formatting |
-| `enable-color-codes` | `true` | Allow `&`-color codes (including hex) to render in formatted chat at all — a prerequisite gate above the per-player [Colour Permissions](#player-message-colour-permissions) below |
-| `logChatToConsole` | `true` | Print formatted messages to server console |
+| `mentions.enabled` | `true` | `@PlayerName` mention system (highlight color, sound, permission gate, see `mentions.*`) |
+| `badges.enabled` | `true` | Rank badges/status icons, see [Rank Badges & Status Icons](#rank-badges--status-icons) |
+| `richText.enabled` | **`false`** | Gradient/rainbow rich-text tags. **Off by default**. Enable this to use `<gradient>`/`<rainbow>` (hover/click tags aren't gated by this flag) |
+| `richText.allowGradients` | `true` | Allow `<gradient:...>` when `richText.enabled` is on |
+| `richText.allowRainbow` | `true` | Allow `<rainbow>` when `richText.enabled` is on |
+| `conditionalFormatting.enabled` | `false` | Enables the `<if:...>` conditional tags, see [Conditional Formatting](#conditional-formatting) |
+| `channels` | *(object)* | Per-channel definitions, see [Chat Channels](ChatChannels) |
+| `antiSpam.enabled` | `true` | Master switch for the anti-spam filters, see [Anti-Spam Filters](#anti-spam-filters) |
+| `messaging` | *(object)* | `/msg`, `/reply` and SocialSpy format overrides, see [Private Message Formats](#private-message-formats) |
+| `muteCommands` | `[]` | Commands a muted player can't run through chat. Chat messages that start with a listed command are blocked while the player is muted |
+| `playerChatPermissions` | `[]` | Permission nodes a player must hold to chat at all. If the player lacks any listed node, their chat is blocked |
 | `customJoinMessage` | `"none"` | Custom join broadcast (placeholders supported via PlaceholderAPI). `"none"` = use vanilla join message |
 | `customQuitMessage` | `"none"` | Custom quit broadcast. `"none"` = use vanilla quit message |
 
-> There is no global `localChatRadius`/`joinMessage`/`quitMessage` key — proximity-based chat is
+> There is no global `localChatRadius`/`joinMessage`/`quitMessage` key. Proximity-based chat is
 > configured per-channel (see below), and join/quit broadcasts are controlled by
 > `customJoinMessage` / `customQuitMessage`.
 
@@ -46,17 +54,25 @@ flagged `"default": true`, falling back to `"global"` if none matches.
 ```json
 "channels": {
   "enabled": true,
-  "global": {
-    "enabled": true,
-    "default": true
-  },
   "local": {
     "enabled": true,
+    "command": "l",
+    "aliases": ["local", "lc"],
+    "radius": 100,
+    "prefix": "",
+    "default": true
+  },
+  "global": {
+    "enabled": true,
+    "command": "g",
+    "aliases": ["global"],
     "prefix": "!",
-    "radius": 100
+    "default": false
   },
   "staff": {
     "enabled": true,
+    "command": "staff",
+    "aliases": ["mod", "admin", "s"],
     "prefix": "@",
     "permission": "neoessentials.chat.staff",
     "discord": {
@@ -70,13 +86,20 @@ flagged `"default": true`, falling back to `"global"` if none matches.
 | Key (per channel) | Description |
 |---|---|
 | `enabled` | Enable this channel |
+| `command` | Command that switches to this channel. Defaults to the channel key if unset |
+| `aliases` | Extra command names that do the same thing as `command` |
 | `prefix` | Message prefix that switches to this channel for a single message (e.g. `!hello`) |
 | `default` | Marks the channel used when the player has no explicit channel and typed no prefix |
-| `radius` | If set, makes the channel proximity-based (blocks); only players within `radius` blocks in the same dimension receive the message |
-| `permission` | If set, only players holding this permission receive the message (and it gates Discord relay for the channel) |
+| `radius` | If set, makes the channel proximity-based (blocks). Only players within `radius` blocks in the same dimension receive the message |
+| `teamBased` | If `true`, only players on the sender's team receive the message (FTB Teams or another supported team mod). See [Chat Channels](ChatChannels#team-channel-ftb-teams-or-similar) |
+| `permission` | If set, only players holding this permission receive the message (and it gates Discord relay for the channel). Prefix routing honours it too |
+| `displayName` | Styled text shown wherever `{channel}` / `{neoessentials_channel}` is used. Falls back to the channel key |
 | `discord.enabled` / `discord.channelId` | Relay this channel's messages to a specific Discord channel (see [Discord Integration](#discord-integration-simple-discord-link)) |
+| `discord.webhookUrl` | Relay this channel's messages through a Discord webhook URL, no bot needed |
 
-A channel with neither `radius` nor `permission` behaves as global chat. `chat.channels.enabled: false` disables the whole channel system (falls back to plain global chat).
+A channel with no `radius`, no `teamBased` and no `permission` behaves as global chat.
+`chat.channels.enabled: false` disables the whole channel system, and chat falls back to plain
+global chat. For the full channel reference, see [Chat Channels](ChatChannels).
 
 ---
 
@@ -84,32 +107,37 @@ A channel with neither `radius` nor `permission` behaves as global chat. `chat.c
 
 | Placeholder | Value |
 |---|---|
-| `{prefix}` | Player's permission group prefix |
-| `{suffix}` | Player's permission group suffix |
-| `{name}` | Player's real username |
-| `{displayname}` | Player's nickname or real name |
-| `{message}` | The chat message content |
-| `{world}` | Current world/dimension name |
-| `{neoessentials_prefix}` | Alias for `{prefix}` |
-| `{neoessentials_suffix}` | Alias for `{suffix}` |
-| `{neoessentials_username}` | Alias for `{name}` |
-| `{neoessentials_displayname}` | Alias for `{displayname}` |
-| `{neoessentials_channel}` | The channel this message is being sent in — that channel's `displayName` if set (see [Chat Channels](ChatChannels)), else the raw channel key (`local`, `global`, `staff`, or any custom channel key from `chat.channels`) |
-| `{MESSAGE}` | Alias for `{message}` (case-insensitive) |
+| `{neoessentials_prefix}` | Player's permission group prefix |
+| `{neoessentials_suffix}` | Player's permission group suffix |
+| `{neoessentials_username}` / `{neoessentials_name}` | Player's real username (both names resolve to the same value) |
+| `{neoessentials_displayname}` | Player's `/nick` nickname if set, otherwise their real username |
+| `{neoessentials_group}` | Player's primary permission group |
+| `{neoessentials_world}` | Current world/dimension name |
+| `{neoessentials_channel}` | The channel this message is being sent in: that channel's `displayName` if set (see [Chat Channels](ChatChannels)), else the raw channel key (`local`, `global`, `staff`, or any custom channel key from `chat.channels`) |
+| `{MESSAGE}` | The chat message content. Must be uppercase in chat formats |
+| `{channel}` | Short alias for `{neoessentials_channel}` |
+| `{ftbranks_prefix}` / `{ftbranks_suffix}` | FTB Ranks prefix/suffix, see [Chat Formatting with FTB Ranks](#chat-formatting-with-ftb-ranks) |
 
-> **`{displayname}`/`{neoessentials_displayname}` never includes the rank prefix/suffix** — it only
-> ever resolves to the player's `/nick` nickname (if set) or their real username, nothing else.
-> Use `{prefix}`/`{suffix}` explicitly in your template if you want the rank shown, as the shipped
-> default does (`<{neoessentials_prefix} {neoessentials_displayname} {neoessentials_suffix}>`).
+> **Legacy uppercase names are converted automatically.** Templates written with `{PREFIX}`,
+> `{SUFFIX}`, `{USERNAME}`, `{DISPLAYNAME}`, `{GROUP}`, `{WORLD}`, `{HEALTH}`, `{LEVEL}` and similar
+> are rewritten to their `{neoessentials_*}` form before formatting. `{MESSAGE}` is the one message
+> token: it has to be written in uppercase. For the full list of `{neoessentials_*}` values
+> (health, level, balance, gamemode, biome, ping and more), see
+> [API & Placeholder System](APISystem).
+
+> **`{neoessentials_displayname}` never includes the rank prefix/suffix.** It only resolves to the
+> player's `/nick` nickname (if set) or their real username, nothing else. Use
+> `{neoessentials_prefix}` / `{neoessentials_suffix}` explicitly in your template if you want the
+> rank shown, as the shipped default does (`<{neoessentials_prefix} {neoessentials_displayname} {neoessentials_suffix}>`).
 > Prior to build.45/build.46, `{displayname}` could fall back to the platform's raw
-> `getDisplayName()` value, which — under a permissions plugin that formats names via vanilla
-> scoreboard teams (LuckPerms does this on Forge/NeoForge) — already had the prefix baked in,
+> `getDisplayName()` value, which, under a permissions plugin that formats names via vanilla
+> scoreboard teams (LuckPerms does this on Forge/NeoForge), already had the prefix baked in,
 > doubling it up when combined with an explicit `{prefix}` token (e.g. `[Owner] [Owner] Name`).
 > Fixed; no config changes needed.
 >
 > **A color code placed right before `{neoessentials_username}`/`{neoessentials_displayname}`
 > now actually colors the name** (fixed in build.60). With `chat.clickablePlayerNames` enabled
-> (the default), the name is built as its own component for its hover/click behavior — before
+> (the default), the name is built as its own component for its hover/click behavior. Before
 > build.60 this component always started uncolored, so e.g. `"&c{neoessentials_username}"`
 > rendered the name in default white no matter what color preceded it, even though everything
 > else in the template colored correctly. An explicit color inside the name itself (e.g. a
@@ -118,24 +146,24 @@ A channel with neither `radius` nor `permission` behaves as global chat. `chat.c
 
 ### Tablist-Style Short Tokens
 
-These tokens have no `{neoessentials_*}` equivalent — they were previously tablist/hologram-only,
+These tokens have no `{neoessentials_*}` equivalent. They were previously tablist/hologram-only,
 but now also resolve in chat formats (per-player override, per-group format, or the global
-`chat-format` default). Values reflect the **sending player's own context** — e.g. `{ping}`
+`chat-format` default). Values reflect the **sending player's own context**. For example, `{ping}`
 (already available as `{neoessentials_ping}`) means the sender's own latency, since a broadcast
 chat message has one sender but many recipients, unlike the tablist where each viewer sees their
 own ping.
 
 | Placeholder | Value |
 |---|---|
-| `{tps}` | Server TPS — auto-coloured green (≥19) / yellow (≥15) / red (<15) |
+| `{tps}` | Server TPS, auto-coloured green (≥19) / yellow (≥15) / red (<15) |
 | `{online}` | Online player count (vanish-aware, from the sender's permission level) |
 | `{max}` | Server max player slots |
-| `{channel}` | Short alias for `{neoessentials_channel}` — the channel this message is being sent in |
+| `{channel}` | Short alias for `{neoessentials_channel}`, the channel this message is being sent in |
 | `{rank_weight}` | Sender's numeric permission group weight/priority |
-| `{network_online}` | Total players on the proxy network (requires `tablist.proxy.enabled`; falls back to local `{online}` otherwise) |
+| `{network_online}` | Total players on the proxy network (requires `tablist.proxy.enabled`, falls back to local `{online}` otherwise) |
 | `{current_server}` | Proxy server name the sender is on (falls back to `tablist.proxy.serverLabel` if proxy is off) |
 | `{server_label}` | This server's configured display label (`tablist.proxy.serverLabel`) |
-| `{session_minutes}` | Total minutes elapsed in the sender's current session (not capped to 0–59 — pair with `{session_hours}`, same semantics as tablist) |
+| `{session_minutes}` | Total minutes elapsed in the sender's current session (not capped to 0–59, pair with `{session_hours}`, same semantics as tablist) |
 | `{session_hours}` | Full hours elapsed in the sender's current session |
 | `{newline}` | Line break `\n` |
 | `{bar}` | Decorative strikethrough separator (`&8&m──────────`) |
@@ -143,7 +171,7 @@ own ping.
 ### Animations
 
 `{animation:name}` tokens (defined in `animations.json`, the same ones usable in tablist
-headers/footers) also resolve in chat formats — e.g. `{animation:network_pulse}` in a
+headers/footers) also resolve in chat formats, e.g. `{animation:network_pulse}` in a
 per-group chat format. Animation frames advance on a global wall-clock timer independent of the
 tablist system, so this works even if the tablist feature itself is disabled.
 
@@ -160,6 +188,32 @@ When a chat message is sent, NeoEssentials selects the format using this priorit
 4. Per-world              (key: "world:overworld")
 5. Default format         (key: "default")
 ```
+
+The world part of a key is the dimension's path, e.g. `overworld` or `the_nether`.
+Keys are matched case-insensitively.
+
+If `formatTemplates.enabled` is `true`, steps 2 to 5 are replaced by the active named template.
+Per-player overrides (step 1) still win over it.
+
+---
+
+## Named Format Templates
+
+`formatTemplates` is an optional set of ready-made formats. Turn it on with
+`formatTemplates.enabled: true` and pick one with `formatTemplates.activeTemplate`.
+
+| Template | Format |
+|---|---|
+| `default` | `<{neoessentials_prefix} {neoessentials_displayname} {neoessentials_suffix}> {MESSAGE}` |
+| `rpg` | `&7[Lv.{neoessentials_level}] {neoessentials_prefix}{neoessentials_displayname}&r: {MESSAGE}` |
+| `modern` | `● {neoessentials_prefix}{neoessentials_displayname} &8› &r{MESSAGE}` |
+| `minimal` | `{neoessentials_displayname}: {MESSAGE}` |
+| `detailed` | `&7[{neoessentials_world}] &r<{neoessentials_prefix}{neoessentials_displayname}{neoessentials_suffix}&r> {MESSAGE}` |
+| `ranked` | `&7[{neoessentials_group}] {neoessentials_prefix}{neoessentials_displayname}&r: {MESSAGE}` |
+| `custom` | Starts as a copy of `default`. Edit it to make your own |
+
+Each template can be edited in `formatTemplates.templates`. The shipped default for
+`activeTemplate` is `"default"`.
 
 ---
 
@@ -197,7 +251,7 @@ Example: `&#FF5500` for orange, `&#00FFCC` for mint.
 }
 ```
 
-> **Note** – Before v1.0.2.7 there was a bug where `&` color codes in format strings were
+> **Note:** Before v1.0.2.7 there was a bug where `&` color codes in format strings were
 > silently stripped when `enableChatEnhancements` was `true` (the default), causing all chat
 > text to appear white. This is fixed in v1.0.2.7.
 
@@ -206,20 +260,20 @@ Example: `&#FF5500` for orange, `&#00FFCC` for mint.
 | ❌ Wrong | ✅ Correct |
 |---|---|
 | Color code in the **key**: `"group:&cFondateur"` | Keep the key as `"group:fondateur"` |
-| Unicode escapes in the key: `"\u0026cgroup:fondateur"` | Color codes belong in the value string |
+| Unicode escapes in the key: `"&cgroup:fondateur"` | Color codes belong in the value string |
 | Missing reset after colored text | Add `&f` (white) or `&r` (reset) after the group name |
 
-> **Note** – Group keys are matched case-insensitively (`"group:VIP"` and `"group:vip"` both
-> resolve the same player), so casing in the key never matters — write it however's readable.
+> **Note:** Group keys are matched case-insensitively (`"group:VIP"` and `"group:vip"` both
+> resolve the same player), so casing in the key never matters. Write it however's readable.
 
 ---
 
 ## Chat Formatting with FTB Ranks
 
-`"group:<name>"` keys work with **FTB Ranks** the same way they do with LuckPerms — `<name>`
+`"group:<name>"` keys work with **FTB Ranks** the same way they do with LuckPerms. `<name>`
 is the **rank's id** (the key it's defined under in FTB Ranks' own rank config, e.g. a rank
 block written as `SeasonedExplorer: { ... }` is matched by `"group:SeasonedExplorer"`, or
-equally `"group:seasonedexplorer"` — matching is case-insensitive). If a player holds more than
+equally `"group:seasonedexplorer"`, since matching is case-insensitive). If a player holds more than
 one rank at once (FTB Ranks allows this, unlike LuckPerms' single primary group), the
 **highest-power** rank is used.
 
@@ -232,12 +286,12 @@ one rank at once (FTB Ranks allows this, unlike LuckPerms' single primary group)
 
 ### The `{ftbranks_prefix}` / `{ftbranks_suffix}` placeholders
 
-FTB Ranks doesn't have separate "prefix" and "suffix" fields the way LuckPerms does — instead a
+FTB Ranks doesn't have separate "prefix" and "suffix" fields the way LuckPerms does. Instead a
 rank sets one `ftbranks.name_format` permission **value**, a template such as
 `"✈&bSeasoned Explorer&r✈&b {name}"` that FTB Ranks substitutes `{name}` into to build the
 player's styled name elsewhere (nameplate/tablist). NeoEssentials reads that same value and
-splits it on the `{name}` token — everything before it becomes `{ftbranks_prefix}`, everything
-after becomes `{ftbranks_suffix}` — so you can reuse a rank's existing `name_format` directly in
+splits it on the `{name}` token. Everything before it becomes `{ftbranks_prefix}`, everything
+after becomes `{ftbranks_suffix}`, so you can reuse a rank's existing `name_format` directly in
 chat without redefining it:
 
 ```json
@@ -266,7 +320,7 @@ Admins can assign a completely custom chat format to any individual player. The 
 | `/chatformat clear <player>` | `neoessentials.chat.format.set` | Remove the custom format (reverts to group/default) |
 | `/chatformat check <player>` | `neoessentials.chat.format.set` | Show the active per-player override |
 | `/chatformat list` | `neoessentials.chat.format.set` | List all currently active per-player overrides |
-| `/chatformat reload` | `neoessentials.chat.format.set` | Reload per-player formats from disk |
+| `/chatformat reload` | `neoessentials.chat.format.set` | Reload per-player formats from storage |
 
 ### Examples
 
@@ -278,7 +332,10 @@ Admins can assign a completely custom chat format to any individual player. The 
 
 ### Persistence
 
-Per-player formats are saved to `config/neoessentials/player_chat_formats.json` and survive server restarts.
+Per-player formats are saved through the storage backend (see [Storage Backend](Storage)) in the
+`chat_formats` collection, so they survive server restarts. With the default JSON backend this is
+a file in `neoessentials/store/`. If an older `neoessentials/chat/player_chat_formats.json` exists,
+its entries are imported once on startup.
 
 ---
 
@@ -298,7 +355,7 @@ When `richText.enabled` is `true`, the format string (and messages by players wi
 | `<gradient:FFD700-FF8C00>VIP</gradient>` | Gold → dark-orange gradient |
 | `<gradient:00c6ff-0072ff>text</gradient>` | Sky-blue gradient |
 
-Gradients work in both format templates and in player messages (if the player has the `neoessentials.chat.namedcolors` permission — see [Player Message Colour Permissions](#player-message-colour-permissions)).
+Gradients work in both format templates and in player messages (if the player has the `neoessentials.chat.namedcolors` permission, see [Player Message Colour Permissions](#player-message-colour-permissions)).
 
 **Format template example with gradient prefix:**
 ```json
@@ -306,7 +363,7 @@ Gradients work in both format templates and in player messages (if the player ha
 ```
 
 > **Always close your `<gradient:...>` tags.** An unclosed `<gradient:...>` (no matching
-> `</gradient>`) is treated as "gradient the rest of the line" — everything after the tag,
+> `</gradient>`) is treated as "gradient the rest of the line". Everything after the tag,
 > including any `&`-color codes you meant to reset back to normal color (e.g. `&r`, `&8`), gets
 > swallowed into the gradient region. Single legacy `&`-codes inside that region are passed
 > through atomically rather than being shredded character-by-character, so this degrades
@@ -361,7 +418,7 @@ Show a tooltip when a player hovers their cursor over part of the message:
 <hover:This player is a donator!><gradient:FFD700-FF8C00>[VIP]</gradient></hover>
 ```
 
-> **Tip** – Hover text is plain text only (no color codes inside the hover tooltip value).
+> **Tip:** Hover text is plain text only (no color codes inside the hover tooltip value).
 
 ### Click events
 
@@ -415,45 +472,63 @@ Make text clickable in chat:
 
 ---
 
+## Conditional Formatting
+
+When `conditionalFormatting.enabled` is `true`, a format can show text only when a condition is
+true. Each condition type has its own switch under `conditionalFormatting`
+(`allowTimeConditionals`, `allowStatConditionals`, `allowStateConditionals`, all `true` by default).
+
+| Tag | Shows the content when |
+|---|---|
+| `<if:time=morning>…</if>` | The world time matches the named period (`morning`, `afternoon`, `evening`, `night`, `day`, `weekday`, `weekend`, as listed in the shipped config comment) |
+| `<if:health<50>…</if>` | A player stat compares true. Stats are `health`, `level`, `food`, `armor`, `xp`, with `<`, `>`, `=` or `!=` |
+| `<if:afk>…</if>` | A player state is true, such as `afk`, `vanished`, `flying`, `creative`, `survival`, `spectator` or `op` |
+
+```json
+"default": "&7{neoessentials_username}<if:afk> &7[AFK]</if>&7: &f{MESSAGE}"
+```
+
+---
+
 ## Rank Badges & Status Icons
 
 Config: `config.json` → `chat.badges` (split configs: `chat.json` → `chat.badges`). Independent
-of `richText`/`enableChatEnhancements` — badges and status icons are inserted directly into the
+of `richText`/`enableChatEnhancements`. Badges and status icons are inserted directly into the
 format template text, not the `<tag>` rich-text system. This is the "badges" feature seen in
-config — the working part is **emoji/text badges**; see the callout below for the custom-PNG
+config. The working part is **emoji/text badges**. See the callout below for the custom-PNG
 path, which isn't fully wired up yet.
 
 | Key | Default | Description |
 |---|---|---|
 | `enabled` | `true` | Master switch for both rank badges and status icons |
 | `badgePosition` | `"before_prefix"` | Where the rank badge is inserted: `before_prefix` \| `after_prefix` \| `before_name` \| `after_name` |
-| `rankBadges` | *(per-group emoji map)* | Emoji/text badge shown for each permission group (looked up by the player's primary group, lowercased — this correctly checks LuckPerms/FTB Ranks first when one is active, same as every other group lookup in the mod). A group with no entry (or an empty string) gets no badge |
-| `useCustomImages` | `false` | See [Custom PNG Badge Images](#custom-png-badge-images-current-limitations) below — **not fully functional yet** |
-| `customImageSize` | `16` | Pixel size baked into the generated resource pack's font entries — `16`, `24`, or `32` |
+| `rankBadges` | *(per-group emoji map)* | Emoji/text badge shown for each permission group (looked up by the player's primary group, lowercased. This correctly checks LuckPerms/FTB Ranks first when one is active, same as every other group lookup in the mod). A group with no entry (or an empty string) gets no badge |
+| `useCustomImages` | `false` | See [Custom PNG Badge Images](#custom-png-badge-images-current-limitations) below. **Not fully functional yet** |
+| `customImageSize` | `16` | Pixel size baked into the generated resource pack's font entries: `16`, `24`, or `32` |
 | `customImagePath` | `"config/neoessentials/badges"` | Where the mod looks for `<rank>.png` files and writes the generated pack |
-| `autoSendResourcePack` | `false` | See [Custom PNG Badge Images](#custom-png-badge-images-current-limitations) — does **not** actually push the pack to clients despite the name |
-| `requireResourcePack` | `false` | Reserved for when auto-send is implemented — currently unused |
-| `resourcePackUrl` | *(empty)* | Public URL to host the generated pack at, for manual `server.properties` setup — see below |
-| `resourcePackPrompt` | *(default prompt text)* | Reserved for when auto-send is implemented — currently unused |
+| `autoSendResourcePack` | `false` | See [Custom PNG Badge Images](#custom-png-badge-images-current-limitations). Does **not** actually push the pack to clients despite the name |
+| `requireResourcePack` | `false` | Reserved for when auto-send is implemented. Currently unused |
+| `resourcePackUrl` | *(empty)* | Public URL to host the generated pack at, for manual `server.properties` setup (see below) |
+| `resourcePackPrompt` | *(default prompt text)* | Reserved for when auto-send is implemented. Currently unused |
 | `statusIcons.enabled` | `true` | Show AFK/vanished/muted status icons in chat |
 | `statusIcons.iconPosition` | `"after_name"` | Where the status icon is inserted: `before_name` \| `after_name` \| `after_message` |
 | `statusIcons.afk` | *(empty)* | Icon/text shown when the sender is AFK |
 | `statusIcons.vanished` | *(empty)* | Icon/text shown when the sender is vanished (`/vanish`) |
 | `statusIcons.muted` | *(empty)* | Icon/text shown when the sender is muted |
-| `statusIcons.streaming` | *(empty)* | **Present in config but not currently checked by anything** — there's no "streaming" player status anywhere in the mod yet, so this key is a no-op regardless of value. Left as a placeholder for a future feature rather than removed. |
+| `statusIcons.streaming` | *(empty)* | **Present in config but not currently checked by anything.** There's no "streaming" player status anywhere in the mod yet, so this key is a no-op regardless of value. Left as a placeholder for a future feature rather than removed. |
 
-> **Set the actual icon text yourself.** Every `rankBadges`/`statusIcons` entry ships empty by
-> default (except `rankBadges.admin`, which defaults to `⭐`) — pick your own emoji or `&`-coded
-> text, e.g. `"vanished": "&7[Vanished]"`.
+> **Set the actual icon text yourself.** Every `statusIcons` entry ships empty by default, and
+> `rankBadges` ships empty except for `admin`, which defaults to `⭐`. Pick your own emoji or
+> `&`-coded text, e.g. `"vanished": "&7[Vanished]"`.
 
 `badgePosition`/`iconPosition` work by inserting text next to the `{neoessentials_prefix}` /
 `{neoessentials_username}`/`{neoessentials_name}`/`{neoessentials_displayname}` tokens in your
-`chat-format` template — so a position that targets a token your template doesn't actually use
+`chat-format` template. A position that targets a token your template doesn't actually use
 (e.g. `after_name` when your format only has `{neoessentials_displayname}`, never
 `{neoessentials_username}`) won't show anything. `after_message` always works regardless of which
 name token your template uses, since it just appends to the very end of the formatted line.
 
-**Full example — an emoji badge per rank, plus a vanished icon:**
+**Full example: an emoji badge per rank, plus a vanished icon:**
 ```json
 "badges": {
   "enabled": true,
@@ -475,34 +550,65 @@ name token your template uses, since it just appends to the very end of the form
   }
 }
 ```
-This is the entire setup — no resource pack, no restart-sensitive asset files, just edit the
-JSON and `/neoe reload` (or restart). Any Unicode emoji or `&`-coded text string works.
+This is the entire setup. There's no resource pack and no restart-sensitive asset files. Just edit the
+JSON and run `/neoe reload` (or restart). Any Unicode emoji or `&`-coded text string works.
 
-### Custom PNG Badge Images — current limitations
+### Custom PNG Badge Images: current limitations
 
-`useCustomImages` is a genuinely bigger feature — swap the emoji for your own artwork — but as
+`useCustomImages` is a genuinely bigger feature (swap the emoji for your own artwork), but as
 shipped today only the first half of that pipeline is finished:
 
 - ✅ **Works:** drop `<rank>.png` files into `config/neoessentials/badges/` (auto-created with a
-  `README.txt` the first time the server starts with the `playerTags` module enabled — a
+  `README.txt` the first time the server starts with the `playerTags` module enabled, a
   separate toggle from `badges.enabled`, `modules.playerTagsEnabled`). With `useCustomImages: true`
-  and `autoSendResourcePack: true`, the mod generates a real resource pack —
-  `config/neoessentials/NeoEssentials-Badges.zip` plus a matching `.sha1` — mapping each PNG to
+  and `autoSendResourcePack: true`, the mod generates a real resource pack,
+  `config/neoessentials/NeoEssentials-Badges.zip` plus a matching `.sha1`, mapping each PNG to
   a font glyph, on next server start.
-- ❌ **Not implemented — the mod cannot push that pack to players.** Despite the name,
-  `autoSendResourcePack` does not send anything: on player join the mod only logs the URL/hash
+- ❌ **Not implemented: the mod cannot push that pack to players.** Despite the name,
+  `autoSendResourcePack` does not send anything. On player join the mod only logs the URL/hash
   and a reminder to configure it yourself. To actually deliver the pack you'd have to host the
   generated ZIP somewhere public and set vanilla's own `resource-pack`/`resource-pack-sha1` in
-  `server.properties` — a manual, server-wide resource pack, unrelated to this mod's own
+  `server.properties`. That's a manual, server-wide resource pack, unrelated to this mod's own
   delivery (which doesn't exist yet).
 - ❌ **Even then, the custom image never actually appears in chat.** The chat badge shown is
-  always the `rankBadges` emoji/text, regardless of `useCustomImages` — nothing in the current
+  always the `rankBadges` emoji/text, regardless of `useCustomImages`. Nothing in the current
   chat-formatting code inserts the generated pack's glyph character into a message. The
   resource pack it generates is real and structurally valid, but nothing in live chat renders
   it yet.
 
-**In short: stick to `rankBadges` emoji/text for now.** `useCustomImages` is safe to leave off;
-turning it on doesn't break anything, it just doesn't currently change what shows up in chat.
+**In short: stick to `rankBadges` emoji/text for now.** `useCustomImages` is safe to leave off.
+Turning it on doesn't break anything, it just doesn't currently change what shows up in chat.
+
+---
+
+## Anti-Spam Filters
+
+Config: `config.json` → `chat.antiSpam`. The master switch is `antiSpam.enabled` (default `true`).
+Each filter has its own `enabled` flag and `bypassPermission` node.
+
+| Filter | Key | Default | Description |
+|---|---|---|---|
+| Caps | `capsFilter` | `enabled: true`, `maxPercentage: 70`, `action: "lowercase"`, `minimumLength: 5` | Flags messages with too many uppercase letters. `maxPercentage` is 1 to 100. Messages shorter than `minimumLength` aren't checked. Bypass: `neoessentials.chat.caps.bypass` |
+| Repeat | `repeatFilter` | `enabled: true`, `cooldownSeconds: 5`, `action: "block"` | Stops the same message being sent again within `cooldownSeconds`. Bypass: `neoessentials.chat.repeat.bypass` |
+| Links | `linkFilter` | `enabled: false`, `action: "allow"`, `whitelist: ["minecraft.net", "neoforged.net", "github.com"]` | `allow` lets all links through, `block` blocks all, `whitelist` lets only the listed domains through. Bypass: `neoessentials.chat.links.bypass` |
+| Spam | `spamFilter` | `enabled: true`, `messagesPerPeriod: 5`, `periodSeconds: 10`, `action: "block"` | Rate limit. More than `messagesPerPeriod` messages in `periodSeconds` is blocked. Bypass: `neoessentials.chat.spam.bypass` |
+
+The `action` for caps is `lowercase`, `block` or `warn`. The `action` for repeat and spam is `block` or `warn`.
+
+---
+
+## Private Message Formats
+
+Config: `config.json` → `chat.messaging`. Leave a value blank (`""`) to use the default from the
+language file.
+
+| Key | Used for | Placeholders |
+|---|---|---|
+| `msgFormatTo` | The sender's view of `/msg` | `{sender}`, `{receiver}`, `{message}`, `{sender_displayname}`, `{receiver_displayname}`, plus `{neoessentials_*}` |
+| `msgFormatFrom` | The receiver's view of `/msg` | Same as above |
+| `replyFormatTo` | The sender's view of `/reply` (blank uses `msgFormatTo`) | Same as above |
+| `replyFormatFrom` | The receiver's view of `/reply` (blank uses `msgFormatFrom`) | Same as above |
+| `socialspyFormat` | The line SocialSpy staff see | Same as above |
 
 ---
 
@@ -517,11 +623,11 @@ Players must have the appropriate permissions to use color/formatting in their o
 | `neoessentials.chat.format` | Allow `&`-format codes (bold, italic, etc.) in messages |
 | `neoessentials.chat.namedcolors` | Allow `<tag>`-style rich text (named colors, gradient, rainbow, hover, click) in messages |
 
-> Format strings set by admins (in `config.json` or via `/chatformat set`) are **not** subject to these restrictions — they always render fully.
+> Format strings set by admins (in `config.json` or via `/chatformat set`) are **not** subject to these restrictions. They always render fully.
 >
 > `neoessentials.chat.richtext`, `neoessentials.chat.gradient`, and `neoessentials.chat.rainbow` are
 > registered permission nodes (visible in `/permissions search`) but are not currently consulted
-> anywhere in the chat pipeline — `neoessentials.chat.namedcolors` is the node that actually gates
+> anywhere in the chat pipeline. `neoessentials.chat.namedcolors` is the node that actually gates
 > `<gradient>`/`<rainbow>`/`<hover>`/`<click>`/named-color tags in a player's own chat message.
 
 ---
@@ -537,8 +643,10 @@ Players must have the appropriate permissions to use color/formatting in their o
 | `/reply` | `/reply <message>` | `neoessentials.chat.reply` | Reply to last private message |
 | `/r` | alias | same | Alias |
 | `/msgtoggle` | `/msgtoggle [on\|off]` | `neoessentials.chat.msgtoggle` | Toggle receiving private messages |
-| `/rtoggle` | `/rtoggle [on\|off]` | `neoessentials.rtoggle` | Toggle receiving replies |
+| `/rtoggle` | `/rtoggle [on\|off]` | `neoessentials.rtoggle` | Toggle whether `/r` replies to the last sender. Others need `neoessentials.rtoggle.others` to change this for another player |
 | `/socialspy` | `/socialspy [on\|off]` | `neoessentials.chat.socialspy` | Spy on all private messages |
+
+Muted players can't send private messages or replies. See [Moderation System](ModerationSystem#mutes).
 
 ### Ignore System
 
@@ -581,15 +689,15 @@ channel**, using the `discord` object nested inside that channel's entry under
 | Key | Description |
 |---|---|
 | `discord.enabled` | Relay this channel's Minecraft chat to the given Discord channel |
-| `discord.channelId` | Discord channel ID to relay to — used by SDLink/Mc2Discord/DCIntegration |
-| `discord.webhookUrl` | Discord webhook URL to relay to — used by the built-in Generic Webhook relay (see below); no bridge mod required |
+| `discord.channelId` | Discord channel ID to relay to. Used by SDLink/Mc2Discord/DCIntegration |
+| `discord.webhookUrl` | Discord webhook URL to relay to. Used by the built-in Generic Webhook relay (see below), no bridge mod required |
 
-You can set `channelId`, `webhookUrl`, both, or neither — each is only read by the adapter(s) that
+You can set `channelId`, `webhookUrl`, both, or neither. Each is only read by the adapter(s) that
 understand it, and setting both just means both fire independently for the same message.
 
-Chat's own relay settings live under each channel, not a separate top-level section — but
-non-chat events (join/leave/mute/AFK/advancement/private messages) aren't tied to any one
-NeoEssentials channel, so they get their own top-level `discordEventChannels` section instead:
+Chat's own relay settings live under each channel, not a separate top-level section. Non-chat
+events (join/leave/mute/AFK/advancement/private messages) aren't tied to any one NeoEssentials
+channel, so they get their own top-level `discordEventChannels` section instead:
 
 ```json
 "discordEventChannels": {
@@ -602,14 +710,14 @@ NeoEssentials channel, so they get their own top-level `discordEventChannels` se
 }
 ```
 
-Each entry works the same way as a chat channel's `discord.*` fields above —
+Each entry works the same way as a chat channel's `discord.*` fields above.
 `enabled: false` or a blank `channelId`/`webhookUrl` means "let whichever bridge mod is installed
 route this event to its own natively-configured default channel instead," exactly as before this
 section existed. Setting both lets you, for example, send joins/leaves to a `#server-log` channel
 while keeping mutes in a private `#mod-log` channel, independent of chat's own per-channel
 routing. Works the same way across SDLink/Mc2Discord for all six event types. **DCIntegration
-supports every event through this explicit-channel-override path too** (as of build 67) —
-join/leave/mute/AFK/advancement — but only ever additively: it never has a default-route
+supports every event through this explicit-channel-override path too** (as of build 67):
+join/leave/mute/AFK/advancement. It does this only additively. It never has a default-route
 fallback for any of them, and for advancement specifically it's suppressing a real duplicate
 (DCIntegration relays advancements to its own default channel natively on its own, independent
 of NeoEssentials, whenever a player is linked and its `advancementMessage` template is set).
@@ -624,7 +732,7 @@ present.
 
 `discordEmbedTemplate` (see above) already builds a full styled embed for chat messages routed
 to a specific Discord channel. As of build 65, the same treatment extends to join/leave/mute/
-AFK/advancement events — each gets its own nested override with sensible built-in defaults:
+AFK/advancement events. Each gets its own nested override with sensible built-in defaults:
 
 ```json
 "discordEmbedTemplate": {
@@ -640,44 +748,44 @@ AFK/advancement events — each gets its own nested override with sensible built
 ```
 
 Only applies to a channel-override send (a specific `discordEventChannels.<event>.channelId`
-configured) — same condition as chat's own embed. `{message}` means something different per
+configured), same condition as chat's own embed. `{message}` means something different per
 event: unused for join/leave, the full built status line for mute/AFK, and just the advancement's
 name for advancement. Set an event's `enabled` to `false` to fall back to a plain text line for
-just that event type. Currently SDLink-only — Mc2Discord/DCIntegration still send plain text for
+just that event type. Currently SDLink-only. Mc2Discord/DCIntegration still send plain text for
 these events.
 
 ### Generic Webhook relay (no bridge mod required)
 
 Every `channelId` field above needs a real Discord bot (SDLink, Mc2Discord, or DCIntegration)
 actually running on the server. If you don't want to run a bot at all, set the matching
-**`webhookUrl`** field instead — a Discord webhook is a plain URL Discord itself generates per
+**`webhookUrl`** field instead. A Discord webhook is a plain URL Discord itself generates per
 channel (Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL), and
 NeoEssentials posts to it directly over HTTPS with no companion mod, bot token, or gateway
 connection needed. This works even with zero of SDLink/Mc2Discord/DCIntegration installed.
 
-Trade-offs versus a real bot-based relay: webhooks are one-way (Minecraft → Discord only — there's
+Trade-offs versus a real bot-based relay: webhooks are one-way (Minecraft → Discord only. There's
 no way to relay a Discord reply back into chat this way) and have no concept of linked
 accounts/roles. Chat messages sent via webhook still impersonate the sending player (their name
 and Minecraft-head avatar as the message's displayed sender), same as SDLink's own default look,
-using Discord's per-message `username`/`avatar_url` override — you don't need to rename the
+using Discord's per-message `username`/`avatar_url` override. You don't need to rename the
 webhook itself per player.
 
-A webhook added or changed via `/neoe reload` takes effect immediately — no server restart
+A webhook added or changed via `/neoe reload` takes effect immediately, no server restart
 needed, unlike a newly-installed bridge mod.
 
 > **SDLink has its own native chat/join/leave/advancement broadcasters, independent of
 > NeoEssentials.** SDLink's own config (`config/simple-discord-link/simple-discord-link.toml`,
 > under `[chat]`) ships with `playerMessages`, `playerJoin`, `playerLeave`, and
-> `advancementMessages` all **enabled by default** — each of these can post to Discord natively,
+> `advancementMessages` all **enabled by default**. Each of these can post to Discord natively,
 > completely separately from the equivalent event NeoEssentials also sends through the same
 > SDLink bot. **As of build.59, NeoEssentials detects this automatically at startup and skips its
 > own send for whichever event(s) SDLink's native config already handles** (as of build 64, via
-> a real TOML parse of `simple-discord-link.toml` rather than a best-effort text scan) — a normal
+> a real TOML parse of `simple-discord-link.toml` rather than a best-effort text scan). A normal
 > SDLink install no longer double-posts join/leave/advancement/default-route chat messages, with nothing
 > to configure. A chat message routed to a specific per-channel Discord ID
 > (`chat.channels.<name>.discord.channelId`) always still sends through NeoEssentials regardless,
 > since that targets a channel SDLink's native relay never touches. NeoEssentials logs a startup
-> warning naming which SDLink key(s) it detected as active/suppressed — if you'd rather
+> warning naming which SDLink key(s) it detected as active/suppressed. If you'd rather
 > NeoEssentials be the one formatting a given event instead of SDLink's native phrasing, set the
 > corresponding key under `[chat]` in SDLink's own config to `false` (`advancementMessages` to
 > `"NEVER"`) and restart.
@@ -685,7 +793,7 @@ needed, unlike a newly-installed bridge mod.
 > **Mc2Discord has the same kind of native relay, and gets the same conflict detection.** If any
 > channel in `config/mc2discord.toml` is subscribed to `"chat"`/`"player_connect"`/
 > `"player_disconnect"`/`"player_advancement"`, Mc2Discord relays that event to Discord on its
-> own — **as of build 62, NeoEssentials detects this at startup and skips its own default-route
+> own. **As of build 62, NeoEssentials detects this at startup and skips its own default-route
 > send for that event type**, exactly like the SDLink handling above. A channel-override send
 > (`discordChannelId` set) always still goes through regardless. Remove the relevant subscription
 > from `mc2discord.toml` and restart if you'd rather NeoEssentials format that event instead.
@@ -694,15 +802,15 @@ needed, unlike a newly-installed bridge mod.
 
 If a player's rank prefix appears doubled in Discord (e.g. `[Owner] [Owner] Name`) even though
 it's correct in-game and in the tab-list, this is caused by a bridge mod's own **native** relay
-(not anything NeoEssentials sends) — it independently reads `Player.getDisplayName()` (which
+(not anything NeoEssentials sends). It independently reads `Player.getDisplayName()` (which
 already carries whatever prefix NeoEssentials wrote onto the vanilla scoreboard team for the
 nametag/tab-list, see [TablistSystem](TablistSystem.md)) and *also* separately re-resolves the
-same rank prefix itself (SDLink does this via its own LuckPerms/FTBRanks integration) — stacking
+same rank prefix itself (SDLink does this via its own LuckPerms/FTBRanks integration), stacking
 both.
 
-As of build 68, NeoEssentials' own Discord messages resolve the prefix independently — straight
-from the permission system, the same source chat formatting already uses — instead of the
-vanilla team, so they can never double no matter what the nametag/tab-list shows. Combined with
+As of build 68, NeoEssentials' own Discord messages resolve the prefix independently, straight
+from the permission system, the same source chat formatting already uses, instead of the
+vanilla team. So they can never double no matter what the nametag/tab-list shows. Combined with
 the native-relay conflict detection above (which suppresses NeoEssentials' own send once a
 bridge mod's native relay is confirmed active for that event), the fix is:
 
@@ -710,17 +818,17 @@ bridge mod's native relay is confirmed active for that event), the fix is:
    warning naming the event that's doubling.
 2. Disable that specific native relay key in the bridge mod's own config (see the two notes
    above for SDLink/Mc2Discord's exact config keys) and restart.
-3. NeoEssentials' own send — now with the correctly single-resolved prefix — becomes the sole
+3. NeoEssentials' own send, now with the correctly single-resolved prefix, becomes the sole
    source for that event, unaffected by whatever the vanilla team/nametag is doing.
 
 The floating nametag itself can't be decoupled from the vanilla scoreboard team for a
 server-only mod (this was investigated directly against Minecraft's own decompiled rendering
-code) — `nametagSettings.enabled: false` is only relevant if you want a different mod/plugin to
+code). `nametagSettings.enabled: false` is only relevant if you want a different mod/plugin to
 own nametags entirely, not as a Discord workaround.
 
 ### Discord Role → Permission Group Sync
 
-Separate from the chat/event relay above — see `discordrolesync.json`. Maps a Discord role's
+Separate from the chat/event relay above. See `discordrolesync.json`. Maps a Discord role's
 snowflake ID to a NeoEssentials permission group:
 
 ```json
@@ -735,11 +843,11 @@ snowflake ID to a NeoEssentials permission group:
 
 When enabled, a linked player holding one of the mapped Discord roles is set to the matching
 permission group (highest `priority` wins if they hold more than one mapped role). Re-checked
-periodically (`intervalSeconds`) and immediately on join — this only ever grants/upgrades a
-group, it never demotes a player back to default if they no longer hold a mapped role.
+periodically (`intervalSeconds`) and immediately on join. This only ever grants/upgrades a
+group. It never demotes a player back to default if they no longer hold a mapped role.
 
-Requires NeoEssentials' own internal permission manager (not LuckPerms/FTB Ranks — this can't
-write into an external plugin's groups) and **DCIntegration specifically** — it's currently the
+Requires NeoEssentials' own internal permission manager (not LuckPerms/FTB Ranks, since this can't
+write into an external plugin's groups) and **DCIntegration specifically**. It's currently the
 only bridge mod this can read a linked player's Discord role list through (SDLink's role lookup
 is a dead end without a public API for it; Mc2Discord isn't wired up yet).
 
@@ -747,18 +855,18 @@ is a dead end without a public API for it; Mc2Discord isn't wired up yet).
 
 ## Data Files
 
-Ignore lists and mutes are persisted through the pluggable **DataStore** backend (JSON by
-default — see [Storage Backend](Storage)), not dedicated bespoke files:
+Ignore lists, mutes and per-player chat formats are persisted through the pluggable **DataStore**
+backend (JSON by default, see [Storage Backend](Storage)), not dedicated bespoke files:
 
-| Collection / File | Contents |
+| Collection | Contents |
 |---|---|
 | `ignore_lists` | Per-player ignore lists |
 | `mutes` / `ip_mutes` | Active player mutes / IP mutes |
-| `config/neoessentials/player_chat_formats.json` | Per-player format overrides (still a bespoke file, not DataStore-backed) |
+| `chat_formats` | Per-player format overrides (`/chatformat set`) |
 
-> **Legacy files:** `neoessentials/ignore_data.json` and `neoessentials/muted_players.json` are
-> the pre-DataStore on-disk formats. They're only read once, automatically, to migrate their
-> contents into the collections above — never written to again afterward.
+> **Legacy files:** `neoessentials/chat/ignore_lists.json` and `neoessentials/chat/player_chat_formats.json`
+> are the pre-DataStore on-disk formats. They're only read once, automatically, to migrate their
+> contents into the collections above, and are never written to again afterward.
 
 ---
 
