@@ -3,19 +3,20 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-brightgreen.svg)](https://www.minecraft.net/) [![NeoForge](https://img.shields.io/badge/NeoForge-orange.svg)](https://neoforged.net/) [![License](https://img.shields.io/badge/License-GPL--3.0-lightgrey.svg)](https://www.gnu.org/licenses/gpl-3.0.html) [![Version](https://img.shields.io/github/v/release/ZeroG-Network-PTY-LTD/NeoEssentials?label=Version)](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases) [![Discord](https://img.shields.io/discord/709351422088708196?color=7289da&label=Discord&logo=discord&logoColor=white)](https://discord.gg/dUGAQF2Mga)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrwhiteflamesyt)
 
-> NeoEssentials is a comprehensive, config-driven essentials mod for Minecraft NeoForge 1.21.1 - 1.21.11 servers. It provides 50+ commands, GUI tools, advanced administration, and a real-time web dashboard—all managed by modular JSON config files and standardized documentation.
+> NeoEssentials is a comprehensive, config-driven essentials mod for Minecraft NeoForge servers, spanning Minecraft 1.21.1 through 26.3. It provides 100+ commands, GUI tools, advanced administration, and a real-time web dashboard, all managed by modular JSON config files and standardized documentation.
 
 ## 📦 This Branch
 
-`Released` holds documentation, changelogs, and release notes only — there is
-no buildable source code here. Development happens on three separate branches,
+`Released` holds documentation, changelogs, and release notes only, there is
+no buildable source code here. Development happens on four separate branches,
 split by target Minecraft version:
 
 | Branch | Target | Purpose |
 |---|---|---|
-| [`1.21.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/1.21.x) | Minecraft 1.21.1 – 1.21.11 · NeoForge 21.1.179+ | Primary development branch |
-| [`26.1.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.1.x) | Minecraft 26.1 – 26.1.2 · NeoForge 26.1.2.76+ | Pinned 26.1.x port branch |
+| [`1.21.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/1.21.x) | Minecraft 1.21.1 to 1.21.11 · NeoForge 21.1.179+ | Primary development branch |
+| [`26.1.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.1.x) | Minecraft 26.1 to 26.1.2 · NeoForge 26.1.2.76+ | Pinned 26.1.x port branch |
 | [`26.2.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.2.x) | Minecraft 26.2 · NeoForge 26.2.0.63+ | Pinned 26.2.x port branch |
+| [`26.3.x`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/tree/26.3.x) | Minecraft 26.3 · NeoForge 26.3.0.101+ | Pinned 26.3.x port branch |
 
 ### Download
 
@@ -28,8 +29,8 @@ Grab the built jar for your Minecraft version from:
 
 NeoEssentials brings essential server management, player utilities, and advanced admin features to NeoForge servers. All features are strictly documented and driven by config files for reliability and transparency.
 
-**Server-Side Only**: No client install required—works with vanilla clients.
-**50+ Commands**: Covers all major server functions, utilities, and moderation.
+**Server-Side Only**: No client install required, works with vanilla clients.
+**100+ Commands**: Covers all major server functions, utilities, and moderation.
 **Modern UI**: GUI commands, color code support, and web dashboard.
 
 ## ✨ Core Systems & Features
@@ -117,9 +118,9 @@ See [APISystem](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/wiki/APIS
 
 ## 🛠️ Development
 
-This branch has no source code — see [This Branch](#-this-branch) above for
-where to find it. `1.21.x`, `26.1.x`, and `26.2.x` each have their own
-IDE/Gradle setup and build instructions.
+This branch has no source code, see [This Branch](#-this-branch) above for
+where to find it. `1.21.x`, `26.1.x`, `26.2.x`, and `26.3.x` each have their
+own IDE/Gradle setup and build instructions.
 
 ## 🤝 Support & Community
 
