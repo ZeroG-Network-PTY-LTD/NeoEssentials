@@ -1,23 +1,31 @@
 name: Build & Release Jar (Forgejo)
 
-# Builds the mod jar for THIS branch and publishes it as its OWN Forgejo release, tagged
-# <mod_version>-<branch>-build-<run_number>. Each branch's release stands alone - no shared
-# counter, no cross-branch coordination, no "which release does my jar join" logic at all.
+# Builds the mod jar for THIS branch and publishes it into a release SHARED by every branch
+# that pushes within the same UTC hour, tagged build-<YYYY-MM-DD>-<HH>h00. Each branch's own
+# jar is uploaded as a separate asset to that one release (filenames already bake in
+# version_label and build number per build.gradle, so assets from different branches never
+# collide). This intentionally reintroduces cross-branch sharing that an earlier design
+# removed - see below for why that's safe to do now when it wasn't before.
 #
-# github.run_number is assigned atomically by Forgejo itself per run of this workflow file
-# (globally unique across every branch that triggers it, confirmed live from this repo's own
-# task history: consecutive runs across different branches land on consecutive run_numbers
-# with zero collisions, no API calls needed). That replaces an earlier design where all
-# branches shared ONE build number per push via a hand-rolled "wave"-matching scheme against
-# a custom BUILD_NUMBER Actions variable - see this file's git history for two separate
-# post-mortems (2026-11-03 and 2026-11-21) where that scheme split one push's build number
-# across two numbers because of timing races between branches. Dropping the cross-branch
-# sharing requirement entirely removes the race at the root instead of patching it again.
+# github.run_number (per-branch build counter baked into the jar filename/version) is NOT
+# used for the shared tag anymore, by design: an earlier design shared ONE build number per
+# push via a hand-rolled "wave"-matching scheme against a custom BUILD_NUMBER Actions
+# variable, and a later design shared a release per push via github.run_number as the tag -
+# see this file's git history for two separate post-mortems (2026-11-03 and 2026-11-21) where
+# the run_number-sharing scheme split one push's build number across two numbers because of
+# timing races between branches, and a follow-up (2026-11-28) that moved to one-release-per-
+# branch specifically to kill that race. The current design shares a tag again, but keyed by
+# WALL-CLOCK TIME (computed independently by each branch's own run, no shared counter, no
+# cross-run coordination needed to AGREE on the tag) rather than by a counter that needed
+# agreement. The only remaining race is "does the release for this hour's tag already exist",
+# which is handled explicitly below with a get-or-create-with-retry instead of assuming
+# either branch - see the Publish build release step.
 #
-# Trade-off from the old design: a single logical change now produces one release PER BRANCH
-# instead of one shared release with every branch's jar attached. Each is clearly labeled by
-# branch in its tag/title, so this is a naming/organization difference, not a loss of
-# information - the Discord notification below says which branch each post is for.
+# Known trade-off: a release's tag (the actual git ref) can only point at ONE commit. Whichever
+# branch's run creates the release first "wins" that target_commitish; later branches in the
+# same hour only attach assets, they don't move the tag. The release body lists every branch
+# included with its own commit SHA, so nothing is lost, but checking out "the tag" only gets
+# you one of the four branches' commits - use the per-branch SHA in the release body instead.
 #
 # Requires a repo secret CI_RELEASE_TOKEN - a Forgejo access token with read/write access to
 # this repo (contents + releases) - add it manually via this repo's Settings > Actions > Secrets.
@@ -52,6 +60,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Computed independently by every branch's own run, as early as possible after checkout
+      # so it reflects actual push time rather than however long this job sat queued - no
+      # shared state, no API call, nothing for concurrent branches to race over. Branches
+      # pushed within the same UTC hour land on the same TAG; a push near the top of the hour
+      # (e.g. 19:59 vs 20:01) can straddle two buckets and land in separate releases instead -
+      # accepted trade-off of hour-granularity grouping, not a bug.
+      - name: Compute build-wave tag
+        run: |
+          echo "TAG=build-$(date -u +%Y-%m-%d-%Hh00)" >> "$GITHUB_ENV"
+          echo "TITLE=Dev Builds - $(date -u +"%Y-%m-%d %H:00") UTC" >> "$GITHUB_ENV"
 
       # Fails in seconds instead of discovering a bad/missing secret only after a ~20min
       # build, at the Publish step's own API calls (confirmed live: those steps treat a
@@ -146,34 +165,57 @@ jobs:
           echo "path=${jar_path}" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "${jar_path}")" >> "$GITHUB_OUTPUT"
 
-      # One release per run, own tag per branch - run_number is already unique, so there is no
-      # existing-tag case to check for and no retry/join logic needed. If this exact tag somehow
-      # already exists (a workflow_dispatch re-run of the same run_number, which Forgejo does not
-      # reissue, so this should not happen in practice), fail loudly rather than silently reusing
-      # whatever is there.
+      # Shared tag/release per hour (env.TAG from the "Compute build-wave tag" step above), not
+      # one per branch. Up to 4 branches can hit this within the same hour, so unlike the old
+      # per-branch design there IS an existing-tag case here, and it's a genuine race: two
+      # branches can both see "no release for this tag yet" and both try to create it within
+      # the same few seconds. Handled as get-or-create with retry - whichever branch's POST
+      # wins (201) becomes the release; the other's POST fails (409, tag_name already taken),
+      # so it just GETs the winner's release and attaches its own asset there instead.
       - name: Publish build release
         env:
           FORGEJO_API: ${{ github.server_url }}/api/v1
           TOKEN: ${{ secrets.CI_RELEASE_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ steps.mod_version.outputs.value }}-${{ github.ref_name }}-build-${{ github.run_number }}
+          TAG: ${{ env.TAG }}
+          TITLE: ${{ env.TITLE }}
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
+          BUILD_NUMBER: ${{ github.run_number }}
           JAR_PATH: ${{ steps.jar.outputs.path }}
           JAR_NAME: ${{ steps.jar.outputs.name }}
         run: |
           set -e
+          LINE="- \`$BRANCH\`: commit $SHA (build $BUILD_NUMBER)"
 
-          create_code=$(curl -s -o /tmp/created.json -w "%{http_code}" -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
-            -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":\"\`$BRANCH\`: commit $SHA.\",\"target_commitish\":\"$SHA\",\"prerelease\":true}" \
-            "$FORGEJO_API/repos/$REPO/releases")
-          echo "POST create release -> HTTP $create_code"; cat /tmp/created.json; echo
-          if [ "$create_code" != "201" ]; then
-            echo "::error::Failed to create release $TAG (HTTP $create_code)"
+          release_id=""
+          for attempt in 1 2 3 4 5; do
+            get_code=$(curl -s -o /tmp/release.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
+              "$FORGEJO_API/repos/$REPO/releases/tags/$TAG")
+            if [ "$get_code" == "200" ]; then
+              release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/release.json','utf8')).id)")
+              echo "Found existing build-wave release $TAG -> id $release_id"
+              break
+            fi
+
+            create_code=$(curl -s -o /tmp/release.json -w "%{http_code}" -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TITLE\",\"body\":\"$LINE\",\"target_commitish\":\"$SHA\",\"prerelease\":true}" \
+              "$FORGEJO_API/repos/$REPO/releases")
+            if [ "$create_code" == "201" ]; then
+              release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/release.json','utf8')).id)")
+              echo "Created build-wave release $TAG -> id $release_id"
+              break
+            fi
+
+            echo "Attempt $attempt: GET tag -> HTTP $get_code, POST create -> HTTP $create_code, retrying..."
+            sleep $((RANDOM % 5 + 1))
+          done
+
+          if [ -z "$release_id" ]; then
+            echo "::error::Could not get or create release $TAG after 5 attempts"
+            cat /tmp/release.json; echo
             exit 1
           fi
-          release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/created.json','utf8')).id)")
-          echo "release_id=$release_id"
 
           # The jar filename contains a literal "+" (e.g. "...+build.70-all.jar") - confirmed
           # live that an un-encoded "+" in the ?name= query param gets interpreted as a space
@@ -188,6 +230,47 @@ jobs:
             echo "::error::Failed to upload release asset (HTTP $asset_code)"
             exit 1
           fi
+
+          # Append this branch's line to the shared body. Only matters when this run joined an
+          # existing release rather than creating it (the creator's line is already in via the
+          # POST above). Re-fetches the live body on every attempt so it appends onto whatever
+          # is there right now, not a stale copy - but Forgejo's release API has no CAS/If-Match,
+          # so two branches whose PATCHes overlap within the same instant can still race and one
+          # can drop the other's line (the uploaded ASSET is never affected by this, only this
+          # text). Acceptable here since the 4 branches are pushed as one deliberate action, not
+          # independently at the same microsecond, but worth knowing if that ever stops being true.
+          for attempt in 1 2 3 4 5; do
+            get_code=$(curl -s -o /tmp/current.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
+              "$FORGEJO_API/repos/$REPO/releases/$release_id")
+            if [ "$get_code" != "200" ]; then
+              echo "Attempt $attempt: failed to re-fetch release body (HTTP $get_code), retrying..."
+              sleep $((RANDOM % 5 + 1))
+              continue
+            fi
+
+            already_present=$(LINE="$LINE" node -e "
+              const body = JSON.parse(require('fs').readFileSync('/tmp/current.json','utf8')).body || '';
+              console.log(body.includes(process.env.LINE) ? 'yes' : 'no');
+            ")
+            if [ "$already_present" == "yes" ]; then
+              echo "Branch line already present in release body, nothing to append."
+              break
+            fi
+
+            new_body=$(LINE="$LINE" node -e "
+              const body = JSON.parse(require('fs').readFileSync('/tmp/current.json','utf8')).body || '';
+              console.log(JSON.stringify((body ? body + '\n' : '') + process.env.LINE));
+            ")
+            patch_code=$(curl -s -o /tmp/patched.json -w "%{http_code}" -X PATCH -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+              -d "{\"body\":${new_body}}" \
+              "$FORGEJO_API/repos/$REPO/releases/$release_id")
+            if [ "$patch_code" == "200" ]; then
+              echo "Appended branch line to release body."
+              break
+            fi
+            echo "Attempt $attempt: PATCH body -> HTTP $patch_code, retrying..."
+            sleep $((RANDOM % 5 + 1))
+          done
 
       # Posts a rich embed to a Discord channel via webhook, linking straight to the Forgejo
       # release asset above.
