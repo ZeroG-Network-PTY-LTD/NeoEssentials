@@ -24,6 +24,7 @@ Grab the built jar for your Minecraft version from:
 - [CurseForge](https://www.curseforge.com/minecraft/mc-mods/neoessentials)
 - [Modrinth](https://modrinth.com/mod/neoessentials)
 - [GitHub Releases](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/releases)
+- [git.zerognetwork.co.za](https://git.zerognetwork.co.za/ZeroG-Network-PTY-LTD/NeoEssentials/releases) for the newest dev builds (mirrored to GitHub Releases too, see above)
 
 ## 🌟 Overview
 
