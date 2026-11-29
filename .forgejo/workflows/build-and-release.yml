@@ -249,9 +249,11 @@ jobs:
           # POST above). Re-fetches the live body on every attempt so it appends onto whatever
           # is there right now, not a stale copy - but Forgejo's release API has no CAS/If-Match,
           # so two branches whose PATCHes overlap within the same instant can still race and one
-          # can drop the other's line (the uploaded ASSET is never affected by this, only this
-          # text). Acceptable here since the 4 branches are pushed as one deliberate action, not
-          # independently at the same microsecond, but worth knowing if that ever stops being true.
+          # can silently drop the other's line even though both PATCHes return 200 (the uploaded
+          # ASSET is never affected by this, only this text). Confirmed live on 2026-11-29: one
+          # branch's line went missing from a real build-wave release body. So a PATCH returning
+          # 200 is NOT proof our line survived - re-GET and verify it's actually there before
+          # trusting it, and retry the whole cycle if a concurrent writer clobbered it.
           for attempt in 1 2 3 4 5; do
             get_code=$(curl -s -o /tmp/current.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
               "$FORGEJO_API/repos/$REPO/releases/$release_id")
@@ -278,8 +280,22 @@ jobs:
               -d "{\"body\":${new_body}}" \
               "$FORGEJO_API/repos/$REPO/releases/$release_id")
             if [ "$patch_code" == "200" ]; then
-              echo "Appended branch line to release body."
-              break
+              verify_code=$(curl -s -o /tmp/verify.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
+                "$FORGEJO_API/repos/$REPO/releases/$release_id")
+              verified="no"
+              if [ "$verify_code" == "200" ]; then
+                verified=$(LINE="$LINE" node -e "
+                  const body = JSON.parse(require('fs').readFileSync('/tmp/verify.json','utf8')).body || '';
+                  console.log(body.includes(process.env.LINE) ? 'yes' : 'no');
+                ")
+              fi
+              if [ "$verified" == "yes" ]; then
+                echo "Appended branch line to release body (verified)."
+                break
+              fi
+              echo "Attempt $attempt: PATCH returned 200 but our line was clobbered by a concurrent writer (verify HTTP $verify_code), retrying..."
+              sleep $((RANDOM % 5 + 1))
+              continue
             fi
             echo "Attempt $attempt: PATCH body -> HTTP $patch_code, retrying..."
             sleep $((RANDOM % 5 + 1))
@@ -378,8 +394,24 @@ jobs:
               -d "{\"body\":${new_body}}" \
               "$GH_API/repos/$GH_REPO/releases/$release_id")
             if [ "$patch_code" == "200" ]; then
-              echo "Appended branch line to GitHub release body."
-              break
+              # GitHub's release API has no CAS/If-Match either, so a 200 here doesn't prove our
+              # line survived, a concurrent PATCH from another branch can still clobber it.
+              # Re-GET and verify before trusting it (confirmed live on 2026-11-29: one branch's
+              # line went missing from a real mirrored release body on this exact pattern).
+              verify_code=$(curl -s -o /tmp/gh_verify.json -w "%{http_code}" -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "$GH_API/repos/$GH_REPO/releases/$release_id")
+              verified="no"
+              if [ "$verify_code" == "200" ]; then
+                verified=$(LINE="$LINE" node -e "
+                  const body = JSON.parse(require('fs').readFileSync('/tmp/gh_verify.json','utf8')).body || '';
+                  console.log(body.includes(process.env.LINE) ? 'yes' : 'no');
+                ")
+              fi
+              if [ "$verified" == "yes" ]; then
+                echo "Appended branch line to GitHub release body (verified)."
+                break
+              fi
+              echo "Attempt $attempt: PATCH returned 200 but our line was clobbered by a concurrent writer (verify HTTP $verify_code), retrying..."
             fi
             sleep $((RANDOM % 5 + 1))
           done
