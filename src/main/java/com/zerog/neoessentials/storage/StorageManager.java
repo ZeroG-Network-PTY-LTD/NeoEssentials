@@ -41,8 +41,16 @@ public class StorageManager {
                 resolvedType = "yaml";
             }
             case "sqlite" -> {
-                resolved = new SqliteDataStore(new File(storeDir, config.getSqliteFile()));
-                resolvedType = "sqlite";
+                // Built-in SQLite support was removed entirely (it required downloading an
+                // unbundled driver jar at runtime, which CurseForge flags as a security risk).
+                // Fall back to JSON rather than crashing an existing install whose config.json
+                // still says "sqlite" from before this change.
+                LOGGER.warn("storage.type is 'sqlite', but built-in SQLite storage support has been "
+                    + "removed. Falling back to JSON storage. Update storage.type in config.json to "
+                    + "'json' or 'mysql' to silence this warning. If you have existing SQLite data, "
+                    + "migrate it to JSON or MySQL manually before upgrading further.");
+                resolved = new JsonFileDataStore(storeDir);
+                resolvedType = "json";
             }
             case "mysql" -> {
                 MySqlDataStore mysql = new MySqlDataStore(
