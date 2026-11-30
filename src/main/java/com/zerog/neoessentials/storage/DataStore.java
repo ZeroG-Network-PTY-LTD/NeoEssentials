@@ -19,9 +19,9 @@ import java.util.Map;
  *
  * <p>Implementations: {@link JsonFileDataStore} (default — one JSON file per
  * collection), {@link YamlFileDataStore} (same shape, YAML syntax),
- * {@link SqliteDataStore} (one embedded database file, one table per collection),
  * {@link MySqlDataStore} (same table shape against a shared server, enabling multiple
- * Minecraft servers to see the same bans/mutes/economy/etc. in real time).
+ * Minecraft servers to see the same bans/mutes/economy/etc. in real time). Built-in
+ * SQLite support (a previous implementation of this interface) was removed.
  */
 public interface DataStore {
 
