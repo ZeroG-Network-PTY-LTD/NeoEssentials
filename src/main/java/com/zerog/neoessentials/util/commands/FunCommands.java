@@ -751,7 +751,11 @@ public class FunCommands {
     }
 
     // ── /backup ───────────────────────────────────────────────────────────────
-    // Essentials: Commandbackup — trigger save-all then run the configured backup command.
+    // Essentials: Commandbackup, trigger save-all so an external backup script/tool can safely
+    // copy a consistent world state. The previous second step (running an admin-configured
+    // shell command via ProcessBuilder, commands.backupCommand) was removed entirely: executing
+    // an arbitrary external process is exactly the kind of runtime external-command execution
+    // CurseForge flagged as a security risk, same class of issue as the driver downloaders.
     private static void registerBackup(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("backup")
             .requires(src -> {
@@ -766,24 +770,11 @@ public class FunCommands {
         var src = ctx.getSource();
         var server = src.getServer();
 
-        // Step 1: save-all
+        // save-all, flushes every loaded level to disk so any backup tooling that watches/
+        // copies the world folder (an external cron job, a server panel's own backup feature,
+        // etc.) sees a consistent, up-to-date save, same as vanilla's /save-all.
         src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.backup.saving"), false);
         server.getAllLevels().forEach(level -> level.save(null, true, false));
-
-        // Step 2: run configured backup command (if any)
-        String backupCmd = ConfigManager.getInstance().getBackupCommand();
-        if (backupCmd != null && !backupCmd.isBlank() && !backupCmd.equalsIgnoreCase("save-all")) {
-            src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.backup.running_command", backupCmd), false);
-            try {
-                new ProcessBuilder(backupCmd.split("\\s+"))
-                    .inheritIO()
-                    .start();
-            } catch (Exception e) {
-                src.sendFailure(MessageUtil.component("commands.neoessentials.backup.failed", e.getMessage()));
-                LOGGER.error("Backup command '{}' failed: {}", backupCmd, e.getMessage(), e);
-                return 0;
-            }
-        }
 
         src.sendSuccess(() -> MessageUtil.success("commands.neoessentials.backup.done"), true);
         NeoLog.info(LOGGER, LogCategory.GENERAL, "{} triggered a server backup", src.getTextName());
