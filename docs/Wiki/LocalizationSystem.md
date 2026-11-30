@@ -179,7 +179,7 @@ Coverage is colored red below 50%, yellow from 50% to 89%, and green at 90% and 
 
 ### Admin Overrides
 
-Override any message key permanently. Overrides are persisted through the active **DataStore** (see [Storage Backend](Storage)) in the `language_overrides` collection. With the default `json` backend that's `neoessentials/store/language_overrides.json`; with `sqlite`/`mysql` it's a table in the configured database. Overrides survive reloads.
+Override any message key permanently. Overrides are persisted through the active **DataStore** (see [Storage Backend](Storage)) in the `language_overrides` collection. With the default `json` backend that's `neoessentials/store/language_overrides.json`; with `mysql` it's a table in the configured database. Overrides survive reloads.
 
 > **Storage note:** `neoessentials/languages/overrides.json` (the old flat file) is only read for a **one-time legacy migration**. If the DataStore has no override document yet and `storage.autoMigrate` is enabled, any overrides found in that file are imported once, and the DataStore becomes authoritative from then on.
 

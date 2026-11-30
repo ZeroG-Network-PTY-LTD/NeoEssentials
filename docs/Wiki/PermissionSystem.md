@@ -341,7 +341,7 @@ The alias system maps **short or legacy node names** to their canonical NeoEssen
 
 ### Storage
 
-> **Storage note:** As of the DataStore migration, aliases are persisted through the active **DataStore** (see [Storage Backend](Storage)) in a `permission_aliases` collection, one record per alias, each holding `alias` and `target` fields. With the default `json` backend this lives at `neoessentials/store/permission_aliases.json`; with `sqlite`/`mysql` it's a table in the configured database.
+> **Storage note:** As of the DataStore migration, aliases are persisted through the active **DataStore** (see [Storage Backend](Storage)) in a `permission_aliases` collection, one record per alias, each holding `alias` and `target` fields. With the default `json` backend this lives at `neoessentials/store/permission_aliases.json`; with `mysql` it's a table in the configured database.
 >
 > `config/neoessentials/permission_aliases.json` is now only consulted for a **one-time legacy migration**: if the `permission_aliases` collection is empty on startup, any aliases found in that file are imported and the collection becomes the source of truth from then on. Editing the legacy file after that point has no effect.
 
@@ -1159,10 +1159,10 @@ each entry naming a tab id and whether it grants read-only or read/write access 
 `admin`, `apikeys`, `backups`, `cloud`, `commands`, `discord`, `economy`, `files`, `game`, `holograms`,
 `kits`, `leaderboard`, `logging`, `moderation`, `motd`, `permissions`, `placeholders`, `players`,
 `resourcepacks`, `rules`, `scoreboard`, `server`, `serverlogs`, `shops`, `stats`, `tasks`, `teleport`,
-`users`, `warps`, `whitelist`. Two tabs never appear here: the database browser and the raw player-data
-dump are intentionally unmappable to any tab, so they stay full-Admin-only no matter what a CUSTOM
-role is granted, the same way `users` and `apikeys` can't be handed to a CUSTOM role either, since all
-four mint or inspect privilege/data sensitive enough that only a real Admin should reach them.
+`users`, `warps`, `whitelist`. One tab never appears here: the raw player-data dump is intentionally unmappable to any tab, so it stays
+full-Admin-only no matter what a CUSTOM role is granted, the same way `users` and `apikeys` can't be handed
+to a CUSTOM role either, since all three mint or inspect privilege/data sensitive enough that only a real
+Admin should reach them.
 
 ---
 

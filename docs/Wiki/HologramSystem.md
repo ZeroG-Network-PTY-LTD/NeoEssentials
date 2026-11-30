@@ -7,7 +7,7 @@ Holograms are fully server-side, so no client mod is required.
 
 ## Storage
 
-Hologram data lives in the active [storage backend](Storage) (`holograms` collection: JSON files by default, or SQLite/MySQL if configured), loaded automatically on server start / world load. The legacy `neoessentials/holograms.json` file is only read once, to migrate any existing data into the storage backend on first boot after upgrading. It is not written to afterward.  
+Hologram data lives in the active [storage backend](Storage) (`holograms` collection: JSON files by default, or MySQL if configured), loaded automatically on server start / world load. The legacy `neoessentials/holograms.json` file is only read once, to migrate any existing data into the storage backend on first boot after upgrading. It is not written to afterward.  
 Shop-managed holograms (IDs prefixed `shop_`) are created and destroyed automatically by the Shop system. See [Shop Holograms](#shop-holograms) below.
 
 ---
@@ -222,7 +222,7 @@ Hex colour via `&#RRGGBB` is also supported.
 
 ## holograms.json Format (Advanced)
 
-Fields stored per hologram. The same record is written to whichever storage backend is active, so the field names are the same for JSON, SQLite and MySQL.
+Fields stored per hologram. The same record is written to whichever storage backend is active, so the field names are the same for JSON and MySQL.
 
 ```json
 {

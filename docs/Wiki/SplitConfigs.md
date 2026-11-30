@@ -18,7 +18,7 @@ A `.split_configs` marker file in `config/neoessentials/` activates split mode. 
 
 | File | Contains |
 |---|---|
-| `main.json` | `general` (server name, message prefix), `hologram` (poll/animation settings), `modules`, `logging`, `storage` (json/yaml/sqlite/mysql backend selection), `localization`, `permissions`, `kits` (settings), `economy` |
+| `main.json` | `general` (server name, message prefix), `hologram` (poll/animation settings), `modules`, `logging`, `storage` (json/yaml/mysql backend selection), `localization`, `permissions`, `kits` (settings), `economy` |
 | `dashboard.json` | `webDashboard` (dashboard port, auth, UI settings) |
 | `commands.json` | `commands` (enable/disable toggles for every command) |
 | `chat.json` | `chat` (formatting, channels, anti-spam, badges, rich text) |

@@ -117,7 +117,7 @@ Work through these in order. Each step rules out one layer:
 
 6. **Is `storage.type`/database connectivity a separate red herring?**
    Not related to dashboard connectivity. Don't confuse a driver-loading error from the
-   SQLite/MySQL storage backend (see the [Storage Backend](Storage) page) with the dashboard's
+   MySQL storage backend (see the [Storage Backend](Storage) page) with the dashboard's
    own HTTP connectivity. They're independent systems.
 
 ---

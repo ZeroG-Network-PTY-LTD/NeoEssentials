@@ -206,16 +206,14 @@ Bans, mutes (including IP mutes), kicks, warnings, notes, and reports are persis
 "storage": {
   "type": "json",
   "autoMigrate": true,
-  "sqlite": { "file": "data.db" },
   "mysql": { "host": "localhost", "port": 3306, "database": "neoessentials", "username": "neoessentials", "password": "", "useSSL": false, "poolSize": 10 }
 }
 ```
 
 | Key | Default | Description |
 |---|---|---|
-| `type` | `"json"` | Backend to use: `json`, `yaml`, `sqlite`, or `mysql`. Restart required after changing it |
+| `type` | `"json"` | Backend to use: `json`, `yaml`, or `mysql`. Restart required after changing it |
 | `autoMigrate` | `true` | On first boot with an empty store, import each manager's existing legacy JSON data automatically |
-| `sqlite.file` | `"data.db"` | SQLite database filename (under `neoessentials/store/`) |
 | `mysql.*` | `host` `"localhost"`, `useSSL` `false`, `poolSize` `10` | Connection details for a shared MySQL database. Point every server in a network at the same database to share bans/mutes/etc. in real time |
 
 Each punishment type is one **collection** (a schema-less table of JSON documents keyed by ID):
@@ -233,7 +231,7 @@ Each punishment type is one **collection** (a schema-less table of JSON document
 | `jails` / `jail_locations` | Active jail state / named jail locations |
 | `freezes` / `vanishes` | Frozen player state / vanish state |
 
-With the default `json` backend, each collection is a file at `neoessentials/store/<collection>.json`. With `sqlite`, all collections live as tables in `neoessentials/store/data.db`. With `mysql`, all collections live as tables in the configured database. The `yaml` backend stores the same collections in YAML files.
+With the default `json` backend, each collection is a file at `neoessentials/store/<collection>.json`. With `mysql`, all collections live as tables in the configured database. The `yaml` backend stores the same collections in YAML files.
 
 > As of this release, `storage.type` covers the **entire mod**, not just moderation. Economy, homes/warps/spawn, kits, chat (AFK/ignore/chat-format), holograms, shops, permissions (including group inheritance), the dashboard's own accounts, and the Auction House are all backed by the same DataStore system now. See [Storage Backend](Storage) for the complete collection list and per-system breakdown.
 

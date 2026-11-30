@@ -225,9 +225,6 @@ is unaffected.
 | `roleSync.intervalSeconds` | integer | `300` | How often the periodic reconciliation sweep runs, in addition to an immediate check on join |
 | `roleSync.adminPermission` | string | `"neoessentials.admin.dashboard"` | A player with this permission node is granted the dashboard `ADMIN` role. Empty means not checked. |
 | `roleSync.adminGroup` | string | `"admin"` | A player in this permission group is granted the dashboard `ADMIN` role (checked in addition to, i.e. OR'd with, `adminPermission`). Empty means not checked. |
-| `tunnel.enabled` | boolean | `false` | Opt-in: have the mod launch and manage a Cloudflare Tunnel connector for the internal dashboard. See [Cloudflare Tunnel](#cloudflare-tunnel-internal-dashboard) below. |
-| `tunnel.cloudflaredPath` | string | `"cloudflared"` | Path to the `cloudflared` executable, resolved against the server process's own `PATH` if not absolute |
-| `tunnel.token` | string | `""` | The tunnel's token from Cloudflare's Zero Trust dashboard. Stored encrypted at rest, same as `externalDashboard.token`. Set it with `/dashboard tunnel enable <token>`, not by hand. |
 
 The dashboard's on/off switch is split across two keys that both have to allow it:
 `webDashboard.enabled` (this section) **and** `modules.webDashboardEnabled` (the mod-wide
@@ -238,31 +235,6 @@ Either one set to `false` disables the whole dashboard.
 > earlier documentation do not exist in the current codebase. The dashboard's security-related
 > settings live entirely under `securitySettings`, and there is no config option to disable REST
 > endpoints or config editing independently.
-
----
-
-## Cloudflare Tunnel (Internal Dashboard)
-
-The mod can launch and supervise a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-connector (`cloudflared`) for the **internal** bundled dashboard (`mode: "internal"`/`"both"`),
-so it's reachable at a public hostname without port-forwarding.
-
-**This does not download or install `cloudflared`.** You install the binary yourself (same as
-you would for any other Cloudflare Tunnel deployment) and point the mod at it.
-
-Setup:
-1. Install `cloudflared` on the machine running the server, and create a tunnel on the
-   [Cloudflare Zero Trust dashboard](https://one.dash.cloudflare.com/) (Networks → Tunnels),
-   copying its token.
-2. Add a public-hostname rule on that tunnel pointing at this server's internal dashboard,
-   for example `http://localhost:<webDashboard.port>`.
-3. Run `/dashboard tunnel enable <token>`. This stores the token (encrypted at rest) and
-   immediately starts the connector. `/dashboard tunnel status` shows whether it's
-   enabled/running/configured. `/dashboard tunnel disable` stops it and turns the feature off.
-
-The connector starts automatically whenever the dashboard itself starts (auto-start on boot,
-manual `/dashboard start`) if `webDashboard.tunnel.enabled` is `true`. It stops whenever the
-dashboard stops, including server shutdown.
 
 ---
 
@@ -405,9 +377,6 @@ gated by `neoessentials.dashboard.access`.
 | `/dashboard url` | `neoessentials.admin.dashboard` | Show the API base URL |
 | `/dashboard pair "<dashboardUrl>" <code>` | `neoessentials.dashboard.pair` | Complete the pairing handshake with an external dashboard. See [API System → Pairing](APISystem#pairing). |
 | `/dashboard unpair` | `neoessentials.dashboard.pair` | Clear the paired connection and revoke its API key |
-| `/dashboard tunnel status` | `neoessentials.admin.dashboard` | Show whether the mod-managed Cloudflare Tunnel is enabled/running/configured |
-| `/dashboard tunnel enable <token>` | `neoessentials.admin.dashboard` | Store a Cloudflare Tunnel token and launch `cloudflared` to expose the internal dashboard publicly |
-| `/dashboard tunnel disable` | `neoessentials.admin.dashboard` | Stop the connector and turn the feature back off |
 | `/dashboardregister` | `neoessentials.dashboard.access` | Show registration help |
 | `/dashboardregister start` | `neoessentials.dashboard.access` | Begin manual registration (issues a 5-minute token) |
 | `/dashboardregister complete <username>` | `neoessentials.dashboard.access` | Finish manual registration. The temp password is generated server-side and shown to the player, not passed as an argument. |

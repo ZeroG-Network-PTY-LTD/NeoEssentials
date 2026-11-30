@@ -76,7 +76,6 @@ Through a pluggable storage system, selected by `storage.type` in `config.json` 
 
 - `"json"` (default): one file per data collection
 - `"yaml"`: the same layout, easier to edit by hand
-- `"sqlite"`: a single embedded database file
 - `"mysql"`: a shared database, so several servers in a network can see the same bans, mutes, and balances
 
 It covers moderation, economy, kits, homes, warps, spawn, jail/freeze/vanish state, chat state,
@@ -86,11 +85,6 @@ holograms, shops, permissions, dashboard accounts, and the Auction House. See [S
 Restart the server first. With `storage.autoMigrate` (default `true`), old data is imported into the new
 backend on first boot. Old files are never deleted, only no longer written to. Check the log for
 "migrated N record(s)" lines to confirm the import ran.
-
-**I get `ClassNotFoundException: org.sqlite.JDBC` when running `gradlew runServer`.**
-This only happens in the Gradle development environment, because NeoForge's dev-mode classloader
-isolates each mod's bundled dependencies. The packaged jar on a real server works. SQLite and MySQL
-need no extra library mod, since `sqlite-jdbc` and MySQL Connector/J are bundled inside the jar.
 
 ---
 
@@ -129,7 +123,7 @@ thing and is intended for when an external app also uses the same API). See [Das
 Both `webDashboard.enabled` and `modules.webDashboardEnabled` must be `true`. `webDashboard.autoStart`
 (default `false`) controls whether it starts on boot. If it's off, run `/dashboard start` (needs
 `neoessentials.admin.dashboard`). The other subcommands are `stop`, `restart`, `status`, `url`, `pair`,
-`unpair`, and `tunnel`.
+`unpair`.
 
 **How do I get a dashboard account?**
 - In-game: `/dashboardregister start`, then `/dashboardregister complete <username>`. The temporary
@@ -210,7 +204,6 @@ that expect a Vault economy provider. Turn it off with `modules.vaultEnabled`. S
 ## Known Limitations
 
 - Module and command toggles only take effect after a full server restart. `/neoe reload` does not add or remove commands.
-- The `sqlite` and `mysql` storage errors described above only appear in the Gradle dev environment.
 - Some command subcommand permissions are documented as "not re-verified" on the Commands Reference page.
   Check them with `/help` in-game if a player reports an unexpected denial.
 

@@ -28,7 +28,7 @@ Welcome to the official documentation hub for **NeoEssentials v1.0.8**, a compre
 | [Scoreboard System](ScoreboardSystem) | Config-driven sidebar boards, conditions, animation, per-group/per-player overrides, persisted toggle |
 | [Leaderboard System](LeaderboardSystem) | Config-driven ranked boards (vanilla stats + economy + custom + shop sales), per-board styling/GUI, `LeaderboardAPI`, hologram generator |
 | [Localization System](LocalizationSystem) | Server language selection, custom translations, language override commands |
-| [Storage Backend](Storage) | Pluggable JSON/YAML/SQLite/MySQL storage covering the whole mod |
+| [Storage Backend](Storage) | Pluggable JSON/YAML/MySQL storage covering the whole mod |
 | [Dashboard Connectivity](DashboardConnectivity) | Internal vs. external dashboard hosting, `webDashboard.mode`, connection troubleshooting |
 | [Logging System](Logging) | Per-subsystem `normal`/`debug` logging toggles, categories, `logs/debug.log` |
 | [Votifier](votifier) | Vote listener compatible with both Votifier protocols (V1 RSA + V2 NuVotifier) |
@@ -55,7 +55,7 @@ Welcome to the official documentation hub for **NeoEssentials v1.0.8**, a compre
    - `leaderboard.json`: ranked boards (see [Leaderboard System](LeaderboardSystem))
    - `security.json`: input validation, `allowUnsafeCommands` (command safety checks), command length limits
    - Player balances, permission groups/users, and kit definitions are **not** flat config files.
-     They are persisted through the pluggable Storage Backend (JSON/YAML/SQLite/MySQL) instead.
+     They are persisted through the pluggable Storage Backend (JSON/YAML/MySQL) instead.
      See [Storage Backend](Storage).
    - See [Split Config System](SplitConfigs) for the complete reference.
 4. Assign permissions to players/groups via `/permissions` or LuckPerms/FTBRanks.
