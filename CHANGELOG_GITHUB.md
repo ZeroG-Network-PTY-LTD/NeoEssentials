@@ -21,6 +21,19 @@ Compatibility: **Minecraft 1.21.1 – 1.21.11 (`1.21.x`) · Minecraft 26.1–26.
 
 ---
 
+## [1.0.9] — 2026-12-01
+
+### Fixed
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): **Security**: fixed a Zip Slip vulnerability in the dashboard's backup restore, where a crafted backup archive could write files outside the intended backup directories. Cloud-storage (Google Drive/Dropbox/OneDrive) OAuth tokens are now encrypted at rest instead of stored as plaintext JSON. `/api/auth` (login and related endpoints) is no longer exempt from the dashboard's per-IP rate limiter.
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): Fixed several race conditions in the dashboard's analytics, leaderboard, and Discord-events endpoints that could throw errors or corrupt data under concurrent dashboard requests (plain collections that needed to be thread-safe weren't).
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): The JSON storage backend no longer rewrites its entire collection file synchronously on every single save, fixing a per-second, per-listing main-thread write under the Auction House and reducing scheduled-task main-thread blocking the same way.
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): Several per-player caches (PvP notification throttling, chat anti-spam tracking, shop-sign click cooldowns) are now cleaned up on logout instead of growing for the life of the server process.
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): Corrected several documentation/config mismatches: `economy.json` now documents the `startingBalance` key it already supported, the dashboard's custom-group tab permission list was missing 4 valid tab ids, and `permissions_nodes.txt` listed chat anti-spam permission nodes and two dashboard nodes that didn't match what the mod actually checks.
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): Removed several unused legacy code paths found during a full-codebase audit: a non-functional duplicate resource-pack system, an unused authentication bridge, a never-registered permissions command tree and its fake-PEX-command siblings, and a few already-deprecated config shim classes. In-app help text describing the already-removed database browser feature has been removed.
+- **2026-12-01** ([`f411803b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f411803b)): Display/log-only coordinate text in a few commands and placeholders used truncation instead of floor for negative coordinates (cosmetic only; actual teleport destinations were already correct).
+
+---
+
 ## [1.0.8] — 2026-11-05
 
 ### Added
