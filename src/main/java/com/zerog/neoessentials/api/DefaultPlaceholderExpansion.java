@@ -144,9 +144,9 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
                 
                 // Location
                 case "world" -> player != null ? getWorldName(player) : null;
-                case "x" -> player != null ? String.valueOf((int) player.getX()) : null;
-                case "y" -> player != null ? String.valueOf((int) player.getY()) : null;
-                case "z" -> player != null ? String.valueOf((int) player.getZ()) : null;
+                case "x" -> player != null ? String.valueOf((int) Math.floor(player.getX())) : null;
+                case "y" -> player != null ? String.valueOf((int) Math.floor(player.getY())) : null;
+                case "z" -> player != null ? String.valueOf((int) Math.floor(player.getZ())) : null;
                 case "biome" -> player != null ? getBiome(player) : null;
                 
                 // Player status

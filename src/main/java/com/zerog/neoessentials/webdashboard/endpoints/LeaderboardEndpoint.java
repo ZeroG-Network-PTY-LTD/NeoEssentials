@@ -178,7 +178,9 @@ public class LeaderboardEndpoint implements HttpHandler {
 
         long value = body.get("value").getAsLong();
         LeaderboardConfigLoader.customStats().set(id, uuid.get(), value);
-        LeaderboardManager.getInstance().getBoard(id).invalidate();
+        LeaderboardCache cache = LeaderboardManager.getInstance().getBoard(id);
+        if (cache == null) return error("No leaderboard board named '" + id + "'");
+        cache.invalidate();
 
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);

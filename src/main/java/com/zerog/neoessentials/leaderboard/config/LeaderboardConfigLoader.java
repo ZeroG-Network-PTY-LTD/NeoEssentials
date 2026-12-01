@@ -15,6 +15,7 @@ import com.zerog.neoessentials.logging.NeoLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -32,7 +33,7 @@ public final class LeaderboardConfigLoader {
     /** Ids of boards whose type is "custom" — the only ones set/add/reset/delete may target.
      *  A board can be config-managed (economy/vanilla_stat) without being custom, so this is
      *  tracked separately from {@link LeaderboardManager#isConfigManaged}. */
-    private static final Set<String> CUSTOM_BOARD_IDS = new LinkedHashSet<>();
+    private static final Set<String> CUSTOM_BOARD_IDS = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private LeaderboardConfigLoader() {}
 
