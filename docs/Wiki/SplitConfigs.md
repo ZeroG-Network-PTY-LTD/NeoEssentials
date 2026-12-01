@@ -24,7 +24,7 @@ A `.split_configs` marker file in `config/neoessentials/` activates split mode. 
 | `chat.json` | `chat` (formatting, channels, anti-spam, badges, rich text) |
 | `teleportation.json` | `teleportation` (homes, warps, spawn, TPA, random TP) |
 | `moderation.json` | `moderation` (ban, jail, vanish, freeze, kick) |
-| `items.json` | `items` (item spawn, enchantments, stack sizes) and `shop` (dynamic pricing settings, which have no dedicated split file of their own, so they land here) |
+| `items.json` | `items` (item spawn, enchantments, stack sizes) and `shop` (dynamic pricing settings, plus `confirmAbove` - minimum price that requires a second-click purchase confirmation, `maxShopsPerPlayer` - cap on sign shops one player can own, `csvImportPath` - default file path for `/chestshop import`, and `stockLowThreshold` - default low-stock notification threshold; `shop` has no dedicated split file of its own, so it lands here) |
 | `afk.json` | `afk` (AFK timeout, kick, broadcast messages) |
 | `security.json` | `security` (input validation, unsafe commands) |
 | `tablist.json` | `tablist` (header, footer, player row format, animation) |

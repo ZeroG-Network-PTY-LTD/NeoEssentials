@@ -66,8 +66,8 @@ Switching `storage.type` later (for example from `json` to `mysql` for a multi-s
 | Teleportation | `warps`, `player_warps`, `spawn`, `playerdata_homes` | [Teleportation System](TeleportationSystem) |
 | Chat | `afk_data`, `ignore_lists`, `chat_formats` | [Chat System](ChatSystem) |
 | Holograms | `holograms` | [Hologram System](HologramSystem) |
-| Shops | `chest_shops`, `npc_shops` | [Utility Systems](UtilitySystems) |
-| Auction House | `auction_listings`, `auction_expired` | [Utility Systems](UtilitySystems) |
+| Shops | `chest_shops`, `npc_shops` | [Economy System](EconomySystem) |
+| Auction House | `auction_listings`, `auction_expired` | [Economy System](EconomySystem) |
 | Permissions | `permission_groups`, `permission_users`, `permission_meta`, `permission_aliases` | [Permission System](PermissionSystem) |
 | Localization | `language_overrides` | [Localization System](LocalizationSystem) / [Custom Languages](CUSTOM_LANGUAGES) |
 | Utility | `motd_profiles`, `motd_meta`, `resource_packs` | [Utility Systems](UtilitySystems) |

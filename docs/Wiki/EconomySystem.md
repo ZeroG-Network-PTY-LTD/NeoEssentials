@@ -235,7 +235,7 @@ Requires `neoessentials.shop.use`, same permission as ChestShop.
 | `/npcshop entitytype <shopId> <entityType> [ai]` | Change the entity type used for the shop's NPC. The optional `ai` boolean sets whether it has AI. Leave it out to keep the current setting. |
 | `/npcshop list` | List all NPC shops |
 | `/npcshop info <shopId>` | Show a shop's name, ID, position, and listings |
-| `/npcshop reload` | Reload `npc_shops.json` from disk |
+| `/npcshop reload` | Reload NPC shop data from the configured storage backend (the legacy `npc_shops.json` file is only ever read once, for one-time migration) |
 | `/npcshop respawn <shopId>` | Re-summon a shop's NPC entity if it was ever lost (e.g. killed by void damage, or removed by an unrelated `/kill`) without losing its listings. The listings are keyed by `shopId`, independent of the in-world entity. |
 
 `shopId` accepts either the full UUID or an unambiguous prefix (as shown by `/npcshop list`/`create`).

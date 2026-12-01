@@ -135,9 +135,15 @@ public class VaultCommand {
                     java.util.UUID id = player.getUUID();
                     if (!fromFinal.hasAccount(id)) continue;
                     if (!toFinal.hasAccount(id))   toFinal.createPlayerAccount(id);
-                    double diff = fromFinal.getBalance(id) - toFinal.getBalance(id);
+                    double fromBalance = fromFinal.getBalance(id);
+                    double diff = fromBalance - toFinal.getBalance(id);
                     if (diff > 0)       toFinal.depositPlayer(id, diff);
                     else if (diff < 0)  toFinal.withdrawPlayer(id, -diff);
+                    // Debit the source economy for the amount that was just matched onto the
+                    // destination, so this is an actual transfer instead of a balance
+                    // duplication (the source account previously kept its full balance while
+                    // the destination was topped up to match it).
+                    if (fromBalance > 0) fromFinal.withdrawPlayer(id, fromBalance);
                     count[0]++;
                 }
             }

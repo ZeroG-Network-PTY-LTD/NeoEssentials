@@ -76,20 +76,23 @@ public class PermissionConditionManager {
         NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Evaluating permission condition '{}' for player={}", expr,
                 player != null ? player.getScoreboardName() : "null");
 
-        // AND takes precedence over OR when both appear — simplistic left-to-right for now
-        if (expr.contains(" AND ")) {
-            for (String part : expr.split(" AND ")) {
-                if (!evaluateAtom(part.trim(), ctx, player)) return false;
+        // AND binds tighter than OR (standard boolean precedence): split into OR-groups
+        // first, then require every AND-joined atom inside a group to match. A previous
+        // version only ever split on " AND " when present, so a mixed expression like
+        // "gamemode:survival AND time:day OR world:nether" left "time:day OR world:nether"
+        // as one unparsed fragment that fell through to evaluateAtom()'s unknown-atom
+        // fallback (fail-open == true), effectively ignoring the OR entirely.
+        for (String orPart : expr.split(" OR ")) {
+            boolean allMatch = true;
+            for (String andPart : orPart.split(" AND ")) {
+                if (!evaluateAtom(andPart.trim(), ctx, player)) {
+                    allMatch = false;
+                    break;
+                }
             }
-            return true;
+            if (allMatch) return true;
         }
-        if (expr.contains(" OR ")) {
-            for (String part : expr.split(" OR ")) {
-                if (evaluateAtom(part.trim(), ctx, player)) return true;
-            }
-            return false;
-        }
-        return evaluateAtom(expr, ctx, player);
+        return false;
     }
 
     /**
@@ -101,17 +104,13 @@ public class PermissionConditionManager {
     public String validate(String condition) {
         if (condition == null || condition.isBlank()) return "Condition cannot be empty.";
         String expr = condition.trim();
-        String[] parts;
-        if (expr.contains(" AND ")) {
-            parts = expr.split(" AND ");
-        } else if (expr.contains(" OR ")) {
-            parts = expr.split(" OR ");
-        } else {
-            parts = new String[]{expr};
-        }
-        for (String part : parts) {
-            String err = validateAtom(part.trim());
-            if (err != null) return err;
+        // Mirrors evaluate()'s OR-of-ANDs precedence so every atom in a mixed AND/OR
+        // expression is actually checked, not just the atoms in the first-split operator.
+        for (String orPart : expr.split(" OR ")) {
+            for (String andPart : orPart.split(" AND ")) {
+                String err = validateAtom(andPart.trim());
+                if (err != null) return err;
+            }
         }
         return null; // valid
     }
@@ -145,8 +144,10 @@ public class PermissionConditionManager {
                 float threshold = Float.parseFloat(atom.substring(13));
                 return player.getHealth() > threshold;
             } catch (NumberFormatException e) {
-                NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Invalid health condition threshold in '{}'", atom);
-                return true;
+                // Fail closed: a condition we can't actually evaluate must never grant the
+                // permission it's gating.
+                NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Invalid health condition threshold in '{}', treating as false", atom);
+                return false;
             }
         }
 
@@ -157,8 +158,8 @@ public class PermissionConditionManager {
                 float threshold = Float.parseFloat(atom.substring(13));
                 return player.getHealth() < threshold;
             } catch (NumberFormatException e) {
-                NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Invalid health condition threshold in '{}'", atom);
-                return true;
+                NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Invalid health condition threshold in '{}', treating as false", atom);
+                return false;
             }
         }
 
@@ -166,8 +167,12 @@ public class PermissionConditionManager {
         if (atom.equals("op:true"))  return player != null && player.hasPermissions(2);
         if (atom.equals("op:false")) return player == null || !player.hasPermissions(2);
 
-        NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Unknown condition atom '{}' — treating as true", atom);
-        return true;
+        // Fail closed: an atom we don't recognize must never grant the permission it's
+        // gating (this path should be unreachable for conditions loaded from storage now
+        // that PermissionStorage validates them via validate() before calling setCondition,
+        // but stays defense-in-depth for anything set another way).
+        NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,"Unknown condition atom '{}', treating as false", atom);
+        return false;
     }
 
     private String validateAtom(String atom) {

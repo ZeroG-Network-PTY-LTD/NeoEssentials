@@ -8,7 +8,10 @@ import org.slf4j.LoggerFactory;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Applies a list of {@link ShopCsvSerializer.CsvRow} rows to the live {@link ShopManager}.
@@ -40,32 +43,47 @@ public class ShopCsvImporter {
         int updated = 0, created = 0, skipped = 0;
         StringBuilder details = new StringBuilder();
 
+        // Index all existing shops by item id once up front, instead of re-scanning the full
+        // shop list for every CSV row (O(rows * shops), run on the main thread via
+        // ShopEndpoint.handleCsvImport's CompletableFuture.supplyAsync(..., server)). Newly
+        // created admin shops are added into this same index below, so a later row for the
+        // same item still finds it instead of scanning the live shop list again.
+        Map<String, List<ShopData>> byItemId = new HashMap<>();
+        for (ShopData s : ShopManager.getInstance().getAllShops()) {
+            byItemId.computeIfAbsent(s.itemId.toLowerCase(), k -> new ArrayList<>()).add(s);
+        }
+
         for (ShopCsvSerializer.CsvRow row : rows) {
             boolean isAdmin = row.shopType() == null
                     || row.shopType().isBlank()
                     || row.shopType().equalsIgnoreCase("SIGN_ADMIN");
+            List<ShopData> candidates = byItemId.get(row.itemId().toLowerCase());
 
             if (!isAdmin) {
                 // Player shops: only update prices if a matching shop exists
-                boolean found = false;
-                for (ShopData s : ShopManager.getInstance().getAllShops()) {
-                    if (row.itemId().equalsIgnoreCase(s.itemId) && !s.isAdminShop()) {
-                        if (row.buyPrice()  != null) s.buyPrice  = row.buyPrice();
-                        if (row.sellPrice() != null) s.sellPrice = row.sellPrice();
-                        ShopManager.getInstance().registerShop(s);
-                        updated++; found = true;
-                        break;
+                ShopData found = null;
+                if (candidates != null) {
+                    for (ShopData s : candidates) {
+                        if (!s.isAdminShop()) { found = s; break; }
                     }
                 }
-                if (!found) { skipped++; NeoLog.debug(LOGGER, LogCategory.GENERAL, "[CSV] Skipped player-shop row for {} (no match)", row.itemId()); }
+                if (found != null) {
+                    if (row.buyPrice()  != null) found.buyPrice  = row.buyPrice();
+                    if (row.sellPrice() != null) found.sellPrice = row.sellPrice();
+                    ShopManager.getInstance().registerShop(found);
+                    updated++;
+                } else {
+                    skipped++;
+                    NeoLog.debug(LOGGER, LogCategory.GENERAL, "[CSV] Skipped player-shop row for {} (no match)", row.itemId());
+                }
                 continue;
             }
 
             // Admin shop: find first existing admin shop for this item
             ShopData existing = null;
-            for (ShopData s : ShopManager.getInstance().getAllShops()) {
-                if (row.itemId().equalsIgnoreCase(s.itemId) && s.isAdminShop()) {
-                    existing = s; break;
+            if (candidates != null) {
+                for (ShopData s : candidates) {
+                    if (s.isAdminShop()) { existing = s; break; }
                 }
             }
 
@@ -83,10 +101,19 @@ public class ShopCsvImporter {
                 neo.quantity     = Math.max(1, row.quantity());
                 neo.buyPrice     = row.buyPrice();
                 neo.sellPrice    = row.sellPrice();
-                neo.signDimension = "minecraft:overworld";
+                // Admin shops created from CSV have no physical sign, so there's no real
+                // block position to key them by. Every such row previously got the exact
+                // same fake "minecraft:overworld"@0,0,0 key, which made toKey() collide and
+                // each registerShop() overwrite the previous new row - only the last imported
+                // item actually survived even though every row was reported as "created".
+                // Encode the item id into the (otherwise-unused, since hasChest=false and no
+                // real sign exists) signDimension field so each new admin-shop row still gets
+                // a unique toKey() per item.
+                neo.signDimension = "neoessentials:csvimport/" + row.itemId();
                 neo.signX = neo.signY = neo.signZ = 0;
                 neo.hasChest = false;
                 ShopManager.getInstance().registerShop(neo);
+                byItemId.computeIfAbsent(neo.itemId.toLowerCase(), k -> new ArrayList<>()).add(neo);
                 details.append(" ").append(neo.itemId);
                 created++;
             } else {
