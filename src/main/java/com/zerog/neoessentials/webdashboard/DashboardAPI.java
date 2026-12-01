@@ -335,6 +335,10 @@ public class DashboardAPI {
                                         reqPath.equals("/api/files/create") ||
                                         reqPath.equals("/api/files/delete") ||
                                         (reqPath.startsWith("/api/files") && isWrite) ||
+                                        // /api/tasks lets a COMMAND-type task run arbitrary commands
+                                        // through the operator console source, so a tab grant alone
+                                        // must never be enough to create or execute one.
+                                        reqPath.equals("/api/tasks") || reqPath.startsWith("/api/tasks/") ||
                                         // /api/users and /api/apikeys mint or alter privilege itself
                                         // (account roles, standing API keys) rather than gating a
                                         // domain feature, so a CUSTOM user can never be let through

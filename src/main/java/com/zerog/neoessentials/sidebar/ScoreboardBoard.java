@@ -41,7 +41,10 @@ public class ScoreboardBoard {
         this.priority = priority;
         this.conditions = conditions;
         this.titleFrames = titleFrames;
-        this.lines = lines;
+        // CopyOnWriteArrayList: dashboard HTTP threads edit a single line in place
+        // (board.getLines().set(index, ...)) while the main tick thread concurrently
+        // iterates this same list in ScoreboardManager#onTick.
+        this.lines = new java.util.concurrent.CopyOnWriteArrayList<>(lines);
         this.refreshMultiplier = Math.max(1, refreshMultiplier);
     }
 

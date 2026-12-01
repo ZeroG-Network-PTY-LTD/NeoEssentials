@@ -34,6 +34,12 @@ public class CrateBlockInteractHandler {
         return true;
     }
 
+    /** Evicts a logging-out player's preview-cooldown entry so it doesn't grow for the whole
+     *  server uptime. Same fix/rationale as {@code ShopInteractHandler#onPlayerQuit}. */
+    public static void onPlayerQuit(java.util.UUID uuid) {
+        lastPreviewMs.remove(uuid);
+    }
+
     @SubscribeEvent
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         if (!ConfigManager.isCratesModuleEnabled()) return;

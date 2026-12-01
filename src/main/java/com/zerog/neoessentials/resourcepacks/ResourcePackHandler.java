@@ -450,15 +450,10 @@ public class ResourcePackHandler implements HttpHandler {
         return -1;
     }
     
+    /** Set by the dashboard's auth middleware (withAuth(...)) when registered - see DashboardAPI. */
     private String getUsernameFromSession(HttpExchange exchange) {
-        // Get username from session cookie
-        String cookie = exchange.getRequestHeaders().getFirst("Cookie");
-        if (cookie != null && cookie.contains("sessionId=")) {
-            // Extract session ID and lookup username
-            // For now, return default
-            return "admin";
-        }
-        return "unknown";
+        Object username = exchange.getAttribute("auth-username");
+        return username != null ? username.toString() : "unknown";
     }
     
     /** Set by the dashboard's auth middleware (withAuth(...)) when registered - see DashboardAPI. */

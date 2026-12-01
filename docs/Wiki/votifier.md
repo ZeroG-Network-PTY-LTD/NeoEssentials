@@ -55,7 +55,7 @@ from memory):
 | `sites.<serviceName>.commands` | *(list)* | Console commands run on vote, `{player}` substituted |
 | `sites.<serviceName>.keys` | *(map)* | Crate id → key amount granted on vote (requires `modules.cratesEnabled`) |
 | `voteLinks` | *(map)* | Shown by `/vote` — plain links/instructions, not functional |
-| `broadcastMessage` | *(text)* | Server-wide "X voted!" message, `{player}`/`{site}`. Empty = no broadcast |
+| `broadcastMessage` | *(text, default `"&a{player} &7voted for the server! Thanks for your support &c&l❤"`)* | Server-wide "X voted!" message, `{player}`/`{site}`. Empty = no broadcast |
 | `voteParty.enabled` | `true` | Cumulative server-wide vote counter with a bonus at a threshold |
 | `voteParty.votesRequired` | `50` | Total votes (server-wide) needed to trigger |
 | `voteParty.resetOnRestart` | `false` | Whether the counter resets every restart |
