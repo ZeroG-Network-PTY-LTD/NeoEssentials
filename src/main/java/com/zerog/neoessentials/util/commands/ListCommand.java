@@ -348,7 +348,7 @@ public class ListCommand {
         String worldName = player.level().dimension().identifier().getPath();
         hoverLines.add(MessageUtil.component("commands.neoessentials.list.hover_world", worldName));
         hoverLines.add(MessageUtil.component("commands.neoessentials.list.hover_location",
-            (int)player.getX(), (int)player.getY(), (int)player.getZ()));
+            (int)Math.floor(player.getX()), (int)Math.floor(player.getY()), (int)Math.floor(player.getZ())));
 
         // Add LuckPerms group info if available
         String groupInfo = getLuckPermsGroupInfo(player);

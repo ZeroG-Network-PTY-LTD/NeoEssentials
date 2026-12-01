@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Tracks player session data for analytics
@@ -17,7 +18,7 @@ public class PlayerSessionTracker {
     private static PlayerSessionTracker INSTANCE;
     
     private final Map<UUID, PlayerSession> activeSessions = new ConcurrentHashMap<>();
-    private final List<PlayerSession> historicalSessions = new ArrayList<>();
+    private final List<PlayerSession> historicalSessions = new CopyOnWriteArrayList<>();
     
     private PlayerSessionTracker() {}
     

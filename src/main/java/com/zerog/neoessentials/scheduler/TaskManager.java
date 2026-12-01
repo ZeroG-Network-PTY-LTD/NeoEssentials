@@ -18,6 +18,9 @@ import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Task manager for CRUD operations and persistence
@@ -40,7 +43,20 @@ public class TaskManager {
     
     // Max history entries per task
     private static final int MAX_HISTORY_PER_TASK = 100;
-    
+
+    // recordExecution() is called on the main tick thread for COMMAND/BROADCAST/RESTART task
+    // types; saveExecutionHistory()/saveTasks() each do a full synchronous disk write, so they
+    // are offloaded to this daemon executor and debounced instead of blocking the main thread
+    // on every single execution (same debounced-async style as EconomyManager/JsonFileDataStore).
+    private final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "TaskManager-Save");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final long SAVE_DEBOUNCE_MILLIS = 2000;
+    private volatile boolean saveScheduled = false;
+    private final Object saveScheduleLock = new Object();
+
     private TaskManager() {
         try {
             if (!Files.exists(TASKS_DIR)) {
@@ -189,20 +205,23 @@ public class TaskManager {
         
         // CopyOnWriteArrayList: this list is mutated both from the main-thread scheduler
         // tick and from the dashboard's manual-execute HTTP path, which run concurrently.
+        // Appended at the tail (O(1)-amortized) instead of inserted at index 0 (which was an
+        // O(n) full-array copy per call on CopyOnWriteArrayList); getExecutionHistory() below
+        // reverses the copy so callers still see most-recent-first, unchanged externally.
         List<TaskExecution> history = executionHistory.computeIfAbsent(taskId, k -> new CopyOnWriteArrayList<>());
-        history.add(0, execution);
+        history.add(execution);
 
-        // Limit history size
-        if (history.size() > MAX_HISTORY_PER_TASK) {
-            history.remove(history.size() - 1);
+        // Limit history size - trim the oldest (head) entries once over the cap.
+        while (history.size() > MAX_HISTORY_PER_TASK) {
+            history.remove(0);
         }
-        
+
         // Update task statistics
         ScheduledTask task = tasks.get(taskId);
         if (task != null) {
             task.setLastExecutionTime(execution.timestamp);
             task.incrementExecutionCount();
-            
+
             // Calculate next execution time
             try {
                 CronParser parser = new CronParser(task.getCronExpression());
@@ -213,16 +232,56 @@ public class TaskManager {
                 LOGGER.error("Failed to calculate next execution time", e);
             }
         }
-        
+
+        // Offloaded + debounced (see saveExecutor above) - recordExecution() runs on the main
+        // tick thread for COMMAND/BROADCAST/RESTART tasks, and each call otherwise did two
+        // synchronous full-file rewrites right there on that thread.
+        queueAsyncSave();
+    }
+
+    /** Marks pending saves and schedules a single debounced flush of both tasks.json and
+     *  execution_history.json, coalescing repeated recordExecution() calls into one disk write. */
+    private void queueAsyncSave() {
+        if (saveScheduled) return;
+        synchronized (saveScheduleLock) {
+            if (saveScheduled) return;
+            saveScheduled = true;
+            saveExecutor.schedule(() -> {
+                synchronized (saveScheduleLock) {
+                    saveScheduled = false;
+                }
+                saveExecutionHistory();
+                saveTasks();
+            }, SAVE_DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** Flushes any pending debounced save synchronously and stops the save executor - called
+     *  on server shutdown so a save queued just before shutdown is never lost. */
+    public void shutdown() {
+        saveExecutor.shutdown();
+        try {
+            if (!saveExecutor.awaitTermination(1, TimeUnit.SECONDS)) {
+                saveExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            saveExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        // Always flush synchronously on the calling thread too, in case the executor had
+        // nothing scheduled yet (saveScheduled was never set) or didn't get to run in time.
         saveExecutionHistory();
         saveTasks();
     }
-    
+
     /**
      * Get execution history for a task
      */
     public List<TaskExecution> getExecutionHistory(String taskId) {
-        return executionHistory.getOrDefault(taskId, new ArrayList<>());
+        List<TaskExecution> history = executionHistory.getOrDefault(taskId, new ArrayList<>());
+        List<TaskExecution> mostRecentFirst = new ArrayList<>(history);
+        Collections.reverse(mostRecentFirst);
+        return mostRecentFirst;
     }
     
     /**

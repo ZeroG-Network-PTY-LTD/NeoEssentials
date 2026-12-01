@@ -200,7 +200,7 @@ public class NearCommand {
             .append(MessageUtil.component("commands.neoessentials.near.hover_direction", direction)).append("\n")
             .append(MessageUtil.component("commands.neoessentials.near.hover_world", info.player.level().dimension().identifier())).append("\n")
             .append(MessageUtil.component("commands.neoessentials.near.hover_coordinates",
-                (int)info.player.getX(), (int)info.player.getY(), (int)info.player.getZ())).append("\n")
+                (int)Math.floor(info.player.getX()), (int)Math.floor(info.player.getY()), (int)Math.floor(info.player.getZ()))).append("\n")
             .append(MessageUtil.component("commands.neoessentials.near.hover_health",
                 String.format("%.1f", info.player.getHealth()), String.format("%.1f", info.player.getMaxHealth()))).append("\n");
 

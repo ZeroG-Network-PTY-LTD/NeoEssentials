@@ -99,7 +99,6 @@ public class DocumentationManager {
                 - **Player Management**: View online players, manage inventories, and moderate users
                 - **Server Control**: Monitor performance, view logs, execute commands
                 - **Configuration**: Edit settings, manage permissions, configure features
-                - **Database Tools**: Browse and query SQLite databases
                 - **World Management**: Control world settings and properties
                 
                 ## First Steps
@@ -138,8 +137,7 @@ public class DocumentationManager {
                 - **Performance Metrics**: Monitor TPS, memory, CPU usage
                 - **Log Viewer**: Search and download server logs
                 - **World Management**: Control world settings and dimensions
-                - **Database Browser**: Query SQLite databases
-                
+
                 ## Economy & Items
                 - **Economy Overview**: Track transactions and balances
                 - **Kit Configuration**: Create and manage item kits
@@ -203,7 +201,7 @@ public class DocumentationManager {
                 ## Data Protection
                 
                 1. **Regular Backups**: Enable automated backup system
-                2. **Database Security**: Protect SQLite database files
+                2. **Storage Security**: Protect your configured storage backend (JSON/YAML files or MySQL credentials)
                 3. **Log Retention**: Configure appropriate log rotation
                 4. **Sensitive Data**: Avoid storing sensitive information in configs
                 
@@ -281,9 +279,8 @@ public class DocumentationManager {
                 **Solutions**:
                 1. Check server resources (CPU, RAM)
                 2. Reduce log tail length in settings
-                3. Limit database query result size
-                4. Close unused browser tabs
-                5. Check network latency to server
+                3. Close unused browser tabs
+                4. Check network latency to server
                 
                 ## Permission Errors
                 
@@ -295,17 +292,6 @@ public class DocumentationManager {
                 3. Review role inheritance configuration
                 4. Clear permission cache: `/neoessentials reloadperms`
                 5. Check for permission negation entries
-                
-                ## Database Issues
-                
-                **Problem**: Database browser shows errors
-                
-                **Solutions**:
-                1. Verify database file exists and is readable
-                2. Check file permissions on database
-                3. Ensure database is not corrupted: use SQLite tools
-                4. Refresh database list in dashboard
-                5. Check if database is locked by another process
                 
                 ## Map Viewer Issues
                 
@@ -696,34 +682,6 @@ public class DocumentationManager {
                 "All"
         ));
         
-        // Database API
-        apiEndpoints.put("/api/database/query", new ApiEndpoint(
-                "/api/database/query",
-                "Database Query",
-                "POST",
-                "Execute read-only SQL queries on SQLite databases",
-                List.of(
-                        new ApiExample("POST", "/api/database/query", """
-                                {
-                                  "database": "neoessentials.db",
-                                  "query": "SELECT * FROM players LIMIT 10",
-                                  "page": 1,
-                                  "pageSize": 10
-                                }""", "Query database", """
-                                {
-                                  "success": true,
-                                  "columns": ["id", "uuid", "username"],
-                                  "rows": [
-                                    ["1", "uuid-here", "player1"]
-                                  ],
-                                  "totalRows": 150,
-                                  "page": 1,
-                                  "pageSize": 10
-                                }""")
-                ),
-                "Admin"
-        ));
-        
         // ── Placeholder API endpoints ──────────────────────────────────────────
         apiEndpoints.put("/api/placeholders/list", new ApiEndpoint(
                 "/api/placeholders/list",
@@ -861,21 +819,6 @@ public class DocumentationManager {
                 )
         ));
         
-        tutorials.add(new Tutorial(
-                "database-query",
-                "Querying Databases",
-                "How to use the database browser to query SQLite databases",
-                "advanced",
-                20,
-                List.of(
-                        new TutorialStep(1, "Open Database Browser", "Click 'Database' in navigation menu"),
-                        new TutorialStep(2, "Select Database", "Choose a database from the list"),
-                        new TutorialStep(3, "View Tables", "Click on a table to see its schema"),
-                        new TutorialStep(4, "Execute Query", "Use the query editor to write SELECT statements"),
-                        new TutorialStep(5, "Export Results", "Download results as CSV or JSON")
-                )
-        ));
-        
         NeoLog.info(LOGGER, LogCategory.GENERAL, "Loaded {} tutorials", tutorials.size());
     }
     
@@ -993,7 +936,7 @@ public class DocumentationManager {
                 **Recommendations**:
                 - Use landscape mode for better visibility
                 - Some features work better on larger screens
-                - Consider using desktop for complex tasks (database queries, bulk operations)
+                - Consider using desktop for complex tasks (bulk operations, detailed configuration editing)
                 
                 Tested on:
                 - iOS Safari
