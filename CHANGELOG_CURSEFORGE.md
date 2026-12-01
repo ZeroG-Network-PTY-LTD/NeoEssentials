@@ -8,6 +8,19 @@ migration history) is not carried over.
 
 ---
 
+## [1.0.9] — 2026-12-01
+
+### Fixed
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): **Security**: fixed a Zip Slip vulnerability in the dashboard's backup restore where a crafted archive could write files outside the intended backup directories. Cloud-storage (Google Drive/Dropbox/OneDrive) OAuth tokens are now encrypted at rest instead of stored as plaintext JSON. The dashboard login endpoint is no longer exempt from the per-IP rate limiter.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): Fixed several race conditions in the dashboard's analytics, leaderboard, and Discord-events endpoints that could throw errors or return bad data under concurrent dashboard requests.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): The JSON storage backend no longer rewrites its entire collection file on every single save, fixing a per-second, per-listing main-thread write under the Auction House and reducing scheduled-task overhead the same way.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): Several per-player caches (PvP notification throttling, chat anti-spam tracking, shop-sign click cooldowns) are now cleaned up on logout instead of growing for the life of the server process.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): Corrected several documentation mismatches: `economy.json` now documents the `startingBalance` key it already supported, the dashboard's custom-group tab permission list was missing 4 valid tab ids, and `permissions_nodes.txt` listed anti-spam and dashboard permission nodes that didn't match what the mod actually checks.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): Removed several unused legacy code paths found during a full-codebase audit, including a non-functional duplicate resource-pack system and in-app help text describing the already-removed database browser feature.
+- **2026-12-01** ([`e38a177d`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/e38a177d)): Display/log-only coordinate text in a few commands and placeholders used truncation instead of floor for negative coordinates (cosmetic only; actual teleport destinations were already correct).
+
+---
+
 ## [1.0.8] — 2026-11-05
 
 ### Added
