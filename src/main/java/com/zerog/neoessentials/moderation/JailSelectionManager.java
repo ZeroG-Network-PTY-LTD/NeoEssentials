@@ -66,4 +66,13 @@ public class JailSelectionManager {
     public void clear(UUID playerId) {
         selections.remove(playerId);
     }
+
+    /**
+     * Evicts a player's pending jail-wand selection on logout — previously only cleared on a
+     * successful {@code /setjail <name> cuboid}, so a staff member who abandoned a selection or
+     * disconnected mid-selection left it cached for the rest of the server's uptime.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        selections.remove(playerId);
+    }
 }

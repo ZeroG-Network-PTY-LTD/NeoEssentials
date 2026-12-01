@@ -191,6 +191,10 @@ public class DashboardWebSocketServer extends WebSocketServer {
     }
 
     private void handleUnsubscribe(WebSocket conn, JsonObject msg) {
+        if (!authenticatedClients.contains(conn)) {
+            sendError(conn, "Authentication required. Please authenticate first.");
+            return;
+        }
         if (!msg.has("channels")) {
             sendError(conn, "Missing 'channels' field");
             return;

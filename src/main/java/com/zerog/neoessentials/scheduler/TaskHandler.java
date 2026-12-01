@@ -461,7 +461,7 @@ public class TaskHandler implements HttpHandler {
      * Get username from session
      */
     private String getUsernameFromSession(HttpExchange exchange) {
-        Object username = exchange.getAttribute("username");
+        Object username = exchange.getAttribute("auth-username");
         return username != null ? username.toString() : "unknown";
     }
 
