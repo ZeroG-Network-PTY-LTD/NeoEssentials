@@ -415,7 +415,6 @@
     "commands.neoessentials.permissions.search_results":  "§6Результаты поиска ({0} найдено):",
     "commands.neoessentials.permissions.search_entry":  "§f{0} §7- {1}",
     "commands.neoessentials.permissions.search_help":  "§7Используйте /permissions search \u003cзапрос\u003e для поиска разрешений",
-    "commands.neoessentials.permissions.help.pex.title":  "§6=== Помощь по интеграции PermissionsEX ===",
     "commands.neoessentials.permissions.discovered.header":  "§6Автообнаруженные разрешения ({0}):",
     "commands.neoessentials.permissions.discovered.category_header":  "§e{0} ({1}):",
     "commands.neoessentials.permissions.discovered.description":  "§7Эти разрешения были автоматически найдены в коде",
