@@ -139,16 +139,6 @@ public class ManagerRegistry {
     }
     
     /**
-     * Check if a manager is registered.
-     * 
-     * @param name The manager name
-     * @return true if the manager is registered
-     */
-    public boolean isRegistered(String name) {
-        return managers.containsKey(name);
-    }
-    
-    /**
      * Check if a manager is initialized.
      * 
      * @param name The manager name
@@ -208,15 +198,6 @@ public class ManagerRegistry {
         sorted.values().forEach(Collections::sort);
         
         return sorted;
-    }
-    
-    /**
-     * Get detailed information about all managers.
-     * 
-     * @return List of all manager information objects
-     */
-    public List<ManagerInfo> getAllManagers() {
-        return new ArrayList<>(managers.values());
     }
     
     /**
@@ -294,16 +275,6 @@ public class ManagerRegistry {
         report.append("════════════════════════════════════════════════════════════════\n");
         
         return report.toString();
-    }
-    
-    /**
-     * Clear all registered managers.
-     * Should only be used during shutdown or testing.
-     */
-    public void clear() {
-        managers.clear();
-        initializationTimes.clear();
-        NeoLog.info(LOGGER, LogCategory.GENERAL, "Cleared all registered managers");
     }
     
     /**

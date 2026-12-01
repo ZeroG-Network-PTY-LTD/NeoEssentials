@@ -306,7 +306,7 @@ public class JailManager {
                 jail.originalLocation = player.blockPosition();
                 jail.originalDimension = player.level().dimension().location().toString();
 
-                saveJailedPlayers();
+                saveJailEntry(jail);
 
                 // Teleport to jail
                 teleportToJail(player, jailLoc);
@@ -330,7 +330,7 @@ public class JailManager {
 
         // Player offline - still record the jail
         jailedPlayers.put(playerId, jail);
-        saveJailedPlayers();
+        saveJailEntry(jail);
 
     if (com.zerog.neoessentials.config.ConfigManager.getInstance().isLogJailActionsEnabled()) {
         NeoLog.info(LOGGER, LogCategory.MODERATION, "Player {} ({}) jailed while offline by {} in {} for: {}", 
@@ -347,7 +347,7 @@ public class JailManager {
         if (jail != null) {
             NeoLog.debug(LOGGER, LogCategory.MODERATION, "Removing jail for player {} ({}) from jail={}",
                 jail.playerName, playerId, jail.jailName);
-            saveJailedPlayers();
+            deleteJailEntry(playerId);
             
             // Teleport back to original location if online
             MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
@@ -378,7 +378,7 @@ public class JailManager {
     public boolean setJailLocation(String jailName, BlockPos position, String dimension, String createdBy) {
         JailLocation jail = new JailLocation(jailName, position, dimension, createdBy);
         jailLocations.put(jailName, jail);
-        saveJailLocations();
+        saveJailLocationEntry(jail);
 
         NeoLog.info(LOGGER, LogCategory.MODERATION, "Jail location '{}' set at {} in {} by {}", jailName, position, dimension, createdBy);
         return true;
@@ -390,7 +390,7 @@ public class JailManager {
     public boolean setJailLocationSphere(String jailName, BlockPos center, double radius, String dimension, String createdBy) {
         JailLocation jail = JailLocation.sphere(jailName, center, radius, dimension, createdBy);
         jailLocations.put(jailName, jail);
-        saveJailLocations();
+        saveJailLocationEntry(jail);
 
         NeoLog.info(LOGGER, LogCategory.MODERATION, "Jail location '{}' set as sphere at {} (radius {}) in {} by {}", jailName, center, radius, dimension, createdBy);
         return true;
@@ -402,7 +402,7 @@ public class JailManager {
     public boolean setJailLocationCuboid(String jailName, BlockPos corner1, BlockPos corner2, String dimension, String createdBy) {
         JailLocation jail = JailLocation.cuboid(jailName, corner1, corner2, dimension, createdBy);
         jailLocations.put(jailName, jail);
-        saveJailLocations();
+        saveJailLocationEntry(jail);
 
         NeoLog.info(LOGGER, LogCategory.MODERATION, "Jail location '{}' set as cuboid {} to {} in {} by {}", jailName, jail.corner1, jail.corner2, dimension, createdBy);
         return true;
@@ -428,7 +428,7 @@ public class JailManager {
     public boolean removeJailLocation(String jailName) {
         JailLocation removed = jailLocations.remove(jailName);
         if (removed != null) {
-            saveJailLocations();
+            deleteJailLocationEntry(jailName);
             NeoLog.info(LOGGER, LogCategory.MODERATION, "Jail location '{}' removed", jailName);
             return true;
         }
@@ -768,42 +768,36 @@ public class JailManager {
     }
 
     /**
-     * Persist the full set of currently jailed players to the active DataStore
-     * (collection {@link #JAIL_COLLECTION}, id = player UUID string). Since jailed
-     * players are a small, bounded set, each call rewrites every active jail entry —
-     * simplest way to also implicitly delete entries for players removed from the
-     * in-memory map (e.g. via unjailPlayer()) since the last save.
+     * Persists a single jailed-player record to storage (collection {@link #JAIL_COLLECTION},
+     * id = player UUID string). Replaces the previous behavior of rewriting every active jail
+     * entry plus scanning the whole collection on every single call — only the changed
+     * record is written now, same pattern as {@code KitManager#saveKit}.
      */
-    private void saveJailedPlayers() {
-        for (JailEntry jail : jailedPlayers.values()) {
-            if (!store.put(JAIL_COLLECTION, jail.playerId.toString(), jailedPlayerToJson(jail))) {
-                NeoLog.error(LOGGER, LogCategory.MODERATION, "Failed to persist {}/{} to storage - this change may be lost on restart.", JAIL_COLLECTION, jail.playerId.toString());
-            }
-        }
-        for (JsonObject existing : store.getAll(JAIL_COLLECTION).values()) {
-            String id = existing.get("playerId").getAsString();
-            if (!jailedPlayers.containsKey(UUID.fromString(id))) {
-                store.delete(JAIL_COLLECTION, id);
-            }
+    private void saveJailEntry(JailEntry jail) {
+        if (!store.put(JAIL_COLLECTION, jail.playerId.toString(), jailedPlayerToJson(jail))) {
+            NeoLog.error(LOGGER, LogCategory.MODERATION, "Failed to persist {}/{} to storage - this change may be lost on restart.", JAIL_COLLECTION, jail.playerId.toString());
         }
     }
 
+    /** Removes a single jailed-player record from storage. */
+    private void deleteJailEntry(UUID playerId) {
+        store.delete(JAIL_COLLECTION, playerId.toString());
+    }
+
     /**
-     * Persist the full set of jail locations to the active DataStore
-     * (collection {@link #JAIL_LOCATION_COLLECTION}, id = jail name). See
-     * {@link #saveJailedPlayers()} for why this rewrites the whole set each call.
+     * Persists a single jail-location record to storage (collection
+     * {@link #JAIL_LOCATION_COLLECTION}, id = jail name). See {@link #saveJailEntry} for why
+     * only the changed record is written now instead of the whole set.
      */
-    private void saveJailLocations() {
-        for (JailLocation jail : jailLocations.values()) {
-            if (!store.put(JAIL_LOCATION_COLLECTION, jail.name, jailLocationToJson(jail))) {
-                NeoLog.error(LOGGER, LogCategory.MODERATION, "Failed to persist {}/{} to storage - this change may be lost on restart.", JAIL_LOCATION_COLLECTION, jail.name);
-            }
+    private void saveJailLocationEntry(JailLocation jail) {
+        if (!store.put(JAIL_LOCATION_COLLECTION, jail.name, jailLocationToJson(jail))) {
+            NeoLog.error(LOGGER, LogCategory.MODERATION, "Failed to persist {}/{} to storage - this change may be lost on restart.", JAIL_LOCATION_COLLECTION, jail.name);
         }
-        for (String existingName : store.getAll(JAIL_LOCATION_COLLECTION).keySet()) {
-            if (!jailLocations.containsKey(existingName)) {
-                store.delete(JAIL_LOCATION_COLLECTION, existingName);
-            }
-        }
+    }
+
+    /** Removes a single jail-location record from storage. */
+    private void deleteJailLocationEntry(String jailName) {
+        store.delete(JAIL_LOCATION_COLLECTION, jailName);
     }
 
     /**

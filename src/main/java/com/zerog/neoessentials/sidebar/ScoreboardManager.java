@@ -71,7 +71,9 @@ public class ScoreboardManager {
     private boolean enabled = true;
     private int refreshIntervalTicks = 20;
     private int joinDelayTicks = 40;
-    private List<ScoreboardBoard> boards = new ArrayList<>();
+    // CopyOnWriteArrayList: dashboard HTTP threads mutate this via addOrUpdateBoard()/
+    // removeBoard() while the main tick thread concurrently iterates it in onServerTick.
+    private List<ScoreboardBoard> boards = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static class Override {
         String title;
@@ -145,7 +147,7 @@ public class ScoreboardManager {
             // Highest priority first; a no-condition board should be given priority 0 so it
             // naturally sorts last and acts as the fallback.
             loaded.sort((a, c) -> Integer.compare(c.getPriority(), a.getPriority()));
-            boards = loaded;
+            boards = new java.util.concurrent.CopyOnWriteArrayList<>(loaded);
 
             groupOverrides.clear();
             if (sb.has("groups") && sb.get("groups").isJsonObject()) {

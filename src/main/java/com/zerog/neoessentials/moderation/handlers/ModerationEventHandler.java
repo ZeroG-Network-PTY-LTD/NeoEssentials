@@ -51,6 +51,36 @@ public class ModerationEventHandler {
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
+        // Whitelist enforcement: ModerationManager.isWhitelisted()/checkBan() back the
+        // dashboard's whitelist feature but previously had zero call sites gating login -
+        // the dashboard reported entries as active while every player could still join.
+        // Checked first, before vanish/freeze/jail, so a rejected player never gets any of
+        // that state restored just to be kicked a moment later.
+        try {
+            com.zerog.neoessentials.moderation.ModerationManager moderationManager =
+                com.zerog.neoessentials.moderation.ModerationManager.getInstance();
+            if (moderationManager.isWhitelistEnabled()) {
+                String ip = null;
+                try {
+                    String full = player.connection.getRemoteAddress().toString();
+                    ip = full.contains(":") ? full.substring(0, full.lastIndexOf(':')) : full;
+                    if (ip.startsWith("/")) ip = ip.substring(1);
+                } catch (Exception ignored) {
+                    // Leave ip null - isWhitelisted() tolerates that and falls back to UUID only.
+                }
+
+                boolean whitelisted = moderationManager.isWhitelisted(player.getUUID().toString(), ip);
+                boolean exempt = PermissionAPI.hasPermission(player.getUUID(), "neoessentials.whitelist.bypass");
+                if (!whitelisted && !exempt) {
+                    player.connection.disconnect(net.minecraft.network.chat.Component.literal(
+                        "You are not whitelisted on this server."));
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.error("Error enforcing whitelist on player login", e);
+        }
+
         // Vanish on-join: restore tab-list hiding and show vanish reminder if applicable
         try {
             if (ConfigManager.getInstance().isVanishSystemEnabled()) {

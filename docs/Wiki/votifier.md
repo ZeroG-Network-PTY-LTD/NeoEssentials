@@ -53,7 +53,7 @@ Both wire protocols are auto-detected on the same port per connection:
 | `sites.<serviceName>.commands` | `["eco give {player} 100"]` in the `default` entry | Console commands run on vote. `{player}` is replaced with the voter's username |
 | `sites.<serviceName>.keys` | `{}` | Crate id → key amount granted on vote (requires `modules.cratesEnabled` and a matching crate in `crates.json`, otherwise silently skipped) |
 | `voteLinks` | one example link | Shown by `/vote`. Plain links/instructions only, not functional |
-| `broadcastMessage` | `"&a{player} &7voted for the server! Thanks for your support"` | Server-wide message sent on each vote. `{player}` is the voter, `{site}` is the vote site's service name. Empty = no broadcast |
+| `broadcastMessage` | `"&a{player} &7voted for the server! Thanks for your support &c&l❤"` | Server-wide message sent on each vote. `{player}` is the voter, `{site}` is the vote site's service name. Empty = no broadcast |
 | `voteParty.enabled` | `true` | Cumulative server-wide vote counter with a bonus at a threshold |
 | `voteParty.votesRequired` | `50` | Total votes (server-wide) needed to trigger |
 | `voteParty.commands` | a `say` announcement | Console commands run when a vote party triggers |

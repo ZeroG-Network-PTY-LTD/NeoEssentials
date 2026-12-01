@@ -18,11 +18,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Represents a kit containing items, metadata, and usage restrictions.
@@ -91,58 +88,6 @@ public class Kit {
      */
     public List<String> getCommands() { return new ArrayList<>(commands); }
 
-    @SuppressWarnings("unused") // Public API method - reserved for future use
-    public Map<String, Object> getMetadata() { return new HashMap<>(); }
-
-    /**
-     * Gets cooldown duration in a human-readable format.
-     */
-    @SuppressWarnings("unused") // Public API method
-    public String getCooldownDisplay() {
-        if (cooldownMillis == 0) return "No cooldown";
-        
-        long seconds = TimeUnit.MILLISECONDS.toSeconds(cooldownMillis);
-        long minutes = TimeUnit.MILLISECONDS.toMinutes(cooldownMillis);
-        long hours = TimeUnit.MILLISECONDS.toHours(cooldownMillis);
-        
-        if (hours > 0) {
-            return hours + "h " + (minutes % 60) + "m";
-        } else if (minutes > 0) {
-            return minutes + "m " + (seconds % 60) + "s";
-        } else {
-            return seconds + "s";
-        }
-    }
-    
-    /**
-     * Checks if the kit has any restrictions.
-     */
-    @SuppressWarnings("unused") // Public API method
-    public boolean hasRestrictions() {
-        return cooldownMillis > 0 || permission != null || maxUses > 0;
-    }
-    
-    /**
-     * Creates a copy of this kit with modified properties.
-     */
-    @SuppressWarnings("unused") // Public API method
-    public Kit withEnabled(boolean enabled) {
-        return new Kit(name, displayName, description, items, cooldownMillis,
-                      permission, maxUses, enabled, commands);
-    }
-
-    @SuppressWarnings("unused") // Public API method
-    public Kit withCooldown(long cooldownMillis) {
-        return new Kit(name, displayName, description, items, cooldownMillis,
-                      permission, maxUses, enabled, commands);
-    }
-
-    @SuppressWarnings("unused") // Public API method
-    public Kit withPermission(String permission) {
-        return new Kit(name, displayName, description, items, cooldownMillis,
-                      permission, maxUses, enabled, commands);
-    }
-    
     /**
      * Converts the kit to JSON for storage.
      */

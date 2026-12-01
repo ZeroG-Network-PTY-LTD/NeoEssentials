@@ -98,6 +98,13 @@ via `/createkit`/`/delkit` rather than hand-editing storage files):
 
 > `commands` is only read from the storage record. `/createkit` does not write it, and overwriting a kit with `/createkit` removes it (see the `/createkit` notes above).
 
+> **Kit items respect the item-spawn blacklist.** A kit's `items` are still subject to
+> `items.item-spawn-blacklist` and `items.permission-based-item-spawn` (see [Permission Nodes,
+> Per-item (spawnitem) nodes](PermissionSystem.md#per-item-spawnitem-nodes)), the same gate
+> `/item`, `/give`, and crate rewards respect. If a kit contains a blacklisted or
+> permission-gated item, that item is withheld with a chat notice when the kit is claimed; the
+> rest of the kit (and any `commands`) is still given normally.
+
 > **Legacy file:** `config/neoessentials/kits.json` is the pre-DataStore on-disk format. It's
 > only read once, automatically, to migrate its contents into the DataStore `kits` collection.
 > It's never written to again afterward. If it still exists alongside DataStore data, editing it has

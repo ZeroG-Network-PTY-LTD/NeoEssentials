@@ -193,6 +193,65 @@ public class KitManager {
     }
 
     /**
+     * Returns the given player's in-memory cooldown map, transparently reloading it from
+     * storage if it isn't cached (e.g. after {@link #onPlayerQuit} evicted it). This is what
+     * lets onPlayerQuit safely drop a player's entry to avoid unbounded growth across every
+     * player who's ever used a kit, without losing their cooldowns - the next access after
+     * they rejoin reloads just their own record instead of defaulting to "no cooldown".
+     */
+    private Map<String, Long> getOrLoadCooldowns(UUID playerId) {
+        return playerCooldowns.computeIfAbsent(playerId, this::loadCooldownMapFromStore);
+    }
+
+    private Map<String, Long> loadCooldownMapFromStore(UUID playerId) {
+        Map<String, Long> cooldowns = new ConcurrentHashMap<>();
+        try {
+            JsonObject record = store.get(COOLDOWN_COLLECTION, playerId.toString());
+            if (record != null && record.has("cooldowns")) {
+                for (Map.Entry<String, JsonElement> kitEntry : record.getAsJsonObject("cooldowns").entrySet()) {
+                    cooldowns.put(kitEntry.getKey(), kitEntry.getValue().getAsLong());
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to load cooldown data for player {}: {}", playerId, e.getMessage());
+        }
+        return cooldowns;
+    }
+
+    /** Usage-count equivalent of {@link #getOrLoadCooldowns}. */
+    private Map<String, Integer> getOrLoadUsages(UUID playerId) {
+        return playerUsages.computeIfAbsent(playerId, this::loadUsageMapFromStore);
+    }
+
+    private Map<String, Integer> loadUsageMapFromStore(UUID playerId) {
+        Map<String, Integer> usages = new ConcurrentHashMap<>();
+        try {
+            JsonObject record = store.get(USAGE_COLLECTION, playerId.toString());
+            if (record != null && record.has("usages")) {
+                for (Map.Entry<String, JsonElement> kitEntry : record.getAsJsonObject("usages").entrySet()) {
+                    usages.put(kitEntry.getKey(), kitEntry.getValue().getAsInt());
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to load usage data for player {}: {}", playerId, e.getMessage());
+        }
+        return usages;
+    }
+
+    /**
+     * Evicts a player's in-memory kit cooldown/usage cache on logout. Safe because both maps
+     * are only ever repopulated lazily per-player via {@link #getOrLoadCooldowns}/
+     * {@link #getOrLoadUsages} (which reload the evicted player's own record from storage on
+     * next access) rather than relying on the one-time full-collection {@link #loadPlayerData}
+     * that only runs at server start. Without this, every distinct player who ever used a kit
+     * would stay cached in memory for the lifetime of the server process.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        playerCooldowns.remove(playerId);
+        playerUsages.remove(playerId);
+    }
+
+    /**
      * Persists a single player's cooldown map to the "kit_cooldowns" collection.
      * Deletes the record if the player no longer has any cooldowns tracked.
      */
@@ -501,7 +560,7 @@ public class KitManager {
         if (maxKits > 0 && !isCooldownExempt(player, kitName)) {
             // Count number of kits with active cooldowns for this player
             int activeCooldowns = 0;
-            Map<String, Long> cooldownMap = playerCooldowns.get(player.getUUID());
+            Map<String, Long> cooldownMap = getOrLoadCooldowns(player.getUUID());
             if (cooldownMap != null) {
                 long now = System.currentTimeMillis();
                 for (Long cooldownEnd : cooldownMap.values()) {
@@ -556,7 +615,7 @@ public class KitManager {
               com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(player.getUUID(), "neoessentials.kits.override"))) {
             int maxKits = com.zerog.neoessentials.config.ConfigManager.getInstance().getMaxKitsPerPlayer();
             if (maxKits > 0 && !isCooldownExempt(player, kitName)) {
-                Map<String, Long> cooldownMap = playerCooldowns.get(player.getUUID());
+                Map<String, Long> cooldownMap = getOrLoadCooldowns(player.getUUID());
                 int activeCooldowns = 0;
                 long now = System.currentTimeMillis();
                 if (cooldownMap != null) {
@@ -727,8 +786,7 @@ public class KitManager {
     // Cooldown and Usage Tracking
 
     private long getRemainingCooldown(UUID playerId, String kitName) {
-        Map<String, Long> playerCooldownMap = playerCooldowns.get(playerId);
-        if (playerCooldownMap == null) return 0;
+        Map<String, Long> playerCooldownMap = getOrLoadCooldowns(playerId);
         Long cooldownEnd = playerCooldownMap.get(kitName.toLowerCase());
         if (cooldownEnd == null) return 0;
         long remaining = cooldownEnd - System.currentTimeMillis();
@@ -752,23 +810,12 @@ public class KitManager {
         saveCooldowns(playerId);
     }
 
-    /**
-     * Reset ALL kit cooldowns for a player.
-     */
-    @SuppressWarnings("unused") // Public API — may be called by external integrations
-    public void resetAllCooldowns(UUID playerId) {
-        playerCooldowns.remove(playerId);
-        store.delete(COOLDOWN_COLLECTION, playerId.toString());
+    private void setCooldown(UUID playerId, String kitName, long cooldownEnd) {
+        getOrLoadCooldowns(playerId).put(kitName.toLowerCase(), cooldownEnd);
     }
 
-    private void setCooldown(UUID playerId, String kitName, long cooldownEnd) {
-        playerCooldowns.computeIfAbsent(playerId, k -> new ConcurrentHashMap<>())
-                      .put(kitName.toLowerCase(), cooldownEnd);
-    }
-    
     public int getUsageCount(UUID playerId, String kitName) {
-        Map<String, Integer> playerUsageMap = playerUsages.get(playerId);
-        if (playerUsageMap == null) return 0;
+        Map<String, Integer> playerUsageMap = getOrLoadUsages(playerId);
         return playerUsageMap.getOrDefault(kitName.toLowerCase(), 0);
     }
 
@@ -786,19 +833,8 @@ public class KitManager {
         saveUsages(playerId);
     }
 
-    /**
-     * Reset ALL kit use counts for a player.
-     */
-    @SuppressWarnings("unused") // Public API — may be called by external integrations
-    public void resetAllUsages(UUID playerId) {
-        playerUsages.remove(playerId);
-        store.delete(USAGE_COLLECTION, playerId.toString());
-    }
-
-
     private void incrementUsage(UUID playerId, String kitName) {
-        playerUsages.computeIfAbsent(playerId, k -> new ConcurrentHashMap<>())
-                   .merge(kitName.toLowerCase(), 1, Integer::sum);
+        getOrLoadUsages(playerId).merge(kitName.toLowerCase(), 1, Integer::sum);
     }
     
     /**
@@ -845,6 +881,11 @@ public class KitManager {
         playerUsages.clear();
         initialized = false;
         initialize();
+        // initialize() deliberately skips loadKits() (item-registry Holders aren't bound
+        // yet during the very first boot-time call) - but a runtime /neoe reload happens
+        // long after ServerStartedEvent, so Holders are already bound and it's safe (and
+        // necessary) to repopulate `kits` here, or this would silently empty every kit.
+        loadKits();
     }
     
     /**
