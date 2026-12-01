@@ -301,6 +301,12 @@ public class ShopHologramManager {
         return true;
     }
 
+    /** Evicts a logging-out player's interaction-cooldown entry so it doesn't grow for the
+     *  whole server uptime. Same fix/rationale as {@code ShopInteractHandler#onPlayerQuit}. */
+    public static void onPlayerQuit(java.util.UUID uuid) {
+        lastInteractionMs.remove(uuid);
+    }
+
     /**
      * Right-clicking a shop hologram entity is identical to right-clicking the sign → BUY.
      * Skipped if the hologram's {@code interactive} flag is {@code false}.

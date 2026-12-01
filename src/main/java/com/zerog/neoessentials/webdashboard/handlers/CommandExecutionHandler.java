@@ -46,7 +46,11 @@ public class CommandExecutionHandler implements HttpHandler {
     
     // Restricted commands (require special permission)
     private static final Set<String> RESTRICTED_COMMANDS = new HashSet<>(Arrays.asList(
-        "stop", "restart", "reload", "op", "deop", "whitelist", "ban", "ban-ip"
+        // "ban-ip" (with the hyphen) is vanilla's own IP-ban command; "banip" (no hyphen) is
+        // this mod's separately-registered one (see BanCommand) - both are real, both ban by
+        // IP, so both need to stay blocked. The hyphenated entry alone never caught the
+        // mod's command, which has no hyphen.
+        "stop", "restart", "reload", "op", "deop", "whitelist", "ban", "ban-ip", "banip"
     ));
     
     @Override

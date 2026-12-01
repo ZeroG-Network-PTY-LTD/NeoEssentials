@@ -102,8 +102,6 @@ public class VotifierServer {
     }
 
     public boolean isRunning() { return running; }
-    public String getPublicKeyBase64() { return keyManager.getPublicKeyBase64(); }
-    public String getV2Token() { return v2Token; }
 
     private void listen() {
         while (running) {

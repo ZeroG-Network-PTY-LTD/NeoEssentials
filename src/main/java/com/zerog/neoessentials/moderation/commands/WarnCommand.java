@@ -110,6 +110,15 @@ public class WarnCommand {
             return 0;
         }
 
+        if (source.getEntity() instanceof ServerPlayer sourcePlayer) {
+            PermissionValidator.PermissionResult targetResult =
+                PermissionValidator.validateTargetPermission(sourcePlayer, targetId, "neoessentials.moderation.warn");
+            if (!targetResult.hasPermission()) {
+                source.sendFailure(MessageUtil.error(targetResult.getErrorMessage()));
+                return 0;
+            }
+        }
+
         // Issue the warn
         WarnEntry entry = WarnManager.getInstance().addWarn(
             targetId, playerName, warnedById, warnedBy, reason);
@@ -182,6 +191,15 @@ public class WarnCommand {
             return 0;
         }
 
+        if (source.getEntity() instanceof ServerPlayer sourcePlayer) {
+            PermissionValidator.PermissionResult targetResult =
+                PermissionValidator.validateTargetPermission(sourcePlayer, targetId, "neoessentials.moderation.warn");
+            if (!targetResult.hasPermission()) {
+                source.sendFailure(MessageUtil.error(targetResult.getErrorMessage()));
+                return 0;
+            }
+        }
+
         int count = WarnManager.getInstance().clearWarnings(targetId);
         if (count == 0) {
             source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.warn.clear_none", playerName), false);
@@ -204,6 +222,15 @@ public class WarnCommand {
         if (targetId == null) {
             source.sendFailure(MessageUtil.error("neoessentials.moderation.player_not_found", playerName));
             return 0;
+        }
+
+        if (source.getEntity() instanceof ServerPlayer sourcePlayer) {
+            PermissionValidator.PermissionResult targetResult =
+                PermissionValidator.validateTargetPermission(sourcePlayer, targetId, "neoessentials.moderation.warn");
+            if (!targetResult.hasPermission()) {
+                source.sendFailure(MessageUtil.error(targetResult.getErrorMessage()));
+                return 0;
+            }
         }
 
         // The user may provide only the 8-char shortId prefix; resolve to full ID

@@ -213,6 +213,20 @@ public class CrateCommands {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.general.player_not_found", playerName));
                 return 0;
             }
+            // Looking up ANOTHER player's keys requires the same elevated permission the
+            // "admin" subcommand requires - the base PERM_OPEN gate on `/crate keys` only
+            // covers checking your own, not querying anyone else's.
+            boolean targetIsSelf = source.getEntity() instanceof ServerPlayer self
+                && self.getUUID().equals(online.getUUID());
+            if (!targetIsSelf) {
+                var srcEntity = source.getEntity();
+                boolean allowed = srcEntity == null
+                    || PermissionAPI.hasPermission(((ServerPlayer) srcEntity).getUUID(), PERM_ADMIN);
+                if (!allowed) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.general.no_permission"));
+                    return 0;
+                }
+            }
             target = online.getUUID();
             displayName = playerName;
         } else if (source.getEntity() instanceof ServerPlayer p) {
