@@ -147,7 +147,11 @@ public class FileManagementHandler implements HttpHandler {
     private void handleBrowse(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQueryParams(exchange.getRequestURI().getQuery());
         String pathParam = params.getOrDefault("path", "");
-        
+        if (pathParam.isEmpty()) {
+            sendJsonResponse(exchange, 400, createErrorResponse("Missing required 'path' parameter"));
+            return;
+        }
+
         Path targetPath = resolvePath(pathParam);
         validatePath(targetPath);
         
@@ -203,7 +207,11 @@ public class FileManagementHandler implements HttpHandler {
     private void handleRead(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQueryParams(exchange.getRequestURI().getQuery());
         String pathParam = params.getOrDefault("path", "");
-        
+        if (pathParam.isEmpty()) {
+            sendJsonResponse(exchange, 400, createErrorResponse("Missing required 'path' parameter"));
+            return;
+        }
+
         Path targetPath = resolvePath(pathParam);
         validatePath(targetPath);
         
@@ -241,7 +249,11 @@ public class FileManagementHandler implements HttpHandler {
     private void handleDownload(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQueryParams(exchange.getRequestURI().getQuery());
         String pathParam = params.getOrDefault("path", "");
-        
+        if (pathParam.isEmpty()) {
+            sendJsonResponse(exchange, 400, createErrorResponse("Missing required 'path' parameter"));
+            return;
+        }
+
         Path targetPath = resolvePath(pathParam);
         validatePath(targetPath);
         
@@ -403,7 +415,11 @@ public class FileManagementHandler implements HttpHandler {
     private void handleDelete(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQueryParams(exchange.getRequestURI().getQuery());
         String pathParam = params.getOrDefault("path", "");
-        
+        if (pathParam.isEmpty()) {
+            sendJsonResponse(exchange, 400, createErrorResponse("Missing required 'path' parameter"));
+            return;
+        }
+
         Path targetPath = resolvePath(pathParam);
         validatePath(targetPath);
         
@@ -439,6 +455,10 @@ public class FileManagementHandler implements HttpHandler {
     private void handleListBackups(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQueryParams(exchange.getRequestURI().getQuery());
         String pathParam = params.getOrDefault("path", "");
+        if (pathParam.isEmpty()) {
+            sendJsonResponse(exchange, 400, createErrorResponse("Missing required 'path' parameter"));
+            return;
+        }
         Path targetPath = resolvePath(pathParam);
         validatePath(targetPath);
         String fileName = targetPath.getFileName().toString();
