@@ -44,6 +44,15 @@ public final class ShopConfirm {
         return false;
     }
 
+    /**
+     * Evict a disconnecting player's pending confirmation. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise this map grows with every player who
+     * ever triggered a confirm prompt, for the whole server uptime.
+     */
+    public static void onPlayerQuit(UUID playerId) {
+        pending.remove(playerId);
+    }
+
     private static BigDecimal threshold() {
         try {
             var cfg = com.zerog.neoessentials.config.ConfigManager.getInstance()

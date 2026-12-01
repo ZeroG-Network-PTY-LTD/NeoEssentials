@@ -7,10 +7,7 @@ import com.zerog.neoessentials.logging.NeoLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -165,33 +162,31 @@ public class LoggingDataCollector {
     public JsonObject getServerLogs(int lines) {
         JsonObject response = new JsonObject();
         JsonArray logs = new JsonArray();
-        
+
         File logFile = new File("logs/latest.log");
         if (logFile.exists()) {
-            try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
-                List<String> allLines = new ArrayList<>();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    allLines.add(line);
+            try {
+                // Reads only the trailing portion of the file instead of loading it entirely
+                // into memory - this is polled frequently (every 1-2s) by the dashboard's live
+                // log viewer, and logs/latest.log can grow to tens/hundreds of MB over a long
+                // server uptime.
+                java.nio.file.Path logPath = logFile.toPath();
+                List<String> tailLines = com.zerog.neoessentials.logs.LogTailReader.readLastLines(logPath, lines);
+                for (String line : tailLines) {
+                    logs.add(line);
                 }
-                
-                // Get last N lines
-                int startIndex = Math.max(0, allLines.size() - lines);
-                for (int i = startIndex; i < allLines.size(); i++) {
-                    logs.add(allLines.get(i));
-                }
-                
+
                 response.add("logs", logs);
                 response.addProperty("count", logs.size());
-                response.addProperty("totalLines", allLines.size());
-            } catch (IOException e) {
+                response.addProperty("totalLines", com.zerog.neoessentials.logs.LogTailReader.countLines(logPath));
+            } catch (Exception e) {
                 NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Failed to read server log file", e);
                 response.addProperty("error", "Failed to read log file: " + e.getMessage());
             }
         } else {
             response.addProperty("error", "Log file not found");
         }
-        
+
         return response;
     }
     

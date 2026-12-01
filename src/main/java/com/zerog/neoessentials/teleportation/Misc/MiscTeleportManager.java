@@ -285,7 +285,17 @@ public class MiscTeleportManager {
         UUID playerId = player.getUUID();
         backHistory.remove(playerId);
         pendingDeathHints.remove(playerId);
+        lastBackTimestamps.remove(playerId);
         NeoLog.debug(LOGGER, LogCategory.TELEPORTATION, "Player {} disconnected; cleared in-memory /back history.", player.getName().getString());
+    }
+
+    /**
+     * Evict a disconnecting player's cooldown timestamp. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise this map grows with every player who
+     * ever used /back, for the whole server uptime.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        lastBackTimestamps.remove(playerId);
     }
 
     /**

@@ -305,10 +305,11 @@ if (minor >= 2) {
 
 ## REST API (External Dashboard)
 
-> **The mod no longer ships its own dashboard UI.** `webDashboard.mode` is `"external"` —
-> the embedded HTTP server on `config.json → webDashboard.port` (default `8080`) serves
-> **REST only**; a separately-hosted dashboard app is the actual UI. Everything below is the
-> integration surface for that app.
+> **The mod still ships a bundled dashboard UI** when `webDashboard.mode` is `"internal"` or
+> `"both"` (the default); the embedded HTTP server on `config.json → webDashboard.port`
+> (default `8080`) serves it directly from the jar at `/`. Setting `webDashboard.mode` to
+> `"external"` makes that server serve **REST only**, with a separately-hosted dashboard app
+> as the actual UI. Everything below is the integration surface either mode needs.
 >
 > **This section is a summary.** The full, exhaustive reference — every route across all ~29
 > endpoint groups, real example request/response JSON pulled from a live server, quirks like

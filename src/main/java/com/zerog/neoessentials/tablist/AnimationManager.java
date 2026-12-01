@@ -62,8 +62,12 @@ public class AnimationManager {
         final String name;
         final List<String> frames;
         final long frameDurationMs;
-        int   currentFrame  = 0;
-        long  lastFrameTime = 0L;   // wall-clock ms of last frame advance
+        // Written by tick() on the main server thread; read by getCurrentFrame()/
+        // resolveAnimations() from HologramScheduler's background executor threads.
+        // volatile gives the single-writer/multiple-reader visibility these need
+        // (no compound read-modify-write happens across threads, so this is sufficient).
+        volatile int  currentFrame  = 0;
+        volatile long lastFrameTime = 0L;   // wall-clock ms of last frame advance
 
         AnimationState(String name, List<String> frames, long frameDurationMs) {
             this.name           = name;

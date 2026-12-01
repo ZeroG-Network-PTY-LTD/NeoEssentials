@@ -288,6 +288,12 @@ public class PlayerJoinQuitHandler {
             com.zerog.neoessentials.pvp.PvpManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.chat.AntiSpamManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.shop.handlers.ShopInteractHandler.onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.shop.ShopConfirm.onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.teleportation.Warp.WarpManager.getInstance().onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.teleportation.Spawn.SpawnManager.getInstance().onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.teleportation.Misc.MiscTeleportManager.getInstance().onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.teleportation.TeleportRequests.TeleportRequestManager.getInstance().onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.economy.commands.PayCommand.onPlayerQuit(player.getUUID());
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.CHAT, "Error evicting cached data for quitting player " + player.getName().getString(), e);
         }

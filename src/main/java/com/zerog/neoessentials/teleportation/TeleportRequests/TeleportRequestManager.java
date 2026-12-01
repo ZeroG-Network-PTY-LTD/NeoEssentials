@@ -578,6 +578,15 @@ private final ScheduledExecutorService scheduler = Executors.newScheduledThreadP
                                    request.getRequesterName(), typeText, timeLeft);
     }
     
+    /**
+     * Evict a disconnecting player's cooldown timestamp. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise this map grows with every player who
+     * ever sent a /tpa request, for the whole server uptime.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        lastRequestTimestamps.remove(playerId);
+    }
+
     // Configuration getters/setters
     @SuppressWarnings("unused") // Public API method
     public int getRequestTimeoutSeconds() { return requestTimeoutSeconds; }

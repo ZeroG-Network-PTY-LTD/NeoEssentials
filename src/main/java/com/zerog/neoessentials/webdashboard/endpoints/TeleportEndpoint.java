@@ -92,8 +92,8 @@ public class TeleportEndpoint implements HttpHandler {
                     JsonObject gs = tp.getAsJsonObject("generalSettings");
                     if (gs.has("teleportDelay")) teleportDelay = gs.get("teleportDelay").getAsInt();
                     if (gs.has("enableTeleportWarmup")) enableWarmup = gs.get("enableTeleportWarmup").getAsBoolean();
-                    if (gs.has("cancelTeleportOnMove")) cancelOnMove = gs.get("cancelTeleportOnMove").getAsBoolean();
-                    if (gs.has("cancelTeleportOnDamage")) cancelOnDamage = gs.get("cancelTeleportOnDamage").getAsBoolean();
+                    if (gs.has("cancelOnMovement")) cancelOnMove = gs.get("cancelOnMovement").getAsBoolean();
+                    if (gs.has("cancelOnDamage")) cancelOnDamage = gs.get("cancelOnDamage").getAsBoolean();
                     if (gs.has("maxTeleportDistance")) maxDistance = gs.get("maxTeleportDistance").getAsInt();
                 }
             }
@@ -131,7 +131,10 @@ public class TeleportEndpoint implements HttpHandler {
 
             // warpSettings
             JsonObject warp = new JsonObject();
-            int warpSetCooldown = 0, warpUseCooldown = 0, maxWarps = 50;
+            int warpSetCooldown = 0, warpUseCooldown = 0;
+            // maxWarps is NOT stored in config.json - it's a WarpManager field persisted
+            // separately in the warps DataStore's CONFIG_RECORD_ID record.
+            int maxWarps = com.zerog.neoessentials.teleportation.Warp.WarpManager.getInstance().getMaxWarps();
             boolean warpSafety = true;
             if (config.has("teleportation")) {
                 JsonObject tp = config.getAsJsonObject("teleportation");
@@ -139,7 +142,6 @@ public class TeleportEndpoint implements HttpHandler {
                     JsonObject ws = tp.getAsJsonObject("warpSettings");
                     if (ws.has("warpSetCooldown")) warpSetCooldown = ws.get("warpSetCooldown").getAsInt();
                     if (ws.has("warpCooldown")) warpUseCooldown = ws.get("warpCooldown").getAsInt();
-                    if (ws.has("maxWarps")) maxWarps = ws.get("maxWarps").getAsInt();
                     if (ws.has("enableWarpSafety")) warpSafety = ws.get("enableWarpSafety").getAsBoolean();
                 }
             }
@@ -229,8 +231,23 @@ public class TeleportEndpoint implements HttpHandler {
                 JsonObject gsIn = updates.getAsJsonObject("generalSettings");
                 applyIntIfPresent(gsIn, gs, "teleportDelay", 0, 300);
                 applyBoolIfPresent(gsIn, gs, "enableTeleportWarmup");
-                applyBoolIfPresent(gsIn, gs, "cancelTeleportOnMove");
-                applyBoolIfPresent(gsIn, gs, "cancelTeleportOnDamage");
+                // Dashboard-facing field names differ from the real config.json keys
+                // (cancelOnMovement/cancelOnDamage), which is what TeleportUtil/ConfigManager
+                // actually enforce. Translate here so the dashboard writes to the real keys.
+                if (gsIn.has("cancelTeleportOnMove")) {
+                    try {
+                        gs.addProperty("cancelOnMovement", gsIn.get("cancelTeleportOnMove").getAsBoolean());
+                    } catch (Exception e) {
+                        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Ignoring non-boolean value for teleport setting 'cancelTeleportOnMove'", e);
+                    }
+                }
+                if (gsIn.has("cancelTeleportOnDamage")) {
+                    try {
+                        gs.addProperty("cancelOnDamage", gsIn.get("cancelTeleportOnDamage").getAsBoolean());
+                    } catch (Exception e) {
+                        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Ignoring non-boolean value for teleport setting 'cancelTeleportOnDamage'", e);
+                    }
+                }
                 applyIntIfPresent(gsIn, gs, "maxTeleportDistance", 0, Integer.MAX_VALUE);
             }
 
@@ -255,8 +272,17 @@ public class TeleportEndpoint implements HttpHandler {
                 JsonObject wsIn = updates.getAsJsonObject("warpSettings");
                 applyIntIfPresent(wsIn, ws, "warpSetCooldown", 0, 86400);
                 applyIntIfPresent(wsIn, ws, "warpCooldown", 0, 86400);
-                applyIntIfPresent(wsIn, ws, "maxWarps", 1, 10000);
                 applyBoolIfPresent(wsIn, ws, "enableWarpSafety");
+                // maxWarps is not a config.json key - it's persisted by WarpManager itself
+                // in the warps DataStore's CONFIG_RECORD_ID record.
+                if (wsIn.has("maxWarps")) {
+                    try {
+                        int maxWarps = Math.max(1, Math.min(10000, wsIn.get("maxWarps").getAsInt()));
+                        com.zerog.neoessentials.teleportation.Warp.WarpManager.getInstance().setMaxWarps(maxWarps);
+                    } catch (Exception e) {
+                        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Ignoring non-numeric value for teleport setting 'maxWarps'", e);
+                    }
+                }
             }
 
             // ── spawnSettings ────────────────────────────────────────────────

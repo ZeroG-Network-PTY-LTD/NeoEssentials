@@ -13,14 +13,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * BadgeManager - Handles chat badge logic only (not above-head tags).
- * Above-head tags are now managed by PlayerTagManager.
- *
- * Migration notes:
- * - All chat badge logic remains here.
- * - Above-head badge/tag logic is in PlayerTagManager (see tags/PlayerTagManager.java).
- * - Config options: badges.enabled (chat), badges.aboveHeadTagsEnabled (above-head tags)
- * - See README for migration details.
+ * BadgeManager - Handles chat badge logic.
+ * Config option: badges.enabled (chat badges).
  */
 public class BadgeManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(BadgeManager.class);

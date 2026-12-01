@@ -1,9 +1,12 @@
 # NeoEssentials Dashboard API
 
 This is the REST API the NeoEssentials Minecraft mod exposes for external tools — most
-importantly, the external web dashboard. **The mod no longer ships its own dashboard UI.**
-This API is the only integration surface; everything a dashboard needs (players, economy,
-permissions, moderation, backups, Discord bridge status, server control, etc.) goes through it.
+importantly, the web dashboard. **The mod still ships a bundled dashboard UI** when
+`webDashboard.mode` is `"internal"` or `"both"` (the default); it is served directly from the
+jar at `/`. Set `webDashboard.mode` to `"external"` if you want the embedded HTTP server to
+serve REST only, with a separately-hosted dashboard app as the UI. Either way, this API is the
+integration surface; everything a dashboard needs (players, economy, permissions, moderation,
+backups, Discord bridge status, server control, etc.) goes through it.
 
 > **Building another NeoForge mod (not a web dashboard) that needs economy/permission/chat
 > interop instead?** See [`docs/VaultAPI.md`](VaultAPI.md) — a separate, much smaller
