@@ -778,6 +778,9 @@ public class HomeManager {
     public void onPlayerQuit(UUID playerId) {
         playerHomes.remove(playerId);
         playerDataStore.unload(playerId);
+        lastHomeSetTimestamps.remove(playerId);
+        lastHomeTeleportTimestamps.remove(playerId);
+        lastHomeDeleteTimestamps.remove(playerId);
     }
 
     /**

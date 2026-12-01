@@ -258,7 +258,12 @@ public class TranslationHandler implements HttpHandler {
             return;
         }
         
-        String translation = LocalizationManager.getInstance().translate(key, language);
+        // Go through CustomLanguageManager (not LocalizationManager directly) so that admin
+        // overrides set via /language setoverride take effect for this API endpoint too,
+        // matching in-game behavior - CustomLanguageManager itself falls back to
+        // MessageUtil/LocalizationManager-backed translations when there's no override or
+        // custom-language entry for this key.
+        String translation = CustomLanguageManager.getInstance().getTranslation(key, language);
         
         JsonObject response = new JsonObject();
         response.addProperty("success", true);

@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Central integration manager for external chat mods.
@@ -27,7 +28,11 @@ import java.util.UUID;
  */
 public class ChatIntegrationManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(ChatIntegrationManager.class);
-    private static final List<ChatIntegrationAdapter> adapters = new ArrayList<>();
+    // CopyOnWriteArrayList: clearAdapters()/registerAdapter() mutate this on the main thread
+    // while DiscordRoleSyncTask's background scheduler thread concurrently iterates it in
+    // findLinkedDiscordId/findDiscordRoleIds - a plain ArrayList would throw
+    // ConcurrentModificationException (or worse) under that access pattern.
+    private static final List<ChatIntegrationAdapter> adapters = new CopyOnWriteArrayList<>();
 
     // ── Discord event log (rolling buffer, max 200 entries) ───────────────────
     private static final int MAX_EVENTS = 200;

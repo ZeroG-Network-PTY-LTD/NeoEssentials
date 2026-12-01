@@ -217,7 +217,6 @@ public class CustomLanguageManager {
      * Get translation from custom language file, with fallback to MessageUtil.
      * Admin overrides take priority over everything.
      */
-    @SuppressWarnings("unused") // public API — called by TranslationHandler and external integrations
     public String getTranslation(String key, String languageCode) {
         // Admin overrides take top priority
         if (overrides.containsKey(key)) {

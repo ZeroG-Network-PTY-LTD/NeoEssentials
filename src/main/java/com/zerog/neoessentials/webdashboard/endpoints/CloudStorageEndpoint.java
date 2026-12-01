@@ -80,10 +80,13 @@ public class CloudStorageEndpoint implements HttpHandler {
                 requireAdmin(exchange);
                 handleTestOneDrive(exchange);
             } else if ("GET".equals(method) && path.endsWith("/files/dropbox")) {
+                requireAdmin(exchange);
                 handleListDropbox(exchange);
             } else if ("GET".equals(method) && path.endsWith("/files/google")) {
+                requireAdmin(exchange);
                 handleListGoogle(exchange);
             } else if ("GET".equals(method) && path.endsWith("/files/onedrive")) {
+                requireAdmin(exchange);
                 handleListOneDrive(exchange);
             } else if ("POST".equals(method) && path.contains("/upload/dropbox/")) {
                 requireAdmin(exchange);

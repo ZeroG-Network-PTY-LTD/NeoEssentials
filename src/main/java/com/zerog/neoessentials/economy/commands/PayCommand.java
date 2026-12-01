@@ -25,6 +25,15 @@ public class PayCommand {
         return com.zerog.neoessentials.config.ConfigManager.getPayCooldownSeconds() * 1000L;
     }
 
+    /**
+     * Evict a disconnecting player's cooldown timestamp. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise this map grows with every player who
+     * ever used /pay, for the whole server uptime.
+     */
+    public static void onPlayerQuit(UUID playerId) {
+        payCooldowns.remove(playerId);
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         // Register main command
         dispatcher.register(

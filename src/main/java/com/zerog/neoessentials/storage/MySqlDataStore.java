@@ -18,6 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Networked backend — a shared MySQL/MariaDB database, one table per collection
@@ -37,6 +40,17 @@ public class MySqlDataStore implements DataStore {
 
     private final HikariDataSource dataSource;
     private final Set<String> knownTables = new CopyOnWriteArraySet<>();
+
+    // put()/delete() run their JDBC round-trip on this background executor instead of the
+    // calling (often main server) thread - mirrors JsonFileDataStore's debounced-async writes,
+    // except here each write is dispatched immediately (no in-memory cache to coalesce against).
+    // Callers get an optimistic true back (same contract JsonFileDataStore already uses), with
+    // actual failures logged by the background task instead of surfaced synchronously.
+    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "MySqlDataStore-Write");
+        t.setDaemon(true);
+        return t;
+    });
 
     public MySqlDataStore(String host, int port, String database, String username, String password,
                           boolean useSSL, int poolSize) {
@@ -78,18 +92,20 @@ public class MySqlDataStore implements DataStore {
     public boolean put(String collection, String id, JsonObject data) {
         if (dataSource == null) return false;
         ensureTable(collection);
-        String sql = "INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?) "
-            + "ON DUPLICATE KEY UPDATE data = VALUES(data)";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, id);
-            stmt.setString(2, GSON.toJson(data));
-            stmt.executeUpdate();
-            return true;
-        } catch (SQLException e) {
-            LOGGER.error("MySqlDataStore: failed to put {}/{}", collection, id, e);
-            return false;
-        }
+        String json = GSON.toJson(data);
+        writeExecutor.execute(() -> {
+            String sql = "INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?) "
+                + "ON DUPLICATE KEY UPDATE data = VALUES(data)";
+            try (Connection conn = dataSource.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, id);
+                stmt.setString(2, json);
+                stmt.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.error("MySqlDataStore: failed to put {}/{}", collection, id, e);
+            }
+        });
+        return true;
     }
 
     @Override
@@ -113,15 +129,21 @@ public class MySqlDataStore implements DataStore {
     public boolean delete(String collection, String id) {
         if (dataSource == null) return false;
         ensureTable(collection);
-        String sql = "DELETE FROM " + tableName(collection) + " WHERE id = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, id);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            LOGGER.error("MySqlDataStore: failed to delete {}/{}", collection, id, e);
-            return false;
-        }
+        // Backgrounded like put() above, so the return value here can only report "the delete
+        // was accepted", not "the row actually existed" - the same optimistic-return trade-off
+        // JsonFileDataStore's debounced put()/delete() already make. Callers that use the
+        // return value only do so for a best-effort log message, not for correctness.
+        writeExecutor.execute(() -> {
+            String sql = "DELETE FROM " + tableName(collection) + " WHERE id = ?";
+            try (Connection conn = dataSource.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, id);
+                stmt.executeUpdate();
+            } catch (SQLException e) {
+                LOGGER.error("MySqlDataStore: failed to delete {}/{}", collection, id, e);
+            }
+        });
+        return true;
     }
 
     @Override
@@ -149,6 +171,17 @@ public class MySqlDataStore implements DataStore {
 
     @Override
     public void close() {
+        // Let already-queued put()/delete() tasks finish before closing the pool, so a
+        // server shutdown doesn't lose writes that were still waiting their turn.
+        writeExecutor.shutdown();
+        try {
+            if (!writeExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                writeExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            writeExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
         if (dataSource != null) dataSource.close();
     }
 
