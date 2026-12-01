@@ -62,7 +62,7 @@ public class NeoEssentialsEconomy extends VaultEconomy {
     @Override
     public boolean hasAccount(UUID playerId) {
         try {
-            return EconomyManager.getInstance().getAllBalances().containsKey(playerId);
+            return EconomyManager.getInstance().hasAccount(playerId);
         } catch (Exception e) {
             LOGGER.error("VaultEconomy: hasAccount error for {}: {}", playerId, e.getMessage());
             return false;

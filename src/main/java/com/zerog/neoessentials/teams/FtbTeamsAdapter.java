@@ -45,7 +45,7 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                 .orElse("unknown");
 
         if (ftbTeamsLoaded) {
-            NeoLog.info(LOGGER, LogCategory.GENERAL, "FTB Teams detected — version: {}", detectedVersion);
+            NeoLog.info(LOGGER, LogCategory.GENERAL, "{} detected — version: {}", getName(), detectedVersion);
             probeApi();
         }
     }
@@ -55,7 +55,7 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
             Class<?> apiClass = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI");
             Object apiInstance = apiClass.getMethod("api").invoke(null);
             if (apiInstance == null) {
-                LOGGER.warn("FTB Teams adapter: FTBTeamsAPI.api() returned null, cannot resolve team lookups");
+                LOGGER.warn("{} adapter: FTBTeamsAPI.api() returned null, cannot resolve team lookups", getName());
                 return;
             }
 
@@ -75,11 +75,11 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                     m.setAccessible(true);
                     resolvedMethod = m;
                     resolvedInstance = manager;
-                    NeoLog.info(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: strategy 1 — manager.getTeamForPlayerID(UUID)");
+                    NeoLog.info(LOGGER, LogCategory.GENERAL, "{} adapter: strategy 1 — manager.getTeamForPlayerID(UUID)", getName());
                     return;
                 }
             } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: strategy 1 failed: {}", e.getMessage());
+                NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter: strategy 1 failed: {}", getName(), e.getMessage());
             }
 
             try {
@@ -87,10 +87,10 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                 m.setAccessible(true);
                 resolvedMethod = m;
                 resolvedInstance = apiInstance;
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: strategy 2 — api().getTeamForPlayerID(UUID)");
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "{} adapter: strategy 2 — api().getTeamForPlayerID(UUID)", getName());
                 return;
             } catch (NoSuchMethodException e) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: strategy 2 not applicable: {}", e.getMessage());
+                NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter: strategy 2 not applicable: {}", getName(), e.getMessage());
             }
 
             // Strategy 3 (auto-discovery): scan every object reachable from the API instance
@@ -109,7 +109,7 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                         Object val = m.invoke(apiInstance);
                         if (val != null) targets.add(val);
                     } catch (Exception e) {
-                        NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: candidate accessor {} failed: {}", m.getName(), e.getMessage());
+                        NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter: candidate accessor {} failed: {}", getName(), m.getName(), e.getMessage());
                     }
                 }
             }
@@ -120,8 +120,8 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                     found.setAccessible(true);
                     resolvedMethod = found;
                     resolvedInstance = target;
-                    NeoLog.info(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: strategy 3 (auto-discovered) — {}.{}(UUID)",
-                            target.getClass().getSimpleName(), found.getName());
+                    NeoLog.info(LOGGER, LogCategory.GENERAL, "{} adapter: strategy 3 (auto-discovered) — {}.{}(UUID)",
+                            getName(), target.getClass().getSimpleName(), found.getName());
                     return;
                 }
             }
@@ -154,16 +154,25 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
                         dumpAllMethods("api." + m.getName() + "() -> " + val.getClass().getName(), val);
                     }
                 } catch (Exception e) {
-                    NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter diagnostic: accessor {} failed: {}", m.getName(), e.getMessage());
+                    NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter diagnostic: accessor {} failed: {}", getName(), m.getName(), e.getMessage());
                 }
             }
 
         } catch (ClassNotFoundException e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams API class not found — mod may not be installed");
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} API class not found — mod may not be installed", getName());
         } catch (Exception e) {
-            LOGGER.warn("FTB Teams adapter init failed: {}", e.getMessage());
+            LOGGER.warn("{} adapter init failed: {}", getName(), e.getMessage());
         }
     }
+
+    /**
+     * Names that disqualify a strategy-3 candidate even if it otherwise matches the
+     * "team" + "player"/"id" pattern — this auto-discovery path must only ever bind to a
+     * safe, non-mutating read, never something that could change team state.
+     */
+    private static final String[] MUTATING_NAME_FRAGMENTS = {
+            "remove", "delete", "set", "add", "create", "update", "clear", "join", "leave", "invite", "kick"
+    };
 
     /** Finds a public, single-{@link UUID}-arg method whose name reads like a player→team lookup. */
     private Method findTeamLookupMethod(Class<?> clazz) {
@@ -171,6 +180,7 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
         for (Method m : clazz.getMethods()) {
             if (m.getParameterCount() != 1 || m.getParameterTypes()[0] != UUID.class) continue;
             String name = m.getName().toLowerCase();
+            if (isLikelyMutating(name)) continue;
             if (name.contains("team") && (name.contains("player") || name.contains("id"))) {
                 if (best == null || name.contains("player")) best = m;
             }
@@ -178,9 +188,17 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
         return best;
     }
 
+    /** True if a lowercased method name looks like it mutates state rather than just reading it. */
+    private static boolean isLikelyMutating(String lowerCaseName) {
+        for (String fragment : MUTATING_NAME_FRAGMENTS) {
+            if (lowerCaseName.contains(fragment)) return true;
+        }
+        return false;
+    }
+
     /** Logs every public, non-Object method declared on a candidate target's class, for diagnosing an unresolved API. */
     private void dumpAllMethods(String label, Object target) {
-        StringBuilder sb = new StringBuilder("FTB Teams adapter diagnostic — ").append(label).append(": ");
+        StringBuilder sb = new StringBuilder(getName()).append(" adapter diagnostic — ").append(label).append(": ");
         boolean any = false;
         for (Method m : target.getClass().getMethods()) {
             if (m.getDeclaringClass() == Object.class) continue;
@@ -217,10 +235,10 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
         } catch (Exception e) {
             int failures = consecutiveFailures.incrementAndGet();
             if (failures == 1) {
-                LOGGER.error("FTB Teams lookup failed for player {}: {}", playerUUID, e.getMessage());
+                LOGGER.error("{} lookup failed for player {}: {}", getName(), playerUUID, e.getMessage());
             } else if (failures == MAX_FAILURES) {
-                LOGGER.warn("FTB Teams adapter unhealthy — {} consecutive failures, last error: {}",
-                        MAX_FAILURES, e.getMessage());
+                LOGGER.warn("{} adapter unhealthy — {} consecutive failures, last error: {}",
+                        getName(), MAX_FAILURES, e.getMessage());
             }
             return null;
         }
@@ -238,13 +256,13 @@ public class FtbTeamsAdapter implements TeamProviderAdapter {
             Object id = team.getClass().getMethod("getId").invoke(team);
             if (id != null) return id.toString();
         } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: team.getId() unavailable: {}", e.getMessage());
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter: team.getId() unavailable: {}", getName(), e.getMessage());
         }
         try {
             Object shortName = team.getClass().getMethod("getShortName").invoke(team);
             if (shortName != null) return shortName.toString();
         } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "FTB Teams adapter: team.getShortName() unavailable: {}", e.getMessage());
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "{} adapter: team.getShortName() unavailable: {}", getName(), e.getMessage());
         }
         return team.toString();
     }

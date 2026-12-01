@@ -83,6 +83,10 @@ public class DiscordRoleSyncTask {
         if (scheduler != null && !scheduler.isShutdown()) return;
 
         int intervalSeconds = getIntervalSeconds();
+        if (intervalSeconds <= 0) {
+            NeoLog.warn(LOGGER, LogCategory.DISCORD, "Discord role sync intervalSeconds ({}) must be positive; falling back to 300s", intervalSeconds);
+            intervalSeconds = 300;
+        }
         scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "NeoEssentials-DiscordRoleSync");
             t.setDaemon(true);
@@ -103,8 +107,10 @@ public class DiscordRoleSyncTask {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
         try {
+            // Build the role-group map once per sweep instead of once per player.
+            Map<String, String> roleGroupMap = getRoleGroupMap();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                syncPlayer(player.getUUID());
+                syncPlayer(player.getUUID(), roleGroupMap);
             }
         } catch (Exception e) {
             NeoLog.error(LOGGER, LogCategory.DISCORD, "Discord role-sync sweep failed", e);
@@ -112,11 +118,14 @@ public class DiscordRoleSyncTask {
     }
 
     private static void syncPlayer(UUID minecraftUuid) {
+        syncPlayer(minecraftUuid, getRoleGroupMap());
+    }
+
+    private static void syncPlayer(UUID minecraftUuid, Map<String, String> roleGroupMap) {
         try {
             if (!isEnabled()) return;
             if (PermissionAPI.isUsingExternal()) return; // Can't write into an external plugin's groups.
 
-            Map<String, String> roleGroupMap = getRoleGroupMap();
             if (roleGroupMap.isEmpty()) return;
 
             Optional<String> discordId = ChatIntegrationManager.findLinkedDiscordId(minecraftUuid);
@@ -140,6 +149,7 @@ public class DiscordRoleSyncTask {
             if (bestGroup == null) return; // Player holds none of the mapped roles — leave them alone.
 
             String targetGroup = bestGroup;
+            int targetPriority = bestPriority;
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
             if (server == null) return;
             server.execute(() -> {
@@ -147,6 +157,17 @@ public class DiscordRoleSyncTask {
                     PermissionManager manager = PermissionAPI.getManager();
                     PermissionUser user = manager.getUser(minecraftUuid);
                     if (targetGroup.equalsIgnoreCase(user.getGroup())) return;
+
+                    // Never demote: only apply the mapped group if it actually outranks the
+                    // player's current group. An unresolved/deleted current group is treated
+                    // as priority 0, matching how PermissionManager sorts unknown groups elsewhere.
+                    String currentGroupName = user.getGroup();
+                    int currentPriority = 0;
+                    if (currentGroupName != null) {
+                        PermissionGroup currentGroup = manager.getGroup(currentGroupName);
+                        if (currentGroup != null) currentPriority = currentGroup.getPriority();
+                    }
+                    if (targetPriority <= currentPriority) return;
 
                     user.setGroup(targetGroup);
                     manager.clearCache();

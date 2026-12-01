@@ -19,7 +19,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap.KeySetView;
 
 /**
  * Same shape as {@link JsonFileDataStore} (one file per collection, one top-level entry
@@ -34,6 +39,20 @@ public class YamlFileDataStore implements DataStore {
     private final File baseDir;
     private final Yaml yaml;
     private final Map<String, Map<String, JsonObject>> cache = new ConcurrentHashMap<>();
+
+    // Collections with in-memory changes that haven't been flushed to disk yet. put()/delete()
+    // only mark the collection dirty; a background executor coalesces repeated changes into a
+    // single rewrite per DEBOUNCE delay instead of rewriting the whole file on every call
+    // (same debounced-async style as JsonFileDataStore).
+    private final KeySetView<String, Boolean> dirtyCollections = ConcurrentHashMap.newKeySet();
+    private static final long DEBOUNCE_MILLIS = 2000;
+    private final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "YamlFileDataStore-Save");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile boolean flushScheduled = false;
+    private final Object scheduleLock = new Object();
 
     public YamlFileDataStore(File baseDir) {
         this.baseDir = baseDir;
@@ -50,7 +69,8 @@ public class YamlFileDataStore implements DataStore {
     public boolean put(String collection, String id, JsonObject data) {
         Map<String, JsonObject> records = loadCollection(collection);
         records.put(id, data);
-        return save(collection, records);
+        markDirtyAndScheduleFlush(collection);
+        return true;
     }
 
     @Override
@@ -62,7 +82,7 @@ public class YamlFileDataStore implements DataStore {
     public boolean delete(String collection, String id) {
         Map<String, JsonObject> records = loadCollection(collection);
         boolean removed = records.remove(id) != null;
-        if (removed) save(collection, records);
+        if (removed) markDirtyAndScheduleFlush(collection);
         return removed;
     }
 
@@ -78,7 +98,42 @@ public class YamlFileDataStore implements DataStore {
 
     @Override
     public void close() {
-        // Nothing to release — every write is already flushed to disk immediately.
+        // Flush any pending changes synchronously before the executor is torn down, so a
+        // server shutdown never loses writes that were still waiting out the debounce delay.
+        flushAllDirty();
+        saveExecutor.shutdown();
+        try {
+            if (!saveExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                saveExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            saveExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Marks a collection dirty and schedules a single debounced flush of all dirty collections. */
+    private void markDirtyAndScheduleFlush(String collection) {
+        dirtyCollections.add(collection);
+        if (flushScheduled) return;
+        synchronized (scheduleLock) {
+            if (flushScheduled) return;
+            flushScheduled = true;
+            saveExecutor.schedule(() -> {
+                synchronized (scheduleLock) {
+                    flushScheduled = false;
+                }
+                flushAllDirty();
+            }, DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** Synchronously writes every currently-dirty collection to disk. */
+    private void flushAllDirty() {
+        for (String collection : Set.copyOf(dirtyCollections)) {
+            dirtyCollections.remove(collection);
+            save(collection, loadCollection(collection));
+        }
     }
 
     private Map<String, JsonObject> loadCollection(String collection) {
