@@ -16,6 +16,7 @@ Starting from **v1.0.6** — earlier history (v1.0.5.x and before) is not carrie
 - **2026-12-01** ([`a4642dc7`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/a4642dc7)): Corrected several documentation mismatches: `economy.json` now documents the `startingBalance` key it already supported, the dashboard's custom-group tab permission list was missing 4 valid tab ids, and `permissions_nodes.txt` listed anti-spam and dashboard permission nodes that didn't match what the mod actually checks.
 - **2026-12-01** ([`a4642dc7`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/a4642dc7)): Removed several unused legacy code paths found during a full-codebase audit, including a non-functional duplicate resource-pack system and in-app help text describing the already-removed database browser feature.
 - **2026-12-01** ([`a4642dc7`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/a4642dc7)): Display/log-only coordinate text in a few commands and placeholders used truncation instead of floor for negative coordinates (cosmetic only; actual teleport destinations were already correct).
+- **2026-12-01** ([`8a17a28b`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8a17a28b)): Removed a dead PermissionsEX integration that never actually worked (PermissionsEX is a Bukkit/Spigot plugin, not a NeoForge mod, so it could never run alongside this mod) along with its unused tab-completion helper and leftover translation strings.
 
 ---
 
