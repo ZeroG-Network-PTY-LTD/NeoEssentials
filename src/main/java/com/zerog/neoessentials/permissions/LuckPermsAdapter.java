@@ -120,7 +120,15 @@ public class LuckPermsAdapter implements ExternalPermissionAdapter {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 try {
                     User lpUser = luckPermsApi.getUserManager().getUser(player.getUUID());
-                    if (lpUser != null && lpUser.getPrimaryGroup().equalsIgnoreCase(groupName)) {
+                    // Real permission checks (queryTristate/getPrimaryGroup callers) resolve
+                    // inherited groups too, so this resync must also count a player who holds
+                    // the group as a secondary/inherited grant, not just as their primary
+                    // group - otherwise a group-permission change silently never refreshes the
+                    // command tree for anyone who inherited that group rather than being
+                    // directly assigned to it.
+                    boolean isMember = lpUser != null && lpUser.getInheritedGroups(resolveQueryOptions(lpUser)).stream()
+                        .anyMatch(g -> g.getName().equalsIgnoreCase(groupName));
+                    if (isMember) {
                         server.getCommands().sendCommands(player);
                         NeoLog.debug(LOGGER, LogCategory.PERMISSIONS,"Command tree re-sent to {} (group '{}')", player.getName().getString(), groupName);
                     }

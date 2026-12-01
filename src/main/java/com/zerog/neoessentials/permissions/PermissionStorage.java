@@ -4,9 +4,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -55,50 +53,86 @@ public class PermissionStorage {
         return StorageManager.getInstance().getStore();
     }
 
+    // save()'s diff-and-persist work (two store.getAll() full-collection reads plus a put per
+    // group/user) used to run directly on the calling thread. PermissionExpiryHandler (every
+    // 30s) and AutoPromoteManager (every 5 min) call save() straight from a ServerTickEvent.Post
+    // handler on the main thread, so on the MySQL backend - where getAll() is a fully synchronous
+    // JDBC "SELECT *" with no executor - this periodically blocked the main tick thread on a
+    // network round-trip. The actual IO now runs on this dedicated single-thread background
+    // executor (same house style as MySqlDataStore's own writeExecutor and JsonFileDataStore's
+    // debounced flush thread). Submitting to a single thread also means two save() calls made in
+    // quick succession still run strictly in order, so a later save() is never clobbered by an
+    // earlier one finishing after it - no update is lost, just possibly delayed.
+    private static final java.util.concurrent.ExecutorService SAVE_EXECUTOR =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "PermissionStorage-Save");
+            t.setDaemon(true);
+            return t;
+        });
+
     public static void save(PermissionManager manager) throws IOException {
         // If using external permissions, do not persist internal permission data at all.
         if (com.zerog.neoessentials.permissions.PermissionSystem.isUsingExternal()) {
             return;
         }
-        DataStore store = store();
 
-        // Meta (default group)
+        // Snapshot the manager's current state synchronously (cheap in-memory JSON conversion,
+        // no IO) so the background task persists exactly what the caller asked to save, even if
+        // the manager mutates again before the task actually runs.
         JsonObject meta = new JsonObject();
         meta.addProperty("defaultGroup", manager.getDefaultGroup());
-        if (!store.put(META_COLLECTION, "global", meta)) {
-            NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", META_COLLECTION, "global");
-        }
 
-        // Groups — write current groups, then delete any stored group no longer present.
-        Set<String> currentGroupNames = new HashSet<>();
+        Map<String, JsonObject> groupSnapshots = new java.util.LinkedHashMap<>();
         for (PermissionGroup group : manager.getGroups()) {
-            currentGroupNames.add(group.getName());
-            if (!store.put(GROUP_COLLECTION, group.getName(), groupToJson(group))) {
-                NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", GROUP_COLLECTION, group.getName());
-            }
-        }
-        for (String existingId : store.getAll(GROUP_COLLECTION).keySet()) {
-            if (!currentGroupNames.contains(existingId)) {
-                store.delete(GROUP_COLLECTION, existingId);
-            }
+            groupSnapshots.put(group.getName(), groupToJson(group));
         }
 
-        // Users — same replace-by-diff approach.
-        Set<String> currentUserIds = new HashSet<>();
+        Map<String, JsonObject> userSnapshots = new java.util.LinkedHashMap<>();
         for (PermissionUser user : manager.getUsers()) {
-            String id = user.getUuid().toString();
-            currentUserIds.add(id);
-            if (!store.put(USER_COLLECTION, id, userToJson(user))) {
-                NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", USER_COLLECTION, id);
-            }
+            userSnapshots.put(user.getUuid().toString(), userToJson(user));
         }
-        for (String existingId : store.getAll(USER_COLLECTION).keySet()) {
-            if (!currentUserIds.contains(existingId)) {
-                store.delete(USER_COLLECTION, existingId);
+
+        SAVE_EXECUTOR.execute(() -> persistSnapshot(meta, groupSnapshots, userSnapshots));
+    }
+
+    /** Runs on {@link #SAVE_EXECUTOR}: does the actual DataStore IO for a captured save() snapshot. */
+    private static void persistSnapshot(JsonObject meta, Map<String, JsonObject> groupSnapshots,
+                                         Map<String, JsonObject> userSnapshots) {
+        try {
+            DataStore store = store();
+
+            if (!store.put(META_COLLECTION, "global", meta)) {
+                NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", META_COLLECTION, "global");
             }
+
+            // Groups — write current groups, then delete any stored group no longer present.
+            for (Map.Entry<String, JsonObject> e : groupSnapshots.entrySet()) {
+                if (!store.put(GROUP_COLLECTION, e.getKey(), e.getValue())) {
+                    NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", GROUP_COLLECTION, e.getKey());
+                }
+            }
+            for (String existingId : store.getAll(GROUP_COLLECTION).keySet()) {
+                if (!groupSnapshots.containsKey(existingId)) {
+                    store.delete(GROUP_COLLECTION, existingId);
+                }
+            }
+
+            // Users — same replace-by-diff approach.
+            for (Map.Entry<String, JsonObject> e : userSnapshots.entrySet()) {
+                if (!store.put(USER_COLLECTION, e.getKey(), e.getValue())) {
+                    NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Failed to persist {}/{} to storage - this change may be lost on restart.", USER_COLLECTION, e.getKey());
+                }
+            }
+            for (String existingId : store.getAll(USER_COLLECTION).keySet()) {
+                if (!userSnapshots.containsKey(existingId)) {
+                    store.delete(USER_COLLECTION, existingId);
+                }
+            }
+            NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Saved permission state: {} group(s), {} user(s)",
+                    groupSnapshots.size(), userSnapshots.size());
+        } catch (Exception e) {
+            NeoLog.error(LOGGER, LogCategory.PERMISSIONS, "Background permission save failed: {}", e.getMessage(), e);
         }
-        NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Saved permission state: {} group(s), {} user(s)",
-                currentGroupNames.size(), currentUserIds.size());
     }
 
     public static void load(PermissionManager manager) throws IOException {
@@ -246,7 +280,16 @@ public class PermissionStorage {
         }
         if (g.has("conditions") && g.get("conditions").isJsonObject()) {
             for (Map.Entry<String, JsonElement> ce : g.getAsJsonObject("conditions").entrySet()) {
-                if (!ce.getValue().isJsonNull()) group.setCondition(ce.getKey(), ce.getValue().getAsString());
+                if (ce.getValue().isJsonNull()) continue;
+                String conditionExpr = ce.getValue().getAsString();
+                String validationError = PermissionConditionManager.getInstance().validate(conditionExpr);
+                if (validationError != null) {
+                    NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,
+                        "Rejecting malformed permission condition on group '{}' node '{}': '{}' ({})",
+                        group.getName(), ce.getKey(), conditionExpr, validationError);
+                    continue;
+                }
+                group.setCondition(ce.getKey(), conditionExpr);
             }
         }
         if (g.has("meta") && g.get("meta").isJsonObject()) {
@@ -322,7 +365,16 @@ public class PermissionStorage {
         }
         if (u.has("conditions") && u.get("conditions").isJsonObject()) {
             for (Map.Entry<String, JsonElement> ce : u.getAsJsonObject("conditions").entrySet()) {
-                if (!ce.getValue().isJsonNull()) user.setCondition(ce.getKey(), ce.getValue().getAsString());
+                if (ce.getValue().isJsonNull()) continue;
+                String conditionExpr = ce.getValue().getAsString();
+                String validationError = PermissionConditionManager.getInstance().validate(conditionExpr);
+                if (validationError != null) {
+                    NeoLog.warn(LOGGER, LogCategory.PERMISSIONS,
+                        "Rejecting malformed permission condition on user '{}' node '{}': '{}' ({})",
+                        user.getUuid(), ce.getKey(), conditionExpr, validationError);
+                    continue;
+                }
+                user.setCondition(ce.getKey(), conditionExpr);
             }
         }
         return user;
@@ -385,12 +437,5 @@ public class PermissionStorage {
             NeoLog.info(LOGGER, LogCategory.PERMISSIONS, "PermissionStorage: migrated {} user(s) from legacy files into the '{}' storage backend.",
                 migratedUsers, StorageManager.getInstance().getActiveType());
         }
-    }
-
-    // --- PATCH: Add method to check permission for a user (strict, no OP fallback) ---
-    // Strict permission check using PermissionManager logic (no OP fallback)
-    public static boolean hasPermission(PermissionManager manager, UUID uuid, String permission) {
-        // Use the PermissionManager's hasPermission logic (which includes user, group, inheritance, wildcards)
-        return manager.hasPermission(uuid, permission);
     }
 }

@@ -29,7 +29,7 @@ import java.util.UUID;
  *   /npcshop removeitem <shopId> <index>
  *   /npcshop list                                — list all NPC shops
  *   /npcshop info <shopId>                       — info about one shop
- *   /npcshop reload                              — reload npc_shops.json
+ *   /npcshop reload                              - reload from the configured storage backend
  *   /npcshop respawn <shopId>                    — re-summon a lost NPC entity
  *   /npcshop entitytype <shopId> <entityType> <ai> — change entity type / AI mode (respawns it)
  * </pre>
