@@ -174,7 +174,8 @@ public class PlayerEndpoint implements HttpHandler {
             
             if (response.has("error")) {
                 String errorMsg = response.get("error").getAsString();
-                if (errorMsg.equals("Player not found") || errorMsg.equals("Endpoint not found")) {
+                if (errorMsg.equals("Player not found") || errorMsg.equals("Endpoint not found")
+                        || errorMsg.equals("Player not found or offline")) {
                     sendResponse(exchange, 404, response.toString());
                 } else {
                     sendResponse(exchange, 500, response.toString());

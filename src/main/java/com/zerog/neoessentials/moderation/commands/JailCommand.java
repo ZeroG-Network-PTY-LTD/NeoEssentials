@@ -299,7 +299,7 @@ public class JailCommand {
             // Enforce requireJailLocation config: must have at least one jail location set
             boolean requireJailLocation = com.zerog.neoessentials.config.ConfigManager.isRequireJailLocationEnabled();
             if (requireJailLocation && jailManager.getAllJailLocations().isEmpty()) {
-                source.sendFailure(MessageUtil.error("No jail locations are set. Please set a jail location before jailing players."));
+                source.sendFailure(MessageUtil.error("commands.neoessentials.jail.no_locations"));
                 return 0;
             }
             // Check if jail exists
