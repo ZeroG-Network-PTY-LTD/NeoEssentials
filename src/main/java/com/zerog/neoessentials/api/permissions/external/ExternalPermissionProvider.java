@@ -184,42 +184,4 @@ public class ExternalPermissionProvider {
             "neoessentials.teleport.misc.*"
         );
     }
-    
-    /**
-     * Export all permissions in a format suitable for PermissionsEX.
-     * This generates a complete list that can be imported into PermissionsEX.
-     * 
-     * @return Formatted string for PermissionsEX import
-     */
-    //noinspection unused
-    @SuppressWarnings("unused")
-    public static String exportForPermissionsEX() {
-        StringBuilder sb = new StringBuilder();
-        
-        sb.append("# NeoEssentials Permissions for PermissionsEX\n");
-        sb.append("# Generated automatically - copy these permissions into your PermissionsEX configuration\n");
-        sb.append("# Total permissions: ").append(getAllNeoEssentialsPermissions().size()).append("\n\n");
-        
-        // Group permissions by category
-        String[] categories = {"teleport", "economy", "kits", "chat", "utility", "admin"};
-        
-        for (String category : categories) {
-            List<String> categoryPerms = getPermissionsByCategory(category);
-            if (!categoryPerms.isEmpty()) {
-                sb.append("# ").append(category.toUpperCase()).append(" PERMISSIONS (").append(categoryPerms.size()).append(")\n");
-                for (String perm : categoryPerms) {
-                    sb.append(perm).append("\n");
-                }
-                sb.append("\n");
-            }
-        }
-        
-        // Add wildcard permissions
-        sb.append("# WILDCARD PERMISSIONS\n");
-        for (String wildcard : getWildcardPermissions()) {
-            sb.append(wildcard).append("\n");
-        }
-        
-        return sb.toString();
-    }
 }
