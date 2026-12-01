@@ -1,11 +1,17 @@
 package com.zerog.neoessentials.integrations;
 
+import java.util.regex.Pattern;
+
 /**
  * Shared text sanitization for player-supplied content relayed to Discord by any
  * {@link ChatIntegrationAdapter} implementation (SDLink, Mc2Discord, DCIntegration, Webhook).
  */
 public final class DiscordTextSanitizer {
     private DiscordTextSanitizer() {}
+
+    /** Matches a Discord user/role mention (e.g. {@code <@123>}, {@code <@&123>}). Precompiled
+     * once rather than re-compiled on every {@link #sanitizeMentions} call. */
+    private static final Pattern MENTION_PATTERN = Pattern.compile("<(@[!&]?\\d+)>");
 
     /**
      * Conservative cap for a chunk of player-supplied text (chat message, mute/AFK reason,
@@ -40,10 +46,10 @@ public final class DiscordTextSanitizer {
      */
     public static String sanitizeMentions(String text) {
         if (text == null || text.isEmpty()) return text;
-        return text
+        String withoutGlobalMentions = text
             .replace("@everyone", "@​everyone")
-            .replace("@here", "@​here")
-            .replaceAll("<(@[!&]?\\d+)>", "<​$1>");
+            .replace("@here", "@​here");
+        return MENTION_PATTERN.matcher(withoutGlobalMentions).replaceAll("<​$1>");
     }
 
     /**

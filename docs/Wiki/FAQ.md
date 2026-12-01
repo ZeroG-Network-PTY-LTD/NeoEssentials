@@ -14,10 +14,10 @@ tablist customization, leaderboards, and a built-in web dashboard. It is the kin
 EssentialsX covers on Bukkit/Spigot, but for NeoForge.
 
 **Is there a Fabric or Forge (non-Neo) version?**
-Not from this project. There are three development branches, one per supported Minecraft minor line:
-`1.21.x` (the primary branch, Minecraft 1.21.1 to 1.21.10), `26.1.x` (Minecraft 26.1 to 26.1.2), and
-`26.2.x` (Minecraft 26.2). A single jar can't work across those API boundaries, so features are ported
-between branches by hand and can drift out of sync.
+Not from this project. There are four development branches, one per supported Minecraft minor line:
+`1.21.x` (the primary branch, Minecraft 1.21.1 to 1.21.10), `26.1.x` (Minecraft 26.1 to 26.1.2),
+`26.2.x` (Minecraft 26.2), and `26.3.x`. A single jar can't work across those API boundaries, so
+features are ported between branches by hand and can drift out of sync.
 
 **Where do I report bugs or ask questions?**
 On the Discord server linked on the [Wiki Home](Home).

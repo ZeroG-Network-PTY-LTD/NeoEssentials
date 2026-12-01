@@ -1273,7 +1273,13 @@ public class PlayerEndpoint implements HttpHandler {
             || path.startsWith("/api/player/inventory/")
             || path.startsWith("/api/player/status/")
             || path.startsWith("/api/player/xp/")
-            || path.startsWith("/api/player/achievements/");
+            || path.startsWith("/api/player/achievements/")
+            || path.startsWith("/api/player/homes/")
+            || path.startsWith("/api/player/health/")
+            || path.startsWith("/api/player/stats/")
+            || path.startsWith("/api/player/lookup/")
+            || path.startsWith("/api/player/ptime/")
+            || path.startsWith("/api/player/pweather/");
     }
 
     /**

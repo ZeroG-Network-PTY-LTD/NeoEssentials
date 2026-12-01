@@ -95,7 +95,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean hasAccount(UUID playerId) {
         // Check if player has a balance in EconomyManager's cache
-        return EconomyManager.getInstance().getAllBalances().containsKey(playerId);
+        return EconomyManager.getInstance().hasAccount(playerId);
     }
 
     @Override
