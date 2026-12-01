@@ -1,5 +1,6 @@
 package com.zerog.neoessentials.permissions;
 
+import java.lang.reflect.Method;
 import java.util.UUID;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
@@ -18,13 +19,35 @@ public class BukkitSpongeAdapter implements ExternalPermissionAdapter {
     private boolean isBukkit;
     private boolean isSponge;
 
+    // Reflective Class/Method lookups resolved ONCE here in the constructor and cached as
+    // fields, instead of re-running Class.forName()+getMethod() on every single
+    // hasPermission() call like the previous implementation did - matching the sibling
+    // adapters (LuckPermsAdapter, FtbRanksAdapter), which resolve their Class/Method objects
+    // once up front too.
+    private Class<?> bukkitClass;
+    private Method bukkitGetPlayerMethod;
+    private Method bukkitHasPermissionMethod;
+
+    private Class<?> spongeClass;
+    private Method spongeServerMethod;
+    private Method spongePlayerMethod;
+    private Method spongeSubjectMethod;
+    private Method spongeHasPermissionMethod;
+
     public BukkitSpongeAdapter() {
         boolean found = false;
         try {
             // Try Bukkit
-            Class<?> bukkitClass = Class.forName("org.bukkit.Bukkit");
+            bukkitClass = Class.forName("org.bukkit.Bukkit");
             pluginManager = bukkitClass.getMethod("getPluginManager").invoke(null);
             pluginManagerClass = Class.forName("org.bukkit.plugin.PluginManager");
+            bukkitGetPlayerMethod = bukkitClass.getMethod("getPlayer", UUID.class);
+            // Bukkit.getPlayer(UUID) is declared to return the org.bukkit.entity.Player
+            // interface, so hasPermission can be resolved from that interface type directly -
+            // no need for the actual (server-implementation-specific) runtime class of the
+            // returned object.
+            Class<?> bukkitPlayerClass = Class.forName("org.bukkit.entity.Player");
+            bukkitHasPermissionMethod = bukkitPlayerClass.getMethod("hasPermission", String.class);
             isBukkit = true;
             found = true;
             NeoLog.info(LOGGER, LogCategory.PERMISSIONS, "Bukkit API detected for permissions.");
@@ -32,9 +55,15 @@ public class BukkitSpongeAdapter implements ExternalPermissionAdapter {
             // Not Bukkit, try Sponge
             NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Bukkit API not present, probing for Sponge", e);
             try {
-                Class<?> spongeClass = Class.forName("org.spongepowered.api.Sponge");
-                pluginManager = spongeClass.getMethod("server").invoke(null);
+                spongeClass = Class.forName("org.spongepowered.api.Sponge");
+                spongeServerMethod = spongeClass.getMethod("server");
+                pluginManager = spongeServerMethod.invoke(null);
                 pluginManagerClass = Class.forName("org.spongepowered.api.Server");
+                spongePlayerMethod = pluginManagerClass.getMethod("player", UUID.class);
+                Class<?> spongePlayerClass = Class.forName("org.spongepowered.api.entity.living.player.server.ServerPlayer");
+                spongeSubjectMethod = spongePlayerClass.getMethod("subject");
+                Class<?> spongeSubjectClass = Class.forName("org.spongepowered.api.service.permission.Subject");
+                spongeHasPermissionMethod = spongeSubjectClass.getMethod("hasPermission", String.class);
                 isSponge = true;
                 found = true;
                 NeoLog.info(LOGGER, LogCategory.PERMISSIONS, "Sponge API detected for permissions.");
@@ -52,21 +81,19 @@ public class BukkitSpongeAdapter implements ExternalPermissionAdapter {
         try {
             if (isBukkit) {
                 // Bukkit: get player by UUID, then hasPermission
-                Class<?> bukkitClass = Class.forName("org.bukkit.Bukkit");
-                Object player = bukkitClass.getMethod("getPlayer", UUID.class).invoke(null, uuid);
+                Object player = bukkitGetPlayerMethod.invoke(null, uuid);
                 if (player != null) {
-                    boolean result = (boolean) player.getClass().getMethod("hasPermission", String.class).invoke(player, permission);
+                    boolean result = (boolean) bukkitHasPermissionMethod.invoke(player, permission);
                     NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Bukkit permission check: player={}, permission={}, result={}", uuid, permission, result);
                     return result;
                 }
             } else if (isSponge) {
                 // Sponge: get player by UUID, then hasPermission
-                Class<?> spongeClass = Class.forName("org.spongepowered.api.Sponge");
-                Object server = spongeClass.getMethod("server").invoke(null);
-                Object player = server.getClass().getMethod("player", UUID.class).invoke(server, uuid);
+                Object server = pluginManager;
+                Object player = spongePlayerMethod.invoke(server, uuid);
                 if (player != null) {
-                    Object subject = player.getClass().getMethod("subject").invoke(player);
-                    boolean result = (boolean) subject.getClass().getMethod("hasPermission", String.class).invoke(subject, permission);
+                    Object subject = spongeSubjectMethod.invoke(player);
+                    boolean result = (boolean) spongeHasPermissionMethod.invoke(subject, permission);
                     NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Sponge permission check: player={}, permission={}, result={}", uuid, permission, result);
                     return result;
                 }

@@ -346,7 +346,27 @@ public class DashboardAPI {
                                         // other "isWrite -> authAdmin = true" promotion below, that
                                         // would hand them a path to self-promote to full ADMIN.
                                         reqPath.equals("/api/users") || reqPath.startsWith("/api/users/") ||
-                                        reqPath.equals("/api/apikeys") || reqPath.startsWith("/api/apikeys/");
+                                        reqPath.equals("/api/apikeys") || reqPath.startsWith("/api/apikeys/") ||
+                                        // /api/player/sudo runs an arbitrary command at the TARGET
+                                        // player's own permission level (PlayerStateCommands.runSudoAdmin),
+                                        // so a tab-write grant on "players" alone could let a CUSTOM
+                                        // user self-escalate by targeting an online op.
+                                        reqPath.startsWith("/api/player/sudo") ||
+                                        // /api/admin covers stop/restart/reload/save/broadcast - destructive
+                                        // server-lifecycle actions the endpoint's own comment already
+                                        // calls admin-only; a tab-write grant on "admin" must not be
+                                        // enough on its own. /api/admin/status is excluded since it is
+                                        // read-only (AdminEndpoint never gates it on auth-admin) and a
+                                        // CUSTOM user's read-tab grant on "admin" should still see it.
+                                        (reqPath.startsWith("/api/admin") && !reqPath.equals("/api/admin/status")) ||
+                                        // /api/permissions mutates group/user permission grants, the
+                                        // same self-escalation risk already called out for /api/users
+                                        // and /api/apikeys above.
+                                        reqPath.equals("/api/permissions") || reqPath.startsWith("/api/permissions/") ||
+                                        // /api/warps/players/* is documented as admin-only (deletes
+                                        // other players' private warps); a tab-write grant on "warps"
+                                        // must not be enough to reach it.
+                                        reqPath.startsWith("/api/warps/players");
 
                                     boolean tabAllowed = false;
                                     if (!trulyAdminOnly) {

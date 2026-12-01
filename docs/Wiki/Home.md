@@ -65,6 +65,8 @@ Welcome to the official documentation hub for **NeoEssentials v1.0.7** — a com
 | **LuckPerms** | External permission management (auto-detected) |
 | **FTB Ranks** | Alternative external permission management |
 | **Simple Discord Link** | Discord ↔ Minecraft auth and chat relay |
+| **Mc2Discord** | Discord ↔ Minecraft chat relay (auto-detected) |
+| **FTB Teams** | Team-based chat channel, so teammates can talk without a dedicated party/team system (auto-detected) |
 
 All optional — NeoEssentials runs fully standalone without any of them.
 
