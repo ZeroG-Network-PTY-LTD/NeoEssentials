@@ -130,21 +130,6 @@ public class VaultManager {
         NeoLog.info(LOGGER, LogCategory.GENERAL, "[VaultAPI] Vault API shut down.");
     }
 
-    /** Convenience accessor — economy (may be empty if disabled). */
-    public static java.util.Optional<com.zerog.neoessentials.vault.api.VaultEconomy> getEconomy() {
-        return VaultServiceRegistry.getInstance().getEconomy();
-    }
-
-    /** Convenience accessor — permission. */
-    public static java.util.Optional<com.zerog.neoessentials.vault.api.VaultPermission> getPermission() {
-        return VaultServiceRegistry.getInstance().getPermission();
-    }
-
-    /** Convenience accessor — chat metadata. */
-    public static java.util.Optional<com.zerog.neoessentials.vault.api.VaultChat> getChat() {
-        return VaultServiceRegistry.getInstance().getChat();
-    }
-
     private VaultManager() {}
 }
 

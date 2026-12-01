@@ -358,6 +358,14 @@ public class EconomyManager {
     }
 
     /**
+     * O(1) existence check against the balance cache directly, without allocating a copy
+     * of every player's balance like {@code getAllBalances().containsKey(...)} would.
+     */
+    public boolean hasAccount(UUID player) {
+        return balancesCache.containsKey(player);
+    }
+
+    /**
      * Remove a player's account completely (deletes their balance entry).
      * @return true if the account existed and was removed, false if it didn't exist.
      */

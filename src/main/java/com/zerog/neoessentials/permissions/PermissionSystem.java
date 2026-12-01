@@ -101,6 +101,10 @@ public class PermissionSystem {
                     initialized = true;
                     NeoLog.info(LOGGER, LogCategory.PERMISSIONS,"✓ Permission system initialized with {} (internal groups loaded but NOT USED)", externalAdapter.getName());
                     NeoLog.info(LOGGER, LogCategory.PERMISSIONS,"═══════════════════════════════════════════════════════════");
+
+                    // Emit the compatibility report with the real active adapter so its
+                    // name/version/health actually get reported (previously always passed null).
+                    AdapterCompatibilityChecker.generateReport(externalAdapter);
                     return;
                 }
 
