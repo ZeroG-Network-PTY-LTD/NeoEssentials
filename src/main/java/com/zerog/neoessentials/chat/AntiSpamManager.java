@@ -51,6 +51,14 @@ public class AntiSpamManager {
         return instance;
     }
 
+    /** Evicts a logging-out player's in-memory spam-tracking state so it doesn't grow for the
+     *  whole server uptime. */
+    public void onPlayerQuit(UUID uuid) {
+        lastMessages.remove(uuid);
+        lastMessageTimes.remove(uuid);
+        rateTrackers.remove(uuid);
+    }
+
     /**
      * Filter a message through all enabled anti-spam filters.
      * Returns filtered message or null if message should be blocked.

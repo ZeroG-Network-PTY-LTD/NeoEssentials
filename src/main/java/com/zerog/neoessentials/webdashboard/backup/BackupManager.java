@@ -230,12 +230,21 @@ public class BackupManager {
                     zis.closeEntry();
                     continue;
                 }
-                Path target = Path.of(entryName);
-                // Safety: only allow entries that start with a known target prefix
-                boolean safe = TARGET_PATHS.keySet().stream()
-                    .anyMatch(k -> entryName.startsWith(k + "/") || entryName.startsWith(TARGET_PATHS.get(k)));
-                if (!safe) {
+                // Safety: only allow entries that start with a known target prefix, and resolve
+                // the entry against that target's base directory to reject Zip Slip entries
+                // (e.g. "configs/../../../outside") that would otherwise escape it via "..".
+                String matchedKey = TARGET_PATHS.keySet().stream()
+                    .filter(k -> entryName.startsWith(k + "/") || entryName.startsWith(TARGET_PATHS.get(k)))
+                    .findFirst().orElse(null);
+                if (matchedKey == null) {
                     LOGGER.warn("[Backup] Skipping unsafe entry '{}'", entryName);
+                    zis.closeEntry();
+                    continue;
+                }
+                Path baseDir = Path.of(matchedKey).toAbsolutePath().normalize();
+                Path target = Path.of(entryName).toAbsolutePath().normalize();
+                if (!target.startsWith(baseDir)) {
+                    LOGGER.warn("[Backup] Skipping unsafe entry '{}' (resolves outside of '{}')", entryName, baseDir);
                     zis.closeEntry();
                     continue;
                 }

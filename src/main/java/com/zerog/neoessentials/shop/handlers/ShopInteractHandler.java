@@ -57,6 +57,12 @@ public class ShopInteractHandler {
         return true;
     }
 
+    /** Evicts a logging-out player's shop-interaction cooldown entry so it doesn't grow for
+     *  the whole server uptime. */
+    public static void onPlayerQuit(java.util.UUID uuid) {
+        lastInteractionMs.remove(uuid);
+    }
+
     // ── Right-click = BUY ─────────────────────────────────────────────────────
 
     @SubscribeEvent(priority = EventPriority.HIGH)

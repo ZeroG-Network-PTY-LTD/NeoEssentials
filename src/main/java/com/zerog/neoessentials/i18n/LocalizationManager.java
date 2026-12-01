@@ -247,14 +247,6 @@ public class LocalizationManager {
         defaultTranslations.put("server.version", "Version");
         defaultTranslations.put("server.worlds", "Worlds");
         
-        // Database browser
-        defaultTranslations.put("database.list", "Databases");
-        defaultTranslations.put("database.tables", "Tables");
-        defaultTranslations.put("database.query", "Query");
-        defaultTranslations.put("database.export", "Export");
-        defaultTranslations.put("database.rows", "Rows");
-        defaultTranslations.put("database.schema", "Schema");
-        
         // Log viewer
         defaultTranslations.put("logs.viewer", "Log Viewer");
         defaultTranslations.put("logs.level", "Log Level");

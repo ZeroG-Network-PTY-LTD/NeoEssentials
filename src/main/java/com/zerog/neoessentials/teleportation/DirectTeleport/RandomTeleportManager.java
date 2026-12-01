@@ -118,12 +118,12 @@ public class RandomTeleportManager {
                                     cooldowns.put(player.getUUID(), System.currentTimeMillis());
                                     player.sendSystemMessage(MessageUtil.success(
                                             "commands.neoessentials.teleport.misc.tpr_success",
-                                            String.valueOf((int) loc.getX()),
-                                            String.valueOf((int) loc.getY()),
-                                            String.valueOf((int) loc.getZ())));
+                                            String.valueOf((int) Math.floor(loc.getX())),
+                                            String.valueOf((int) Math.floor(loc.getY())),
+                                            String.valueOf((int) Math.floor(loc.getZ()))));
                                     NeoLog.info(LOGGER, LogCategory.TELEPORTATION, "Player {} randomly teleported to ({}, {}, {}) in {}",
                                             player.getName().getString(),
-                                            (int) loc.getX(), (int) loc.getY(), (int) loc.getZ(),
+                                            (int) Math.floor(loc.getX()), (int) Math.floor(loc.getY()), (int) Math.floor(loc.getZ()),
                                             loc.getWorldName());
                                     result.complete(true);
 
@@ -200,12 +200,12 @@ public class RandomTeleportManager {
                                     cooldowns.put(player.getUUID(), System.currentTimeMillis());
                                     player.sendSystemMessage(MessageUtil.success(
                                             "commands.neoessentials.teleport.misc.tpr_success",
-                                            String.valueOf((int) loc.getX()),
-                                            String.valueOf((int) loc.getY()),
-                                            String.valueOf((int) loc.getZ())));
+                                            String.valueOf((int) Math.floor(loc.getX())),
+                                            String.valueOf((int) Math.floor(loc.getY())),
+                                            String.valueOf((int) Math.floor(loc.getZ()))));
                                     NeoLog.info(LOGGER, LogCategory.TELEPORTATION, "Player {} randomly teleported into biome {} at ({}, {}, {})",
                                             player.getName().getString(), biomeKey.location(),
-                                            (int) loc.getX(), (int) loc.getY(), (int) loc.getZ());
+                                            (int) Math.floor(loc.getX()), (int) Math.floor(loc.getY()), (int) Math.floor(loc.getZ()));
                                     result.complete(true);
                                 } else {
                                     player.sendSystemMessage(MessageUtil.error(

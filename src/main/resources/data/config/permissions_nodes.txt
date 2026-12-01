@@ -280,18 +280,10 @@ neoessentials.chat.badge - Use chat badges (default: false)
 neoessentials.chat.badge.admin - Use admin badge (default: false)
 neoessentials.chat.badge.staff - Use staff badge (default: false)
 neoessentials.chat.badge.custom - Use custom badges (default: false)
-neoessentials.chat.anti-spam - Exempt from anti-spam (default: false)
-neoessentials.chat.anti-caps - Exempt from anti-caps (default: false)
-neoessentials.chat.anti-link - Exempt from anti-link (default: false)
-neoessentials.chat.anti-repeat - Exempt from anti-repeat (default: false)
-neoessentials.chat.anti-ad - Exempt from anti-advertising (default: false)
-neoessentials.chat.anti-unicode - Exempt from anti-unicode (default: false)
-neoessentials.chat.anti-unicode.bypass - Bypass anti-unicode (default: false)
-neoessentials.chat.anti-spam.bypass - Bypass anti-spam (default: false)
-neoessentials.chat.anti-caps.bypass - Bypass anti-caps (default: false)
-neoessentials.chat.anti-link.bypass - Bypass anti-link (default: false)
-neoessentials.chat.anti-repeat.bypass - Bypass anti-repeat (default: false)
-neoessentials.chat.anti-ad.bypass - Bypass anti-advertising (default: false)
+neoessentials.chat.spam.bypass - Bypass anti-spam (default: false)
+neoessentials.chat.caps.bypass - Bypass anti-caps (default: false)
+neoessentials.chat.links.bypass - Bypass anti-link (default: false)
+neoessentials.chat.repeat.bypass - Bypass anti-repeat (default: false)
 
 ## ═══════════════════════════════════════════════════════════
 ## AFK SYSTEM PERMISSIONS
@@ -454,8 +446,6 @@ neoessentials.dashboard.access - Basic dashboard access (login ability) (default
 neoessentials.dashboard.admin - Full dashboard administration (default: false)
 neoessentials.dashboard.moderator - Dashboard moderator access (default: false)
 neoessentials.dashboard.view - View dashboard statistics (default: false)
-neoessentials.dashboard.players - View/manage players (default: false)
-neoessentials.dashboard.commands - Execute commands via dashboard (default: false)
 
 # Dashboard Administration
 neoessentials.dashboard.admin.restart - Restart server via dashboard (default: false)
@@ -654,8 +644,6 @@ neoessentials.dashboard.access - Dashboard access
 neoessentials.dashboard.admin - Dashboard admin
 neoessentials.dashboard.moderator - Dashboard moderator
 neoessentials.dashboard.view - View dashboard
-neoessentials.dashboard.players - Manage players
-neoessentials.dashboard.commands - Execute commands
 
 # All utility commands are strictly permission-locked.
 # Wildcard: neoessentials.utility.*
