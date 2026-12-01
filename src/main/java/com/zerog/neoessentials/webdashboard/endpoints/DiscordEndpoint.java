@@ -120,7 +120,7 @@ public class DiscordEndpoint implements HttpHandler {
         if (query != null) {
             for (String param : query.split("&")) {
                 if (param.startsWith("limit=")) {
-                    try { limit = Integer.parseInt(param.substring(6)); } catch (NumberFormatException e) {
+                    try { limit = Math.max(0, Integer.parseInt(param.substring(6))); } catch (NumberFormatException e) {
                         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Invalid limit query param '{}', using default", param, e);
                     }
                 }

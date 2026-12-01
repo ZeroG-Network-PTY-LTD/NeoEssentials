@@ -249,7 +249,14 @@ public class PvpManager {
         loadGlobalState();
         optedOutCache.clear();
         firstSeenCache.clear();
+        lastNotifyCache.clear();
         loadPlayerStates();
         NeoLog.info(LOGGER, LogCategory.GENERAL, "[PvP] PvP system reloaded: global={}", globalPvpEnabled);
+    }
+
+    /** Evicts the in-memory "PvP is disabled" notify-cooldown entry for a logging-out player,
+     *  so it doesn't grow for the whole server uptime. */
+    public void onPlayerQuit(UUID uuid) {
+        lastNotifyCache.remove(uuid);
     }
 }

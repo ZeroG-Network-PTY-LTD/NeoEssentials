@@ -437,7 +437,7 @@ public class DashboardAPI {
     private void registerEndpoints() {
         // Register authentication endpoints (no auth required)
         // AuthenticationHandler supports password-based, Minecraft, and Discord OAuth auth
-        apiServer.createContext("/api/auth", new AuthenticationHandler());
+        apiServer.createContext("/api/auth", withAuth(new AuthenticationHandler(), false));
 
 
         // Register API endpoint handlers with authentication middleware

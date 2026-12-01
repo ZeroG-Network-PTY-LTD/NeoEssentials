@@ -12,6 +12,8 @@
   "currencyName": "coins",
   // Plural currency name
   "currencyNamePlural": "coins",
+  // Balance given to a player the first time an economy account is created for them
+  "startingBalance": 100.0,
   // Maximum balance a player can hold (999999999.99 = ~1 billion)
   "maxBalance": 999999999.99,
   // Global tax percentage on all transfers (0.0 = no tax)

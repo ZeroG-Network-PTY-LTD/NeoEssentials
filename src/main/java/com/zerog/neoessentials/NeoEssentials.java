@@ -360,20 +360,6 @@ public class NeoEssentials {
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "Player tags/badges module is disabled via config, skipping badge image loading.");
             }
 
-            // Initialize resource pack system (Phase 3)
-            if (com.zerog.neoessentials.config.ConfigManager.isResourcePacksModuleEnabled()) {
-                try {
-                    NeoLog.info(LOGGER, LogCategory.GENERAL, "⚙ Initializing resource pack system...");
-                    com.zerog.neoessentials.resourcepack.ResourcePackManager.getInstance().initialize();
-                    NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Resource pack system initialized");
-                } catch (Exception e) {
-                    LOGGER.warn("⚠ Failed to initialize resource pack system: {}", e.getMessage());
-                    // Non-critical, continue
-                }
-            } else {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "Resource pack module is disabled via config, skipping resource pack system.");
-            }
-
             // Display manager registry diagnostics
             try {
                 String diagnosticReport = ManagerRegistry.getInstance().generateDiagnosticReport();
@@ -667,6 +653,24 @@ public class NeoEssentials {
                 com.zerog.neoessentials.teleportation.TeleportRequests.TeleportRequestManager.getInstance().shutdown();
             } catch (Exception e) {
                 LOGGER.error("Failed to shutdown Teleport Request Manager", e);
+            }
+
+            // Shutdown Task Manager - flushes any debounced tasks.json/execution_history.json save
+            try {
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Task Manager...");
+                com.zerog.neoessentials.scheduler.TaskManager.getInstance().shutdown();
+            } catch (Exception e) {
+                LOGGER.error("Failed to shutdown Task Manager", e);
+            }
+
+            // Shutdown the storage backend - flushes any still-pending debounced
+            // JsonFileDataStore writes (see JsonFileDataStore.close()) so nothing queued in
+            // the last debounce window is lost.
+            try {
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down storage backend...");
+                com.zerog.neoessentials.storage.StorageManager.getInstance().shutdown();
+            } catch (Exception e) {
+                LOGGER.error("Failed to shutdown storage backend", e);
             }
 
             NeoLog.info(LOGGER, LogCategory.GENERAL, "════════════════════════════════════════════════════════════════");

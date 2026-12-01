@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
+import com.zerog.neoessentials.webdashboard.security.ConfigSecretCipher;
 
 import java.io.File;
 import java.io.FileReader;
@@ -121,10 +122,20 @@ public class CloudProviderManager {
                 for (String providerName : tokensObj.keySet()) {
                     JsonObject tokenObj = tokensObj.getAsJsonObject(providerName);
 
+                    // accessToken/refreshToken are stored encrypted (see saveTokens()); decrypt
+                    // them here, falling back to the raw stored value if it's leftover plaintext
+                    // from before encryption was added, same convention as ConfigManager's
+                    // externalDashboard token field.
+                    String storedAccessToken = tokenObj.get("accessToken").getAsString();
+                    String decryptedAccessToken = ConfigSecretCipher.decrypt(storedAccessToken);
+
+                    String storedRefreshToken = tokenObj.has("refreshToken") ? tokenObj.get("refreshToken").getAsString() : null;
+                    String decryptedRefreshToken = storedRefreshToken != null ? ConfigSecretCipher.decrypt(storedRefreshToken) : null;
+
                     CloudProviderToken token = new CloudProviderToken(
                         tokenObj.get("provider").getAsString(),
-                        tokenObj.get("accessToken").getAsString(),
-                        tokenObj.has("refreshToken") ? tokenObj.get("refreshToken").getAsString() : null,
+                        decryptedAccessToken != null ? decryptedAccessToken : storedAccessToken,
+                        storedRefreshToken != null ? (decryptedRefreshToken != null ? decryptedRefreshToken : storedRefreshToken) : null,
                         tokenObj.get("expiresAt").getAsLong()
                     );
 
@@ -160,9 +171,9 @@ public class CloudProviderManager {
                 JsonObject tokenObj = new JsonObject();
 
                 tokenObj.addProperty("provider", token.getProviderName());
-                tokenObj.addProperty("accessToken", token.getAccessToken());
+                tokenObj.addProperty("accessToken", ConfigSecretCipher.encrypt(token.getAccessToken()));
                 if (token.getRefreshToken() != null) {
-                    tokenObj.addProperty("refreshToken", token.getRefreshToken());
+                    tokenObj.addProperty("refreshToken", ConfigSecretCipher.encrypt(token.getRefreshToken()));
                 }
                 tokenObj.addProperty("expiresAt", token.getExpiresAt());
 
