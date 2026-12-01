@@ -479,6 +479,15 @@ public class SpawnManager {
         }
     }
     
+    /**
+     * Evict a disconnecting player's cooldown timestamp. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise this map grows with every player who
+     * ever used /spawn, for the whole server uptime.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        lastSpawnTimestamps.remove(playerId);
+    }
+
     // Configuration getters/setters
     public int getTeleportDelay() { return teleportDelay; }
     public void setTeleportDelay(int delay) { this.teleportDelay = Math.max(0, delay); }

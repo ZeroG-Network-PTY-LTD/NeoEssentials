@@ -874,26 +874,27 @@ public class PlayerDataCollector {
                                     }
                                 }
 
+                                // Parse the .dat file's NBT once and reuse it below for both the
+                                // username fallback and the gamemode lookup, instead of calling
+                                // NbtIo.readCompressed() on the same file twice per iteration.
+                                CompoundTag playerData = null;
+                                try {
+                                    playerData = NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+                                } catch (Exception e) {
+                                    NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Could not read NBT for {}: {}", uuid, e.getMessage());
+                                }
+
                                 // If cache didn't work, try to load from NBT data
-                                if (username == null) {
-                                    try {
-                                        CompoundTag playerData = NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
-                                        @SuppressWarnings("ConstantConditions") // playerData can be null from I/O operations
-                                        boolean hasBukkitData = playerData != null && playerData.contains("bukkit");
-                                        if (hasBukkitData) {
-                                            CompoundTag bukkitData = playerData.getCompound("bukkit");
-                                            if (bukkitData.contains("lastKnownName")) {
-                                                username = bukkitData.getString("lastKnownName");
-                                            }
+                                if (username == null && playerData != null) {
+                                    if (playerData.contains("bukkit")) {
+                                        CompoundTag bukkitData = playerData.getCompound("bukkit");
+                                        if (bukkitData.contains("lastKnownName")) {
+                                            username = bukkitData.getString("lastKnownName");
                                         }
-                                        // Some servers store it differently
-                                        @SuppressWarnings("ConstantConditions") // playerData can be null from I/O operations
-                                        boolean hasLastKnownName = username == null && playerData != null && playerData.contains("lastKnownName");
-                                        if (hasLastKnownName) {
-                                            username = playerData.getString("lastKnownName");
-                                        }
-                                    } catch (Exception e) {
-                                        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Could not load username from NBT for {}: {}", uuid, e.getMessage());
+                                    }
+                                    // Some servers store it differently
+                                    if (username == null && playerData.contains("lastKnownName")) {
+                                        username = playerData.getString("lastKnownName");
                                     }
                                 }
 
@@ -918,11 +919,8 @@ public class PlayerDataCollector {
                                     else playerObj.add("firstJoined", com.google.gson.JsonNull.INSTANCE);
 
                                     String gamemodeName = "SURVIVAL";
-                                    try {
-                                        CompoundTag nbtForGamemode = NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
-                                        if (nbtForGamemode != null) gamemodeName = gameTypeNameFromNbt(nbtForGamemode);
-                                    } catch (Exception e) {
-                                        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Could not read gamemode from NBT for {}: {}", uuid, e.getMessage());
+                                    if (playerData != null) {
+                                        gamemodeName = gameTypeNameFromNbt(playerData);
                                     }
                                     playerObj.addProperty("gamemode", gamemodeName);
 

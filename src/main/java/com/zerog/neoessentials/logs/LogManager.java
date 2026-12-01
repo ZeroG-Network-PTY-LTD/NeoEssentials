@@ -76,25 +76,22 @@ public class LogManager {
             LOGGER.warn("Latest log file does not exist: {}", latestLogPath);
             return Collections.emptyList();
         }
-        
-        try {
-            List<String> allLines = Files.readAllLines(latestLogPath);
-            int totalLines = allLines.size();
-            int startIndex = Math.max(0, totalLines - lineCount);
-            
-            List<LogEntry> entries = new ArrayList<>();
-            for (int i = startIndex; i < totalLines; i++) {
-                LogEntry entry = parseLogLine(allLines.get(i), i + 1);
-                if (entry != null) {
-                    entries.add(entry);
-                }
+
+        // Reads only the trailing portion of the file instead of loading it entirely into
+        // memory - this is polled frequently by the dashboard's live log viewer, and
+        // logs/latest.log can grow to tens/hundreds of MB over a long server uptime. Line
+        // numbers below are relative to this tail window, not absolute file line numbers -
+        // computing true absolute numbers would require a full-file scan, defeating the point.
+        List<String> tailLines = LogTailReader.readLastLines(latestLogPath, lineCount);
+
+        List<LogEntry> entries = new ArrayList<>();
+        for (int i = 0; i < tailLines.size(); i++) {
+            LogEntry entry = parseLogLine(tailLines.get(i), i + 1);
+            if (entry != null) {
+                entries.add(entry);
             }
-            
-            return entries;
-        } catch (IOException e) {
-            LOGGER.error("Failed to tail log file", e);
-            return Collections.emptyList();
         }
+        return entries;
     }
     
     /**

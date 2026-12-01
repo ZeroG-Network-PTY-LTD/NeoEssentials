@@ -1114,10 +1114,20 @@ public class WarpManager {
     public void setAllowOverworldOnly(boolean allow) { this.allowOverworldOnly = allow; }
     
     public int getMaxWarps() { return maxWarps; }
-    public void setMaxWarps(int max) { this.maxWarps = Math.max(1, max); }
+    public void setMaxWarps(int max) { this.maxWarps = Math.max(1, max); saveWarps(); }
     
     public boolean isCaseSensitiveNames() { return caseSensitiveNames; }
     public void setCaseSensitiveNames(boolean caseSensitive) { this.caseSensitiveNames = caseSensitive; }
+
+    /**
+     * Evict a disconnecting player's cooldown timestamps. Called from
+     * PlayerJoinQuitHandler.onPlayerQuit — otherwise these maps grow with every player who
+     * ever used /warp, for the whole server uptime.
+     */
+    public void onPlayerQuit(UUID playerId) {
+        lastWarpSetTimestamps.remove(playerId);
+        lastWarpUseTimestamps.remove(playerId);
+    }
     
     /**
      * Clear all warps (for admin purposes)
