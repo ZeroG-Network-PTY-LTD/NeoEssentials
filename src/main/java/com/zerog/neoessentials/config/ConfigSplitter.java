@@ -60,9 +60,12 @@ public class ConfigSplitter {
         put("commands",      "commands.json");
         put("items",         "items.json");
         put("shop",          "items.json");   // shop.pricing — no dedicated split file, items.json is the closest fit
+        put("spawnmobSettings", "items.json"); // /spawnmob permission-gate/blacklist — closest fit, same as shop above
+        put("crateSettings", "items.json");    // crate permission-gate — closest fit, same as shop above
         put("afk",           "afk.json");
         put("teleportation", "teleportation.json");
         put("moderation",    "moderation.json");
+        put("pvp",           "moderation.json"); // /pvp settings — no dedicated split file, moderation.json is the closest fit
         put("chat",          "chat.json");
         put("tablist",       "tablist.json");
         put("scoreboard",    "scoreboard.json");
@@ -80,8 +83,8 @@ public class ConfigSplitter {
         put("commands.json",      Collections.singletonList("commands"));
         put("chat.json",          Collections.singletonList("chat"));
         put("teleportation.json", Collections.singletonList("teleportation"));
-        put("moderation.json",    Collections.singletonList("moderation"));
-        put("items.json",         List.of("items", "shop"));
+        put("moderation.json",    List.of("moderation", "pvp"));
+        put("items.json",         List.of("items", "shop", "spawnmobSettings", "crateSettings"));
         put("afk.json",           Collections.singletonList("afk"));
         put("security.json",      Collections.singletonList("security"));
         put("tablist.json",       Collections.singletonList("tablist"));
@@ -145,8 +148,15 @@ public class ConfigSplitter {
                                         //       actually shows up in chat (see
                                         //       ConfigManager.patchLegacyNicknameChatDefaults)
         put("teleportation.json", 3);  // v3 — added randomTeleportSettings.prewarmBatchSize (RTP fix)
-        put("moderation.json",    1);
-        put("items.json",         3);  // v3 — added shop.confirmAbove
+        put("moderation.json",    2);  // v2 — added "pvp" section: it was never in FILE_SECTIONS_MAP
+                                        //       at all, same bug class as storage/webDashboard above -
+                                        //       splitting silently dropped the pvp config section, so
+                                        //       ConfigManager.getPvpSection() fell back to code defaults.
+        put("items.json",         4);  // v4 — added "spawnmobSettings" and "crateSettings" sections:
+                                        //       same missing-from-FILE_SECTIONS_MAP bug as above - the
+                                        //       spawnmob blacklist/permission-gate and crate
+                                        //       permission-gate settings were silently dropped on split.
+                                        // v3 — added shop.confirmAbove
                                         // v2 — added "shop" section (shop.pricing — dynamic
                                         //       ChestShop/NPC-shop pricing was implemented
                                         //       and reachable in code but had no discoverable

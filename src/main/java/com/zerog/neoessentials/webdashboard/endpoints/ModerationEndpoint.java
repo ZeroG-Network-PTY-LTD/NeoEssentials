@@ -173,6 +173,7 @@ public class ModerationEndpoint implements HttpHandler {
                 handleRemoveWarn(exchange, lastSegment(path));
 
             } else if ("GET".equals(method) && path.contains("/notes/")) {
+                requireAdmin(exchange);
                 handleNotesForPlayer(exchange, lastSegment(path));
             } else if ("POST".equals(method) && path.endsWith("/note")) {
                 requireAdmin(exchange);
