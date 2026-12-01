@@ -219,7 +219,11 @@ public class EconomyManager {
             return;
         }
         if (!ConfigManager.allowNegativeBalances() && amount.compareTo(BigDecimal.ZERO) < 0) amount = BigDecimal.ZERO;
-        BigDecimal maxBalance = BigDecimal.valueOf(ConfigManager.getMaxBalance());
+        // Per-player max-balance override (permission tier / LuckPerms meta) takes precedence
+        // over the flat global config max, same wiring pattern as the sell-multiplier/tax-rate/
+        // pay-limit modifiers already use.
+        BigDecimal maxBalance = com.zerog.neoessentials.economy.compat.EconomyModifierManager
+            .getInstance().getMaxBalance(player);
         if (amount.compareTo(maxBalance) > 0) amount = maxBalance;
 
         NeoLog.debug(LOGGER, LogCategory.ECONOMY, "setBalance: player={}, requestedAmount={}", player, amount);
@@ -253,7 +257,8 @@ public class EconomyManager {
             return false;
         }
 
-        BigDecimal maxBalance = BigDecimal.valueOf(ConfigManager.getMaxBalance());
+        BigDecimal maxBalance = com.zerog.neoessentials.economy.compat.EconomyModifierManager
+            .getInstance().getMaxBalance(player);
         boolean allowNegative = ConfigManager.allowNegativeBalances();
 
         // Atomic read-modify-write using compute()

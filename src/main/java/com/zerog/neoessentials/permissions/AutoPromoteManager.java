@@ -38,6 +38,7 @@ public class AutoPromoteManager {
         tickCounter = 0;
 
         if (!ConfigManager.isPermissionsAutoPromoteEnabled()) return;
+        if (PermissionAPI.isUsingExternal()) return; // Can't write into an external plugin's groups.
 
         PermissionManager manager = PermissionAPI.getManager();
         if (manager == null) return;
