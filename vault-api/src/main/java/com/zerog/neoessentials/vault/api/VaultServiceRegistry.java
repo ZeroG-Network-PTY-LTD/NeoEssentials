@@ -3,10 +3,10 @@ package com.zerog.neoessentials.vault.api;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * NeoEssentials Vault Service Registry.
@@ -52,9 +52,13 @@ public final class VaultServiceRegistry {
 
     // ── Registrations ─────────────────────────────────────────────────────────
 
-    private final List<Registration<VaultEconomy>>    economyProviders    = new ArrayList<>();
-    private final List<Registration<VaultPermission>> permissionProviders = new ArrayList<>();
-    private final List<Registration<VaultChat>>       chatProviders       = new ArrayList<>();
+    // CopyOnWriteArrayList so third-party mods can call registerXxx(...) at any time (per this
+    // class's own contract) while other threads concurrently read via getXxx()/getXxxProviders()
+    // without racing — reads iterate a stable snapshot, writes (add + sort) are synchronized
+    // below so two concurrent registrations can't interleave into an inconsistent order.
+    private final List<Registration<VaultEconomy>>    economyProviders    = new CopyOnWriteArrayList<>();
+    private final List<Registration<VaultPermission>> permissionProviders = new CopyOnWriteArrayList<>();
+    private final List<Registration<VaultChat>>       chatProviders       = new CopyOnWriteArrayList<>();
 
     // ── Economy ───────────────────────────────────────────────────────────────
 
@@ -64,7 +68,7 @@ public final class VaultServiceRegistry {
      * @param priority   the priority (higher wins when multiple are registered)
      * @param registrant the mod id registering this provider
      */
-    public void registerEconomy(VaultEconomy economy, ServicePriority priority, String registrant) {
+    public synchronized void registerEconomy(VaultEconomy economy, ServicePriority priority, String registrant) {
         economyProviders.add(new Registration<>(economy, priority, registrant));
         economyProviders.sort(Comparator.comparingInt((Registration<VaultEconomy> r) -> r.priority.value).reversed());
         LOGGER.info("[VaultAPI] Economy provider registered: {} (priority={}, by={})",
@@ -92,7 +96,7 @@ public final class VaultServiceRegistry {
 
     // ── Permission ────────────────────────────────────────────────────────────
 
-    public void registerPermission(VaultPermission permission, ServicePriority priority, String registrant) {
+    public synchronized void registerPermission(VaultPermission permission, ServicePriority priority, String registrant) {
         permissionProviders.add(new Registration<>(permission, priority, registrant));
         permissionProviders.sort(Comparator.comparingInt((Registration<VaultPermission> r) -> r.priority.value).reversed());
         LOGGER.info("[VaultAPI] Permission provider registered: {} (priority={}, by={})",
@@ -116,7 +120,7 @@ public final class VaultServiceRegistry {
 
     // ── Chat ──────────────────────────────────────────────────────────────────
 
-    public void registerChat(VaultChat chat, ServicePriority priority, String registrant) {
+    public synchronized void registerChat(VaultChat chat, ServicePriority priority, String registrant) {
         chatProviders.add(new Registration<>(chat, priority, registrant));
         chatProviders.sort(Comparator.comparingInt((Registration<VaultChat> r) -> r.priority.value).reversed());
         LOGGER.info("[VaultAPI] Chat provider registered: {} (priority={}, by={})",
@@ -141,7 +145,7 @@ public final class VaultServiceRegistry {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     /** Clear all registrations (called on server stop). */
-    public void clear() {
+    public synchronized void clear() {
         economyProviders.clear();
         permissionProviders.clear();
         chatProviders.clear();

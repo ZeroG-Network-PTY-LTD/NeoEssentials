@@ -16,11 +16,11 @@ economy, moderation, chat, teleportation, kits, permissions, holograms, shops, a
 tablist customization, and a built-in web dashboard — the kind of feature set EssentialsX/Essentials
 covers on Bukkit/Spigot, but for NeoForge.
 
-**Q: Is there a Fabric/Forge (non-Neo) version?**
-Not covered by this repo. There are three dev branches, one per supported Minecraft-minor line —
-`1.21.x` (1.21.1–1.21.11, the primary branch), `26.1.x` (pinned to 26.1–26.1.2), and `26.2.x`
-(pinned to 26.2) — since a single jar can't be binary-compatible across those API boundaries.
-Features get ported over manually between branches, so they can drift out of sync.
+**Is there a Fabric or Forge (non-Neo) version?**
+Not from this project. There are four development branches, one per supported Minecraft minor line:
+`1.21.x` (the primary branch, Minecraft 1.21.1 to 1.21.10), `26.1.x` (Minecraft 26.1 to 26.1.2),
+`26.2.x` (Minecraft 26.2), and `26.3.x`. A single jar can't work across those API boundaries, so
+features are ported between branches by hand and can drift out of sync.
 
 **Q: Where do I report bugs / ask questions?**
 Discord: https://discord.gg/dUGAQF2Mga (per the wiki's Support section).

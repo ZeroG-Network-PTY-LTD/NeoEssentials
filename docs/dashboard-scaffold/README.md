@@ -40,13 +40,15 @@ in via `POST /api/auth/login` to get a session id, which then expires after
 (logs in once, caches the session, re-authenticates on expiry/401), but it
 needs its own dashboard user account to do so:
 
-1. Start the Minecraft server once so the mod bootstraps its default admin
-   account (`admin` / `admin123` — **change this password immediately**,
-   it's meant only to create other accounts).
+1. Start the Minecraft server once so the mod bootstraps its default `admin`
+   account. There is no fixed password: a random temporary password is
+   generated and printed once to the server console log on first boot. Check
+   the console log for it, log in with it, and **change it immediately**
+   on first login.
 2. Log into the mod's own web dashboard (`http://<server-ip>:8080`) as that
    admin, or call the API directly:
    ```
-   POST /api/auth/login          {"username": "admin", "password": "admin123"}
+   POST /api/auth/login          {"username": "admin", "password": "<the generated console password>"}
    POST /api/auth/users          {"username": "dashboard-service", "password": "...", "role": "ADMIN"}
    ```
    Use `role: "MODERATOR"` instead if you don't want this Laravel app able to
