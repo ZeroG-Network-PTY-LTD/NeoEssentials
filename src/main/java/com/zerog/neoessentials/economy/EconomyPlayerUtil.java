@@ -2,7 +2,7 @@ package com.zerog.neoessentials.economy;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import com.mojang.authlib.GameProfile;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,9 +19,21 @@ public class EconomyPlayerUtil {
         // Try online first
         Optional<ServerPlayer> online = getOnlinePlayer(server, name);
         if (online.isPresent()) return Optional.of(online.get().getUUID());
-        // Try offline (GameProfile cache)
+        // Try offline (GameProfile cache) - only trust a cache hit that matches the
+        // requested name exactly, since a cache miss for a never-seen name gets backfilled
+        // below rather than through the profile cache's own fallback.
         net.minecraft.server.players.NameAndId profile = server.services().nameToIdCache().get(name).orElse(null);
-        if (profile != null) return Optional.of(profile.id());
+        if (profile != null && profile.name().equals(name)) {
+            return Optional.of(profile.id());
+        }
+        // Never-seen player on an offline-mode server: compute the same deterministic
+        // offline UUID vanilla assigns at real login time (exact-case name), instead of
+        // relying on GameProfileCache's cache-miss path, which folds the name before
+        // generating a profile and so can produce a UUID that never matches the UUID
+        // the player actually gets once they connect for real.
+        if (!server.usesAuthentication()) {
+            return Optional.of(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)));
+        }
         return Optional.empty();
     }
 }
