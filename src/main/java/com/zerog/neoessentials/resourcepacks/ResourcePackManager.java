@@ -110,8 +110,8 @@ public class ResourcePackManager {
         
         // Store pack
         resourcePacks.put(pack.getId(), pack);
-        savePacks();
-        
+        savePack(pack);
+
         NeoLog.info(LOGGER, LogCategory.GENERAL, "Uploaded resource pack: {} ({})", name, pack.getId());
         return pack;
     }
@@ -129,8 +129,8 @@ public class ResourcePackManager {
         pack.setUploadedAt(Instant.now());
         
         resourcePacks.put(pack.getId(), pack);
-        savePacks();
-        
+        savePack(pack);
+
         NeoLog.info(LOGGER, LogCategory.GENERAL, "Registered external resource pack: {} from {}", name, url);
         return pack;
     }
@@ -154,8 +154,9 @@ public class ResourcePackManager {
             }
         }
 
+        // Only this pack's record changed, and store.delete already removed it. The other
+        // packs are untouched, so there is nothing else to re-persist.
         store.delete(PACKS_COLLECTION, packId);
-        savePacks();
         NeoLog.info(LOGGER, LogCategory.GENERAL, "Deleted resource pack: {}", pack.getName());
         return true;
     }
@@ -197,7 +198,7 @@ public class ResourcePackManager {
         ResourcePack pack = resourcePacks.get(packId);
         if (pack != null) {
             pack.addAssignedPlayer(playerUuid);
-            savePacks();
+            savePack(pack);
             
             // Send pack to player if online
             if (server != null) {
@@ -216,7 +217,7 @@ public class ResourcePackManager {
         ResourcePack pack = resourcePacks.get(packId);
         if (pack != null) {
             pack.removeAssignedPlayer(playerUuid);
-            savePacks();
+            savePack(pack);
         }
     }
     
@@ -336,8 +337,23 @@ public class ResourcePackManager {
     }
 
     /**
+     * Persist a single resource pack's metadata record to the active DataStore. Use this for
+     * any mutation that only touches one pack, so N configured packs don't cost N writes.
+     */
+    private void savePack(ResourcePack pack) {
+        try {
+            if (!store.put(PACKS_COLLECTION, pack.getId(), toJson(pack))) {
+                NeoLog.error(LOGGER, LogCategory.GENERAL, "Failed to persist {}/{} to storage - this change may be lost on restart.", PACKS_COLLECTION, pack.getId());
+            }
+        } catch (Exception e) {
+            LOGGER.error("Failed to save resource pack {}", pack.getId(), e);
+        }
+    }
+
+    /**
      * Persist all current resource pack metadata records to the active DataStore. Icon
      * data is never included (too large — same as the legacy packs.json behavior).
+     * Only setActivePack() needs this, since it flips every pack's active flag.
      */
     private void savePacks() {
         try {

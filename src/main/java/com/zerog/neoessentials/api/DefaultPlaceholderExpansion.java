@@ -78,7 +78,8 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
         placeholders.add("server_motd");
         placeholders.add("online_players");
         placeholders.add("max_players");
-        
+        placeholders.add("tps");
+
         // Time placeholders
         placeholders.add("time");
         placeholders.add("time_24");
@@ -171,6 +172,7 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
                 case "server_motd" -> getServerMotd(player);
                 case "online_players" -> getOnlinePlayerCount(player);
                 case "max_players" -> getMaxPlayerCount(player);
+                case "tps" -> getTps(player);
                 
                 // Time
                 case "time" -> getCurrentTime();
@@ -231,7 +233,7 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
      */
     private boolean requiresPlayer(String identifier) {
         return switch (identifier.toLowerCase()) {
-            case "server_name", "server_motd", "online_players", "max_players", "time", "time_24", "date" -> false;
+            case "server_name", "server_motd", "online_players", "max_players", "tps", "time", "time_24", "date" -> false;
             default -> true;
         };
     }
@@ -497,7 +499,21 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
         }
         return "20";
     }
-    
+
+    /**
+     * Get the server TPS (capped at 20), via the shared TablistManager calculation.
+     */
+    private String getTps(@Nullable ServerPlayer player) {
+        try {
+            if (player != null && player.level().getServer() != null) {
+                return DECIMAL_FORMAT.format(com.zerog.neoessentials.tablist.TablistManager.getInstance().getTps(player.level().getServer()));
+            }
+        } catch (Exception e) {
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "Error getting TPS: {}", e.getMessage());
+        }
+        return "20";
+    }
+
     /**
      * Get current time in 12-hour format.
      */

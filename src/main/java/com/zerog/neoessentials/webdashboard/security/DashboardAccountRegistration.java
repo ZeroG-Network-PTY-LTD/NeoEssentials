@@ -17,7 +17,6 @@ public class DashboardAccountRegistration {
     private final UUID minecraftUuid;
     private final String minecraftUsername;
     private final String dashboardUsername;
-    private final String passwordHash;
     private final long registeredAt;
 
     // Discord link (optional)
@@ -26,11 +25,10 @@ public class DashboardAccountRegistration {
     private long discordLinkedAt;
 
     public DashboardAccountRegistration(UUID minecraftUuid, String minecraftUsername,
-                                       String dashboardUsername, String passwordHash, long registeredAt) {
+                                       String dashboardUsername, long registeredAt) {
         this.minecraftUuid = minecraftUuid;
         this.minecraftUsername = minecraftUsername;
         this.dashboardUsername = dashboardUsername;
-        this.passwordHash = passwordHash;
         this.registeredAt = registeredAt;
     }
 
@@ -38,7 +36,6 @@ public class DashboardAccountRegistration {
     public UUID getMinecraftUuid() { return minecraftUuid; }
     public String getMinecraftUsername() { return minecraftUsername; }
     public String getDashboardUsername() { return dashboardUsername; }
-    public String getPasswordHash() { return passwordHash; }
     public long getRegisteredAt() { return registeredAt; }
     public String getDiscordId() { return discordId; }
     public String getDiscordUsername() { return discordUsername; }
@@ -61,7 +58,6 @@ public class DashboardAccountRegistration {
         json.addProperty("minecraftUuid", minecraftUuid.toString());
         json.addProperty("minecraftUsername", minecraftUsername);
         json.addProperty("dashboardUsername", dashboardUsername);
-        json.addProperty("passwordHash", passwordHash);
         json.addProperty("registeredAt", registeredAt);
 
         if (discordId != null) {
@@ -81,11 +77,12 @@ public class DashboardAccountRegistration {
             UUID minecraftUuid = UUID.fromString(json.get("minecraftUuid").getAsString());
             String minecraftUsername = json.get("minecraftUsername").getAsString();
             String dashboardUsername = json.get("dashboardUsername").getAsString();
-            String passwordHash = json.get("passwordHash").getAsString();
+            // Older records may still carry a legacy "passwordHash" key. It is ignored here and
+            // dropped the next time the record is saved; real credentials live on User.
             long registeredAt = json.get("registeredAt").getAsLong();
 
             DashboardAccountRegistration reg = new DashboardAccountRegistration(
-                minecraftUuid, minecraftUsername, dashboardUsername, passwordHash, registeredAt
+                minecraftUuid, minecraftUsername, dashboardUsername, registeredAt
             );
 
             // Load Discord link if present

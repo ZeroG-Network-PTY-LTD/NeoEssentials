@@ -18,6 +18,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.slf4j.Logger;
@@ -329,20 +330,39 @@ public class EnchantCommand {
     /**
      * Check if an enchantment is compatible with an item stack
      */
-    private static boolean isEnchantmentCompatible(Enchantment enchantment, ItemStack stack) {
-        // Check if the item is enchantable at all
-        if (!stack.isEnchantable()) {
-            return false;
-        }
+    private static volatile boolean loggedEnchantableFallback = false;
 
-        // For books, allow all enchantments
-        if (stack.getItem().toString().contains("book")) {
+    private static boolean isEnchantmentCompatible(Enchantment enchantment, ItemStack stack) {
+        try {
+            // For books, allow all enchantments. Must run before the isEnchantable() gate:
+            // enchanted/written/writable books report not-enchantable, so checking afterwards
+            // made this branch unreachable. (The old Item.toString().contains("book") check
+            // never matched either, since Item does not override toString().)
+            if (stack.is(Items.BOOK) || stack.is(Items.WRITABLE_BOOK)
+                    || stack.is(Items.WRITTEN_BOOK) || stack.is(Items.ENCHANTED_BOOK)) {
+                return true;
+            }
+
+            // Check if the item is enchantable at all
+            if (!stack.isEnchantable()) {
+                return false;
+            }
+
+            // Try to check enchantment category compatibility
+            // This is a basic implementation - in practice you'd need more sophisticated checking
+            return stack.isEnchantable();
+
+        } catch (Throwable e) {
+            // Defensive catch in case the enchantability check throws on a version mismatch
+            // (an Error, not an Exception — must be caught explicitly). Fallback: if we can't
+            // determine compatibility, allow it.
+            if (e instanceof NoSuchMethodError && !loggedEnchantableFallback) {
+                loggedEnchantableFallback = true;
+                LOGGER.warn("ItemStack.isEnchantable() is unavailable on this Minecraft version — " +
+                    "skipping item-compatibility checks for /enchant. ({})", e.getMessage());
+            }
             return true;
         }
-
-        // Try to check enchantment category compatibility
-        // This is a basic implementation - in practice you'd need more sophisticated checking
-        return stack.isEnchantable();
     }
 
     /**

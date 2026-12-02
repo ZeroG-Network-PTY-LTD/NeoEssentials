@@ -1477,23 +1477,13 @@ public class PermissionsCommand {
             return 0;
         }
 
-        // Create new group with new name and copy data
-        PermissionGroup newGroup = new PermissionGroup(newName);
-        newGroup.setPrefix(oldGroup.getPrefix());
-        newGroup.setSuffix(oldGroup.getSuffix());
-        oldGroup.getPermissions().forEach(newGroup::addPermission);
-        oldGroup.getInherits().forEach(newGroup::addInheritance);
-
-        // Remove old group and add new one
-        manager.getGroups().removeIf(g -> g.getName().equalsIgnoreCase(oldName));
-        manager.addGroup(newGroup);
-
-        // Update users with old group to new group
-        manager.getUsers().stream()
-            .filter(u -> oldName.equalsIgnoreCase(u.getGroup()))
-            .forEach(u -> u.setGroup(newName));
-
-        manager.clearCache();
+        // Rename in place so every field (priority, temp/contextual perms, conditions, meta) is
+        // kept, and the default-group pointer, other groups' inherits and user assignments are
+        // all updated. renameGroup() also clears the permission cache.
+        if (!manager.renameGroup(oldGroup.getName(), newName)) {
+            ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.group_already_exists", newName));
+            return 0;
+        }
 
         try {
             PermissionStorage.save(manager);
@@ -1537,6 +1527,15 @@ public class PermissionsCommand {
         newGroup.setSuffix(sourceGroup.getSuffix());
         sourceGroup.getPermissions().forEach(newGroup::addPermission);
         sourceGroup.getInherits().forEach(newGroup::addInheritance);
+        newGroup.setPriority(sourceGroup.getPriority());
+        long now = System.currentTimeMillis();
+        sourceGroup.getTempPermissions().forEach((node, expiry) -> {
+            if (expiry > now) newGroup.addTempPermission(node, expiry);
+        });
+        sourceGroup.getContextualPermissions().forEach((ctxKey, nodes) ->
+            nodes.forEach((node, value) -> newGroup.addContextPermission(ctxKey, node, value)));
+        sourceGroup.getConditions().forEach(newGroup::setCondition);
+        sourceGroup.getMetaMap().forEach(newGroup::setMeta);
 
         manager.addGroup(newGroup);
         manager.clearCache();
