@@ -635,6 +635,20 @@ public class MessageUtil {
     }
 
     /**
+     * Returns the admin translation override for {@code key}, or {@code null} if none is set.
+     * Looked up defensively: {@link com.zerog.neoessentials.i18n.CustomLanguageManager} may not
+     * have finished initializing yet if a message is localized very early during startup, in
+     * which case we fall back to the normal language file exactly as before this existed.
+     */
+    private static String getAdminOverride(String key) {
+        try {
+            return com.zerog.neoessentials.i18n.CustomLanguageManager.getInstance().getOverride(key);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
      * Get a localized string with optional arguments.
      * Falls back to a human-readable form of the key if the key is not found.
      *
@@ -643,10 +657,16 @@ public class MessageUtil {
      * {@link com.zerog.neoessentials.api.PlaceholderAPI} after this call.
      * Positional placeholders {@code {0}}, {@code {1}}, … are replaced by the supplied
      * {@code args}.  Legacy {@code %s} tokens are treated as {@code {0}}.</p>
+     *
+     * <p>An admin translation override (set via {@code /language override set}) takes
+     * priority over the key's normal language-file value.</p>
      */
     public static String localize(String key, Object... args) {
         loadTranslations();
-        String template = translations.get(key);
+        String template = getAdminOverride(key);
+        if (template == null) {
+            template = translations.get(key);
+        }
 
         if (template == null) {
             if (debugMode) {
@@ -695,7 +715,8 @@ public class MessageUtil {
      */
     public static String localizeOrDefault(String key, String fallback, Object... args) {
         loadTranslations();
-        String template = translations.getOrDefault(key, fallback);
+        String override = getAdminOverride(key);
+        String template = override != null ? override : translations.getOrDefault(key, fallback);
 
         if (debugMode && !translations.containsKey(key)) {
             LOGGER.warn("Missing translation key: {} — using provided fallback: '{}'", key, fallback);
