@@ -217,16 +217,13 @@ Contextual permissions are per-world, per-gamemode, or time-of-day overrides lay
 When a `PermissionContext` is supplied the resolution chain becomes:
 
 1. **Context deny** (user) → return `false`
-2. **Context deny** (group, inheritance-aware) → return `false`
-3. Regular negative deny (user) → return `false`
-4. Regular negative deny (group) → return `false`
-5. User temp-permission grant → return `true` (then evaluate condition)
-6. **Context grant** (user) → return `true` (then evaluate condition)
-7. Regular user permission grant → return `true` (then evaluate condition)
-8. **Context grant** (group, inheritance-aware) → return `true` (then evaluate condition)
-9. Regular group permission grant → return `true` (then evaluate condition)
+2. Regular negative deny (user) → return `false`
+3. User temp-permission grant → return `true` (then evaluate condition)
+4. **Context grant** (user) → return `true` (then evaluate condition)
+5. Regular user permission grant → return `true` (then evaluate condition)
+6. **Group resolution** (inheritance-aware). Groups are walked one inheritance level at a time. At each level, the group's deny and grant (context and regular) are checked together, deny first. The closest group's opinion wins outright, even over a more distant ancestor group's deny.
 
-Context **denies always win** over regular grants, they cannot be overridden from below.
+Context **denies** on the user win over regular user grants, they cannot be overridden from below.
 
 ### Supported context keys
 
@@ -606,12 +603,9 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.economy.pay.toggle` | ✅ default | Toggle receiving payments | `/paytoggle` |
 | `neoessentials.economy.baltop` | ✅ default | View balance leaderboard | `/baltop [page]` |
 | `neoessentials.economy.baltop.exempt` |  op-only | Exclude self from baltop ranking | |
-| `neoessentials.economy.eco` |  op-only | Run eco admin commands | `/eco` |
-| `neoessentials.economy.admin` |  op-only | Economy administration (parent node) | `/eco` |
-| `neoessentials.economy.admin.give` |  op-only | Give money to a player | `/eco give` |
-| `neoessentials.economy.admin.take` |  op-only | Take money from a player | `/eco take` |
-| `neoessentials.economy.admin.set` |  op-only | Set a player's balance | `/eco set` |
-| `neoessentials.economy.admin.reset` |  op-only | Reset a player's balance to starting balance | `/eco reset` |
+| `neoessentials.economy.eco` |  op-only | Run eco admin subcommands: give, take, set, reset (the only economy node `/eco` checks) | `/eco give\|take\|set\|reset` |
+
+> `neoessentials.economy.admin`, `.admin.give`, `.admin.take`, and `.admin.set` are registered but not enforced anywhere, so granting them has no effect on `/eco`. `neoessentials.economy.admin.reset` is not registered at all. Use `neoessentials.economy.eco` to control `/eco`.
 | `neoessentials.worth` | ✅ default | Check sell value of item | `/worth [item] [amount]` |
 | `neoessentials.sell` | ✅ default | Use the sell command | `/sell` |
 | `neoessentials.sell.hand` | ✅ default | Sell item in hand | `/sell hand [amount]` |

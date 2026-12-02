@@ -16,7 +16,7 @@ Item management commands for repair, disposal, enchanting, inventory management,
 
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
-| `/repair` | `/repair [hand\|all]` | `neoessentials.item.repair` | Repair held item or all items |
+| `/repair` | `/repair` | `neoessentials.item.repair` | Repair the item currently held in the main hand (no arguments; no option to repair the whole inventory) |
 | `/fix` | alias | same | Alias |
 | `/dispose` | `/dispose` | `neoessentials.item.dispose` | Open a disposal chest (items placed are destroyed) |
 | `/dispose confirm` · `/dispose cancel` | `/dispose confirm` / `/dispose cancel` | same | Confirm or cancel a pending disposal |
@@ -26,7 +26,7 @@ Item management commands for repair, disposal, enchanting, inventory management,
 
 | Command | Syntax | Permission | Description |
 |---|---|---|---|
-| `/clearinventory` | `/clearinventory [player]` | `neoessentials.item.clearinventory` | Clear inventory |
+| `/clearinventory` | `/clearinventory` | `neoessentials.item.clearinventory` | Clear your own inventory (main, armor, and offhand slots); there is no argument to target another player |
 | `/ci` | alias | same | Alias |
 | `/clearinv` | alias | same | Alias |
 | `/ciconfirmtoggle` | `/ciconfirmtoggle` | `neoessentials.ciconfirmtoggle` | Toggle confirmation prompt for `/ci` (own dedicated node, distinct from `neoessentials.item.clearinventory`) |
@@ -42,7 +42,7 @@ Item management commands for repair, disposal, enchanting, inventory management,
 
 > **Security fix (build.40):** Prior to build.40, `/inv` and `/ec` were registered as Brigadier `redirect()` nodes with no `requires()` predicate, which meant any player could bypass permission checks and open another player's inventory or ender chest. This has been fixed. Each alias now carries its own permission check.
 >
-> `neoessentials.invsee` and `neoessentials.enderchest` are granted to the **moderator** group by default.
+> `neoessentials.invsee` and `neoessentials.enderchest` are granted to the default **mod** group by default.
 
 ### Item Customisation
 

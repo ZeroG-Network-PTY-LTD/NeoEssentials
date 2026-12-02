@@ -16,7 +16,7 @@ Destinations are checked for safety before a player is moved there (when the fea
 - **Ground block** (the block directly below the feet) must be solid, meaning it has a non-empty collision shape and is not air
 - **Feet and head blocks** must be passable (air or another non-solid block)
 - **Dangerous blocks** are rejected at the ground and feet positions: lava, water, fire, soul fire, magma, cactus, sweet berry bush, wither rose, nether portal, campfire, soul campfire, powder snow
-- A top-down column scan finds the surface first, then an expanding XZ radius search (up to 16 blocks) as fallback
+- A same-column scan first tries a ±16-block vertical window around the stored Y, then a top-down column scan, then an expanding XZ radius search (up to 16 blocks, ±8 Y each) as a final fallback
 - Safety can be disabled per feature in config
 
 ---
@@ -56,7 +56,7 @@ If chunk loading itself fails (e.g., the target dimension is unavailable or the 
 
 ## Combat Lock
 
-Setting `teleportation.generalSettings.allowTeleportInCombat` to `false` (the default) blocks teleports while a player is "in combat", the classic anti-combat-log measure. This applies to every teleport that goes through the shared teleport path, including `/home`, `/warp`, `/spawn`, `/tpa`, `/tpahere`, `/tpaccept`, `/back`, `/tpr`, `/top`, `/jump`, and `/jumpto`. The player sees the remaining combat time in the failure message.
+Setting `teleportation.generalSettings.allowTeleportInCombat` to `false` (the default) blocks teleports while a player is "in combat", the classic anti-combat-log measure. This applies to `/home`, `/warp`, `/spawn`, `/tpa`, `/tpahere`, `/tpaccept`, `/back`, and `/tpr`. `/top`, `/jump`, and `/jumpto` teleport instantly via a direct engine call and bypass the combat lock, warmup, and cooldown entirely. The player sees the remaining combat time in the failure message.
 
 `CombatTracker` marks a player in combat for **5 seconds** after either **attacking** any living entity or **taking damage** from one. Environmental damage (fall, fire, drowning, hunger) never counts, because it has no attacking entity.
 
@@ -349,10 +349,11 @@ All teleportation data is persisted through the pluggable **DataStore** backend 
 | Collection | Contents |
 |---|---|
 | `playerdata_homes` | Per-player named home locations (one record per player, id = UUID) |
-| `playerdata_back_locations` | Per-player `/back` return location |
 | `warps` | Server warp locations |
 | `player_warps` | Player-created warp locations |
 | `spawn` | Spawn location (coordinates & world) |
+
+> `/back` history is intentionally in-memory only and is never persisted to the DataStore. It is not kept across a disconnect or restart.
 
 > **Legacy files:** `neoessentials/playerdata/homes/<uuid>.json`, `neoessentials/homes.json`, `neoessentials/warps.json`, `playerwarps.json`, and `neoessentials/spawn.json` are the pre-DataStore on-disk formats. They are only read once, automatically, to migrate their contents into the DataStore collections above. They are never written to again afterward.
 

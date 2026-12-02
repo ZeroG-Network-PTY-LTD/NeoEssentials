@@ -61,7 +61,7 @@ Every kick (including dashboard-initiated kicks) is recorded with a timestamp, r
 | `/unmute` | `/unmute <player>` | `neoessentials.chat.mute` | Unmute a player |
 | `/mutelist` | `/mutelist` | `neoessentials.chat.mute` | List muted players |
 
-A muted player can't chat or send private messages (`/msg`, `/reply`). Chat messages that start with a command listed in `chat.muteCommands` are blocked too. `/mail` is **not** blocked by a mute in the current code, so a muted player can still send mail.
+A muted player can't chat or send private messages (`/msg`, `/reply`). Chat messages that start with a command listed in `chat.muteCommands` are blocked too. `/mail` **is** blocked by a mute in the current code (see `MailCommand.sendMail()`'s mute check), so a muted player cannot send mail, consistent with every other messaging command.
 
 The mute system is implemented in the **chat** module (`com.zerog.neoessentials.chat`), not the moderation module. All three commands share the single `neoessentials.chat.mute` permission (there's no separate exempt/list/unmute node), plus `neoessentials.chat.mute.exempt` to make a player un-mutable.
 

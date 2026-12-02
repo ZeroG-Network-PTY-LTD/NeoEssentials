@@ -321,7 +321,7 @@ The dashboard's moderation endpoints are backed directly by the same manager cla
 | `/api/moderation/jail-location` | POST | Define a jail cell location from typed-in coordinates (admin only) |
 | `/api/moderation/jail-location/{name}` | DELETE | Remove a jail cell location (admin only) |
 
-Access rules: all routes above require the standard dashboard Bearer-token authentication (session or API key). Every POST and DELETE route requires the **ADMIN** role, with one exception: `POST /api/moderation/report`, which any authenticated user can use. Some GET routes are also ADMIN-only: reports, IP bans, IP mutes, and the jail-location definitions. A MODERATOR-role credential can read most player data but can't act on it.
+Access rules: all routes above require the standard dashboard Bearer-token authentication (session or API key). Every POST and DELETE route requires the **ADMIN** role, with one exception: `POST /api/moderation/report`, which any authenticated user can use. Some GET routes are also ADMIN-only: reports, IP bans, IP mutes, staff notes, and the jail-location definitions. A MODERATOR-role credential can read most player data but can't act on it.
 
 ### Public Moderation Lookup (no login required)
 

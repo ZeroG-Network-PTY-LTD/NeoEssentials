@@ -296,7 +296,7 @@ The dashboard exposes a REST API for hologram management:
 | `POST` | `/api/holograms/{id}/despawn` | Despawn without deleting |
 | `POST` | `/api/holograms/{id}/visible` | Toggle visibility |
 
-All responses include `billboard`, `spin`, `hover`, `scale`, `lineSpacing`, `textShadow`, `textOpacity`, and `backgroundColorArgb` fields.
+All responses include `scale`, `lineSpacing`, `textShadow`, `textOpacity`, `backgroundColorArgb`, `billboardMode`, `spinEnabled`/`spinSpeedDegrees`/`spinAxis`, and `hoverEnabled`/`hoverAmplitude`/`hoverSpeedDegrees` fields.
 
 ---
 

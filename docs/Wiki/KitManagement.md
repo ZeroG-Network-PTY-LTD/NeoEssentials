@@ -110,15 +110,6 @@ via `/createkit`/`/delkit` rather than hand-editing storage files):
 > It's never written to again afterward. If it still exists alongside DataStore data, editing it has
 > no effect. `/neoe` startup logs (and `isLegacyKitsFileNowInert()`) flag this case.
 
-> **Known issue: `starter` kit item fails to deserialize at boot.** On every server start you
-> may see `Failed to deserialize item entry in kit 'starter'; item will be missing from the
-> kit` with a `NullPointerException: Components not bound yet` in the log (`Kit.java`'s item
-> deserialization, around the `components`/`nbt` handling above). This happens when a kit's
-> items are loaded before Minecraft's item-component registry has fully bound. The affected
-> item is simply skipped (the kit still claims, just missing that one item) rather than
-> crashing anything. Not yet fixed. If it affects a kit you rely on, re-save that kit's item
-> list via `/createkit` once the server is fully up.
-
 ---
 
 ## Config (`config.json` → `kits`)

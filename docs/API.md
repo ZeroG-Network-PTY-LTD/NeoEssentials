@@ -479,12 +479,12 @@ GET-only, all AUTH. Limits are hard-coded server-side (no query params).
 |---|---|---|---|
 | GET | `/api/motd` | AUTH | All profiles + rotation + active |
 | GET | `/api/motd/active` | AUTH | Active profile |
-| POST | `/api/motd/profiles` | AUTH | Create/update profile `{name,motd,author?}` |
-| POST | `/api/motd/rotation/next` | AUTH | Rotate to next profile immediately |
-| POST | `/api/motd/broadcast` | AUTH | Broadcast active MOTD to all players |
-| PUT | `/api/motd/active` | AUTH | Switch active profile `{name}` |
-| PUT | `/api/motd/rotation` | AUTH | Set rotation `{enabled,intervalMinutes?}` |
-| DELETE | `/api/motd/profiles/{name}` | AUTH | Delete a profile |
+| POST | `/api/motd/profiles` | ADMIN | Create/update profile `{name,motd,author?}` |
+| POST | `/api/motd/rotation/next` | ADMIN | Rotate to next profile immediately |
+| POST | `/api/motd/broadcast` | ADMIN | Broadcast active MOTD to all players |
+| PUT | `/api/motd/active` | ADMIN | Switch active profile `{name}` |
+| PUT | `/api/motd/rotation` | ADMIN | Set rotation `{enabled,intervalMinutes?}` |
+| DELETE | `/api/motd/profiles/{name}` | ADMIN | Delete a profile |
 
 **GET `/api/motd`**:
 ```json
@@ -509,11 +509,11 @@ Note `timestamp` here is a pre-formatted `MM/dd/yyyy HH:mm` string, not epoch mi
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/api/rules` | AUTH | List rules (numbered) |
-| POST | `/api/rules` | AUTH | Replace all rules `{"rules":["...",...]}` |
-| POST | `/api/rules/add` | AUTH | Append a rule `{"rule":"..."}` |
-| POST | `/api/rules/reload` | AUTH | Reload rules from disk |
-| PUT | `/api/rules/{number}` | AUTH | Edit rule at 1-based index `{"rule":"..."}` |
-| DELETE | `/api/rules/{number}` | AUTH | Delete rule at 1-based index |
+| POST | `/api/rules` | ADMIN | Replace all rules `{"rules":["...",...]}` |
+| POST | `/api/rules/add` | ADMIN | Append a rule `{"rule":"..."}` |
+| POST | `/api/rules/reload` | ADMIN | Reload rules from disk |
+| PUT | `/api/rules/{number}` | ADMIN | Edit rule at 1-based index `{"rule":"..."}` |
+| DELETE | `/api/rules/{number}` | ADMIN | Delete rule at 1-based index |
 
 **GET `/api/rules`**: `{"success":true,"count":2,"rules":[{"number":1,"text":"No griefing"},{"number":2,"text":"Be kind"}]}`
 
@@ -577,8 +577,8 @@ GET-only, all AUTH.
 | GET | `/api/shops/stats` | AUTH | Aggregate stats + top sellers |
 | GET | `/api/shops/npc` | AUTH | NPC/entity shops |
 | GET | `/api/shops/csv/export` | AUTH | Download shops as **CSV** (text/csv) |
-| POST | `/api/shops/csv/import` | AUTH | Import CSV (raw CSV text as body) |
-| PUT | `/api/shops/price` | AUTH | Update one shop's prices |
+| POST | `/api/shops/csv/import` | ADMIN | Import CSV (raw CSV text as body) |
+| PUT | `/api/shops/price` | ADMIN | Update one shop's prices |
 
 **GET `/api/shops/list`**:
 ```json
@@ -797,7 +797,7 @@ Both directions of traffic now authenticate with a token the *receiving* side ge
 
 **Handler:** `ModerationEndpoint` — `src/main/java/com/zerog/neoessentials/webdashboard/endpoints/ModerationEndpoint.java`
 
-**Every GET is AUTH; every mutating route is ADMIN.** Backed by the real `BanManager`/`MuteManager` (same stores the in-game commands enforce). **Path-segment types vary** — bans use **UUID**, mutes/kicks/warns/notes use **name**, IP routes use the (URL-encoded) **IP**, reports use **id**. Durations in POST bodies are **seconds** (`-1` or omitted = permanent for bans; `0` = permanent for mutes).
+**Every mutating route is ADMIN.** Most GET routes are AUTH, but GET IP bans, IP mutes, reports, and staff notes are ADMIN-only too, since they expose more sensitive data than per-player bans/mutes/kicks/warns. Backed by the real `BanManager`/`MuteManager` (same stores the in-game commands enforce). **Path-segment types vary** — bans use **UUID**, mutes/kicks/warns/notes use **name**, IP routes use the (URL-encoded) **IP**, reports use **id**. Durations in POST bodies are **seconds** (`-1` or omitted = permanent for bans; `0` = permanent for mutes).
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -807,14 +807,14 @@ Both directions of traffic now authenticate with a token the *receiving* side ge
 | GET | `/api/moderation/bans/{uuid}` | AUTH | Ban history for one player (UUID) |
 | POST | `/api/moderation/ban` | ADMIN | Ban `{playerName,reason,duration}` |
 | DELETE | `/api/moderation/ban/{uuid}` | ADMIN | Unban (UUID) |
-| GET | `/api/moderation/ipbans/active` \| `/ipbans` | AUTH | IP bans |
+| GET | `/api/moderation/ipbans/active` \| `/ipbans` | ADMIN | IP bans |
 | POST | `/api/moderation/ipban` | ADMIN | IP ban `{ip,reason,duration}` |
 | DELETE | `/api/moderation/ipban/{ip}` | ADMIN | Unban IP |
 | GET | `/api/moderation/mutes/active` \| `/mutes` | AUTH | Mutes |
 | GET | `/api/moderation/mutes/{name}` | AUTH | Mute history (name) |
 | POST | `/api/moderation/mute` | ADMIN | Mute `{targetName,reason,duration}` |
 | DELETE | `/api/moderation/mute/{name}` | ADMIN | Unmute (name) |
-| GET | `/api/moderation/ipmutes` | AUTH | Active IP mutes |
+| GET | `/api/moderation/ipmutes` | ADMIN | Active IP mutes |
 | POST | `/api/moderation/ipmute` | ADMIN | IP mute `{ip,reason,duration}` |
 | DELETE | `/api/moderation/ipmute/{ip}` | ADMIN | Unmute IP |
 | GET | `/api/moderation/kicks` | AUTH | All kicks |
@@ -822,12 +822,12 @@ Both directions of traffic now authenticate with a token the *receiving* side ge
 | GET | `/api/moderation/warns` | AUTH | All warns |
 | GET | `/api/moderation/warns/{name}` | AUTH | Warns for a player (name) |
 | DELETE | `/api/moderation/warn/{id}` | ADMIN | Remove warn (body `{targetName}`) |
-| GET | `/api/moderation/notes/{name}` | AUTH | Staff notes (name) |
+| GET | `/api/moderation/notes/{name}` | ADMIN | Staff notes (name) |
 | POST | `/api/moderation/note` | ADMIN | Add note `{targetName,text}` |
 | DELETE | `/api/moderation/note/{id}` | ADMIN | Remove note (body `{targetName}`) |
-| GET | `/api/moderation/reports` | AUTH | Pending reports |
-| GET | `/api/moderation/reports/all` | AUTH | All reports |
-| GET | `/api/moderation/reports/{id}` | AUTH | One report |
+| GET | `/api/moderation/reports` | ADMIN | Pending reports |
+| GET | `/api/moderation/reports/all` | ADMIN | All reports |
+| GET | `/api/moderation/reports/{id}` | ADMIN | One report |
 | POST | `/api/moderation/reports/{id}/review` | ADMIN | Review `{status,notes?}` |
 
 **POST `/api/moderation/ban`** — `{"playerName":"Griefer","reason":"Griefing spawn","duration":86400}` (duration seconds; `-1`/omit = permanent). Player resolved online→profile-cache; 404 if unknown, 409 if already banned/disabled. Response: `{"success":true,"message":"Ban created","playerId":"<uuid>"}`.
@@ -903,12 +903,12 @@ GET-only, all AUTH. `{name}` is a kit name (any path not ending `/list` or `/sta
 | GET | `/api/holograms/list` | AUTH | All holograms |
 | GET | `/api/holograms/stats` | AUTH | Counts (total/visible/animated/shop) |
 | GET | `/api/holograms/{id}` | AUTH | One hologram |
-| POST | `/api/holograms/create` | AUTH | Create (body = full `HologramData` JSON) |
-| PUT | `/api/holograms/{id}` | AUTH | Update (id preserved from path) |
-| DELETE | `/api/holograms/{id}` | AUTH | Delete + despawn |
-| POST | `/api/holograms/{id}/spawn` | AUTH | Force re-spawn |
-| POST | `/api/holograms/{id}/despawn` | AUTH | Despawn |
-| POST | `/api/holograms/{id}/visible` | AUTH | Toggle visibility |
+| POST | `/api/holograms/create` | ADMIN | Create (body = full `HologramData` JSON) |
+| PUT | `/api/holograms/{id}` | ADMIN | Update (id preserved from path) |
+| DELETE | `/api/holograms/{id}` | ADMIN | Delete + despawn |
+| POST | `/api/holograms/{id}/spawn` | ADMIN | Force re-spawn |
+| POST | `/api/holograms/{id}/despawn` | ADMIN | Despawn |
+| POST | `/api/holograms/{id}/visible` | ADMIN | Toggle visibility |
 
 **POST `/api/holograms/create`** — body is a full `HologramData` object (deserialised directly via Gson); `id` required. Minimal example:
 ```json

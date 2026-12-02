@@ -172,7 +172,7 @@
 | `/time` | `/time [set\|add] <value>` | `neoessentials.time` / `.time.set` | 🔒 | Get or set world time (names: day/noon/night/midnight etc.) |
 | `/day` | `/day` | `neoessentials.time.set` | 🔒 | Set time to day (1000 ticks) |
 | `/night` | `/night` | `neoessentials.time.set` | 🔒 | Set time to night (13000 ticks) |
-| `/weather` | `/weather <sun\|storm\|thunder> [seconds]` | `neoessentials.weather` | 🔒 | Set world weather |
+| `/weather` | `/weather <sun\|clear\|storm\|rain\|thunder> [seconds]` | `neoessentials.weather` | 🔒 | Set world weather (clear is an alias of sun, rain is an alias of storm) |
 | `/sun` | `/sun` | `neoessentials.weather` | 🔒 | Set weather to clear |
 | `/storm` | `/storm` | `neoessentials.weather` | 🔒 | Set weather to rain/storm |
 | `/thunder` | `/thunder` | `neoessentials.weather` | 🔒 | Set weather to thunderstorm |
@@ -319,7 +319,7 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/ctext` | alias for `/customtext` | same | ✅ | Alias |
 | `/item` | `/item <id> [amount]` | `neoessentials.item` | 🔒 | Give yourself an item by registry ID |
 | `/i` | alias for `/item` | same | 🔒 | Alias |
-| `/potion` | `/potion <add\|remove\|clear> <effect> [duration] [amp]` | `neoessentials.potion` | 🔒 | Edit potion effects on held potion |
+| `/potion` | `/potion add <effect> [duration] [amp]`, `/potion clear` | `neoessentials.potion` | 🔒 | Edit potion effects on held potion (no "remove" subcommand exists, only add/clear) |
 | `/powertool` | `/powertool <command>` or `/powertool clear` | `neoessentials.item.powertool` | 🔒 | Bind a command to held item |
 | `/ptool` | alias for `/powertool` | same | 🔒 | Alias (only registered when `commands.ptool` is enabled) |
 | `/pt` | alias for `/powertool` **or** `/paytoggle` (both register the literal `pt`, see the Economy section) | `neoessentials.item.powertool` (when resolved to powertool) | 🔒 | Alias |
@@ -431,7 +431,7 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/suicide` | `/suicide` | `neoessentials.suicide` | ✅ | Kill yourself. Broadcasts death message to all online players |
 | `/msgtoggle` | `/msgtoggle [on\|off] [player]` | `neoessentials.msgtoggle` / `.msgtoggle.others` (see the [Chat & Messaging](#chat--messaging) note) | ✅ | Block or allow incoming private messages |
 | `/rtoggle` | `/rtoggle [on\|off] [player]` | `neoessentials.rtoggle` / `.rtoggle.others` | ✅ | Toggle whether `/r` replies to the last sender (default on) |
-| `/motd` | `/motd` | none, open to everyone | ✅ | Show the active message of the day |
+| `/motd` | `/motd` | `neoessentials.motd` (checked inside the command, default true for all players) | ✅ | Show the active message of the day |
 | `/motd set` | `/motd set <message>` | `neoessentials.motd.set` | 🔒 | Set the active profile's MOTD text |
 | `/motd clear` | `/motd clear` | `neoessentials.motd.set` | 🔒 | Clear the active profile's MOTD |
 | `/motd reload` | `/motd reload` | `neoessentials.motd.reload` | 🔒 | Reload all profiles from disk |
@@ -469,7 +469,7 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/antioch` | `/antioch` | `neoessentials.antioch` | 🔒 | Spawn a lit TNT at the block you are looking at (any argument also triggers an easter-egg broadcast) |
 | `/kittycannon` | `/kittycannon` | `neoessentials.kittycannon` | 🔒 | Launch a kitten |
 | `/beezooka` | `/beezooka` | `neoessentials.beezooka` | 🔒 | Launch bees |
-| `/rest` | `/rest` | `neoessentials.rest` | ✅ | Skip the night (vote) |
+| `/rest` | `/rest [player]` | `neoessentials.rest` / `neoessentials.rest.others` | ✅ | Reset your (or another player's) sleep timer, preventing phantom spawns, does not affect world time |
 
 ---
 
@@ -486,7 +486,7 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/dashboard` | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair` | `neoessentials.admin.dashboard` | 🔒 | Manage the web dashboard's REST API/WebSocket server and external pairing |
+| `/dashboard` | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair` | `neoessentials.admin.dashboard` (pair/unpair additionally require `neoessentials.dashboard.pair`) | 🔒 | Manage the web dashboard's REST API/WebSocket server and external pairing |
 | `/dashboardregister` | `/dashboardregister start\|complete <username>\|discord\|status` | `neoessentials.dashboard.access` | 🔒 | Register a web dashboard account in-game (temp password is generated server-side and shown to the player, not supplied as an argument) |
 | `/apikey` | `/apikey create <label> [role]\|list\|revoke <id>` | `neoessentials.dashboard.apikeys` | 🔒 | Manage long-lived API keys for external dashboard integrations |
 | `/linkaccount` | `/linkaccount <code>` | none | ✅ | Link your Minecraft account to an existing dashboard account, using a code from that account's Settings page |
@@ -558,7 +558,7 @@ account linking from the dashboard's own Settings page.
 | `/compass` | `/compass` | `neoessentials.compass` | ✅ | Show your current facing direction |
 | `/direction` | alias for `/compass` | same | ✅ | Alias |
 | `/depth` | `/depth [player]` | `neoessentials.depth` (`.depth.others` for `[player]`) | ✅ | Show your current depth (Y level relative to sea level) |
-| `/motd` | `/motd [set\|clear\|reload\|broadcast\|profile\|rotation]` | none, open to everyone (subcommands: see [Player Info & Admin Tools](#player-info--admin-tools)) | ✅ | View / manage the server message of the day |
+| `/motd` | `/motd [set\|clear\|reload\|broadcast\|profile\|rotation]` | `neoessentials.motd` (checked inside the command, default true for all players; subcommands: see [Player Info & Admin Tools](#player-info--admin-tools)) | ✅ | View / manage the server message of the day |
 | `/rules` | `/rules` | `neoessentials.rules` | ✅ | View the server rules |
 
 > ⚠️ `/pong` (previously listed as an alias for `/ping`) is **not registered** anywhere in the
@@ -577,7 +577,7 @@ account linking from the dashboard's own Settings page.
 | `/book` | `/book` | `neoessentials.book` | 🔒 | Edit or unsign a written book |
 | `/language` | `/language [code]` | vanilla OP level 4 (not a `neoessentials.*` permission node at all) | 🔒 | View or switch the server language |
 | `/world` | `/world [name] [player]` | `neoessentials.world` / `.world.others` | 🔒 | Teleport to a world/dimension (lists worlds if no arg) |
-| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` | 🔒 | Change the looked-at mob spawner type |
+| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` + `neoessentials.spawner.<mob>` (or `neoessentials.spawner.*` wildcard), both required, both default false | 🔒 | Change the looked-at mob spawner type |
 | `/recipe` | `/recipe [item]` | `neoessentials.recipe` | ✅ | Unlock and show crafting recipe for held or named item |
 | `/tpauto` | `/tpauto [on\|off] [player]` | `neoessentials.tpauto` / `.tpauto.others` | ✅ | Auto-accept all incoming teleport requests |
 

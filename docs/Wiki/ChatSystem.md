@@ -27,7 +27,7 @@ Full-featured chat system with format templates, rich text (gradients/rainbow/ho
 | `allowItemLinks` | `true` | Allow `[item]` placeholder to show the held item |
 | `mentions.enabled` | `true` | `@PlayerName` mention system (highlight color, sound, permission gate, see `mentions.*`) |
 | `badges.enabled` | `true` | Rank badges/status icons, see [Rank Badges & Status Icons](#rank-badges--status-icons) |
-| `richText.enabled` | **`false`** | Gradient/rainbow rich-text tags. **Off by default**. Enable this to use `<gradient>`/`<rainbow>` (hover/click tags aren't gated by this flag) |
+| `richText.enabled` | **`false`** | Gradient/rainbow/hover/click rich-text tags. **Off by default**. With this off, hover/click tags are stripped down to their plain visible text just like gradient/rainbow |
 | `richText.allowGradients` | `true` | Allow `<gradient:...>` when `richText.enabled` is on |
 | `richText.allowRainbow` | `true` | Allow `<rainbow>` when `richText.enabled` is on |
 | `conditionalFormatting.enabled` | `false` | Enables the `<if:...>` conditional tags, see [Conditional Formatting](#conditional-formatting) |
@@ -480,7 +480,7 @@ true. Each condition type has its own switch under `conditionalFormatting`
 
 | Tag | Shows the content when |
 |---|---|
-| `<if:time=morning>…</if>` | The world time matches the named period (`morning`, `afternoon`, `evening`, `night`, `day`, `weekday`, `weekend`, as listed in the shipped config comment) |
+| `<if:time=morning>…</if>` | The server's real-world (system clock) time matches the named period (`morning`, `afternoon`, `evening`, `night`, `day`, `weekday`, `weekend`, as listed in the shipped config comment). This is wall-clock time, not Minecraft's in-game day/night cycle |
 | `<if:health<50>…</if>` | A player stat compares true. Stats are `health`, `level`, `food`, `armor`, `xp`, with `<`, `>`, `=` or `!=` |
 | `<if:afk>…</if>` | A player state is true, such as `afk`, `vanished`, `flying`, `creative`, `survival`, `spectator` or `op` |
 
@@ -593,7 +593,7 @@ Each filter has its own `enabled` flag and `bypassPermission` node.
 | Links | `linkFilter` | `enabled: false`, `action: "allow"`, `whitelist: ["minecraft.net", "neoforged.net", "github.com"]` | `allow` lets all links through, `block` blocks all, `whitelist` lets only the listed domains through. Bypass: `neoessentials.chat.links.bypass` |
 | Spam | `spamFilter` | `enabled: true`, `messagesPerPeriod: 5`, `periodSeconds: 10`, `action: "block"` | Rate limit. More than `messagesPerPeriod` messages in `periodSeconds` is blocked. Bypass: `neoessentials.chat.spam.bypass` |
 
-The `action` for caps is `lowercase`, `block` or `warn`. The `action` for repeat and spam is `block` or `warn`.
+The `action` for caps is `lowercase`, `block` or `warn`. The `action` for repeat and spam is `block` to deny the message, or anything else (including `warn`) to silently allow it; unlike the caps filter, neither sends a warning message to the player for a non-`block` action.
 
 ---
 
@@ -642,9 +642,9 @@ Players must have the appropriate permissions to use color/formatting in their o
 | `/message`, `/tell`, `/pm`, `/w` | aliases | same | Aliases (there is no `/whisper` or `/m` alias) |
 | `/reply` | `/reply <message>` | `neoessentials.chat.reply` | Reply to last private message |
 | `/r` | alias | same | Alias |
-| `/msgtoggle` | `/msgtoggle [on\|off]` | `neoessentials.chat.msgtoggle` | Toggle receiving private messages |
+| `/msgtoggle` | `/msgtoggle [on\|off]` (staff can also run `/msgtoggle <player> [on\|off]`) | `neoessentials.msgtoggle` (targeting another player additionally needs `neoessentials.msgtoggle.others`) | Toggle receiving private messages |
 | `/rtoggle` | `/rtoggle [on\|off]` | `neoessentials.rtoggle` | Toggle whether `/r` replies to the last sender. Others need `neoessentials.rtoggle.others` to change this for another player |
-| `/socialspy` | `/socialspy [on\|off]` | `neoessentials.chat.socialspy` | Spy on all private messages |
+| `/socialspy` | `/socialspy` | `neoessentials.chat.socialspy` | Toggle spying on all private messages (no on/off argument, each use flips the current state) |
 
 Muted players can't send private messages or replies. See [Moderation System](ModerationSystem#mutes).
 

@@ -16,7 +16,7 @@ Note: `modules.economyEnabled` (in `config.json`) is the master on/off switch. `
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `startingBalance` | number | `100.0` | Balance given to new players. This key is not written into the shipped `economy.json`, so the code default applies unless you add it. |
+| `startingBalance` | number | `100.0` | Balance given to new players. The shipped `economy.json` already sets this explicitly to `100.0`; removing the key falls back to the same `100.0` code default. |
 | `currencySymbol` | string | `"$"` | Symbol prepended to all amounts |
 | `currencyName` | string | `"coins"` | Full currency name (singular) |
 | `currencyNamePlural` | string | `"coins"` | Full currency name (plural) |
@@ -86,7 +86,7 @@ There is no `/pay` cooldown setting. `/pay` is not rate-limited out of the box.
 Notes:
 
 - `/eco give|take|set` take a plain numeric `<amount>`. Percentage syntax (`10%`) is not supported.
-- The `<player>` argument of `/eco give|take|set|reset` also accepts target selectors (`@p`, `@a[limit=1]`, `@r`, `@n`), a UUID, or a name. Selectors only match online players. This lets command blocks and quest rewards (e.g. `/eco give @p 100`) work.
+- The `<player>` argument of `/eco give|take|set|reset` also accepts target selectors (`@p`, `@a[limit=1]`, `@r`, `@n`) or a plain player name. A raw UUID is not accepted. Selectors only match online players. This lets command blocks and quest rewards (e.g. `/eco give @p 100`) work.
 
 ---
 

@@ -326,14 +326,14 @@ does. See [Permission System](PermissionSystem#dynamic-nodes).
 | `/bcastworld` | alias | same | Alias |
 | `/time` | `/time [set\|add] <value\|day\|night…>` | `neoessentials.time` (view) / `neoessentials.time.set` (set/add) | Get/set server time |
 | `/day`, `/night` | shortcuts | `neoessentials.time.set` | Shortcuts (use the set-time permission, not `neoessentials.time`) |
-| `/weather` | `/weather <sun\|storm\|thunder> [dur]` | `neoessentials.weather` | Set server weather |
+| `/weather` | `/weather <sun\|clear\|storm\|rain\|thunder> [dur]` | `neoessentials.weather` | Set server weather (clear is an alias of sun, rain is an alias of storm) |
 | `/sun`, `/storm`, `/thunder` | shortcuts | same | Shortcuts |
 | `/sudo` | `/sudo <player> <command>` | `neoessentials.sudo` | Run a command as another player (`c:` prefix sends chat). Respects `neoessentials.sudo.exempt` |
 | `/gc` | `/gc` | `neoessentials.gc` | Show TPS, memory, uptime, chunks |
 | `/mem` | alias | same | Alias |
 | `/backup` | `/backup` | `neoessentials.backup` | Trigger a server backup |
 | `/kill` | `/kill <player>` | `neoessentials.kill` | Kill a player (`neoessentials.kill.exempt` protects a target) |
-| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` | Set spawner type at looked block |
+| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` + `neoessentials.spawner.<mob>` (or `.*` wildcard), both required | Set spawner type at looked block |
 | `/spawnmob` | `/spawnmob <mob> [amount] [player]` | `neoessentials.spawnmob` (+ `.others` for `[player]`) | Spawn entities at a player |
 | `/mob` | alias | same | Alias |
 | `/effect` | `/effect <player> <effect\|clear> [dur] [amp]` | `neoessentials.effect` (+ `.others` to target another player) | Apply/clear potion effects |
