@@ -293,7 +293,7 @@ clearinventory (ci, clear) - Clear inventory
 
 ### Utility Permissions:
 - neoessentials.afk - Use AFK command
-- neoessentials.afk.kickexempt - Exempt from AFK kick
+- neoessentials.afk.exempt - Exempt from AFK kick
 - neoessentials.nick - Change nickname
 - neoessentials.nick.others - Change other players' nicknames
 - neoessentials.nick.color - Use color in nicknames

@@ -151,7 +151,7 @@ public class PlayerDataStore {
         if (existed) {
             NeoLog.info(LOGGER, LogCategory.GENERAL, "Deleted {} data for player {}", dataType, playerId);
         }
-        return true;
+        return existed;
     }
 
     /**

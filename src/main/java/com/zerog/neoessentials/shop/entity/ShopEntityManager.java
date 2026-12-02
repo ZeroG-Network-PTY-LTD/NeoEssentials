@@ -172,6 +172,8 @@ public class ShopEntityManager {
         o.addProperty("economyEnabled", d.economyEnabled);
         o.addProperty("entityTypeId", d.entityTypeId);
         o.addProperty("aiEnabled", d.aiEnabled);
+        o.addProperty("totalSalesCount", d.totalSalesCount);
+        o.addProperty("totalRevenueCents", d.totalRevenueCents);
         JsonArray listings = new JsonArray();
         for (ShopListing l : d.listings) {
             JsonObject lo = new JsonObject();
@@ -207,6 +209,8 @@ public class ShopEntityManager {
         d.economyEnabled = !o.has("economyEnabled") || o.get("economyEnabled").getAsBoolean();
         d.entityTypeId = str(o, "entityTypeId");
         d.aiEnabled = o.has("aiEnabled") && o.get("aiEnabled").getAsBoolean();
+        d.totalSalesCount = o.has("totalSalesCount") ? o.get("totalSalesCount").getAsLong() : 0L;
+        d.totalRevenueCents = o.has("totalRevenueCents") ? o.get("totalRevenueCents").getAsLong() : 0L;
         d.listings = new ArrayList<>();
         if (o.has("listings") && o.get("listings").isJsonArray()) {
             for (JsonElement el : o.getAsJsonArray("listings")) {

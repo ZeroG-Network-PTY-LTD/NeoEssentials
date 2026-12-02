@@ -243,15 +243,20 @@ public class PermissionAPI {
             }
 
             // ── Internal-manager fallback (external failed or denied) ─────────
+            // Tri-state, same as the pure-internal path below: an explicit internal deny
+            // ("-node" on the user or a group) must suppress the registry default, while
+            // null (no internal entry) still lets the registry default apply (issue #79).
+            boolean internalExplicitDeny = false;
             if (manager != null) {
                 NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Using internal permission system (external adapter fallback)");
-                boolean hasInternalPerm = manager.hasPermission(uuid, permission, context);
-                NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Internal fallback returned: {}", hasInternalPerm);
-                if (hasInternalPerm) {
+                Boolean internalResult = manager.resolvePermission(uuid, permission, context);
+                NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Internal fallback returned: {}", internalResult);
+                if (Boolean.TRUE.equals(internalResult)) {
                     NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Result: TRUE (internal fallback)");
                     NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "═══════════════════════");
                     return true;
                 }
+                internalExplicitDeny = Boolean.FALSE.equals(internalResult);
                 // Internal also said "no" — try registry defaults before vanilla-OP fallback.
             }
 
@@ -270,7 +275,9 @@ public class PermissionAPI {
             //   the node as not explicitly denied and still honour the registry default.
             //   This is the safer choice: grant defaults rather than lock everyone out.
             boolean explicitlyDenied = Boolean.TRUE.equals(explicitDeny); // false when null (unknown) or false
-            if (!explicitlyDenied) {
+            if (internalExplicitDeny) {
+                NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Registry default suppressed: internal system explicitly denied '{}'", permission);
+            } else if (!explicitlyDenied) {
                 boolean registryDefault = checkRegistryDefaultNoAdapterCall(permission);
                 if (registryDefault) {
                     NeoLog.debug(LOGGER, LogCategory.PERMISSIONS, "Result: TRUE (registry default — external had no opinion or was unavailable)");

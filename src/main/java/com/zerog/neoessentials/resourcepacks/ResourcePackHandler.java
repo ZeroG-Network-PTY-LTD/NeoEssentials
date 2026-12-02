@@ -23,16 +23,17 @@ public class ResourcePackHandler implements HttpHandler {
     
     @Override
     public void handle(HttpExchange exchange) throws IOException {
-        // Upload/delete/assign of resource packs served to every player - gate it the same way
-        // every other admin-only dashboard endpoint does, checked here rather than only
-        // trusting the withAuth(...) wrapper at registration time.
-        if (!isAdmin(exchange)) {
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+
+        // Upload/delete/assign of resource packs served to every player requires ADMIN,
+        // checked here rather than only trusting the withAuth(...) wrapper at registration
+        // time. Reads stay open to any caller granted the resourcepacks tab, matching the
+        // other tab-gated endpoints (e.g. HologramEndpoint).
+        if (!"GET".equals(method) && !isAdmin(exchange)) {
             sendErrorResponse(exchange, 403, "Admin permission required");
             return;
         }
-
-        String method = exchange.getRequestMethod();
-        String path = exchange.getRequestURI().getPath();
 
         try {
             switch (method) {

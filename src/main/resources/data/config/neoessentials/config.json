@@ -26,7 +26,7 @@
   // (pollIntervalTicks, in server ticks — 20 = once/second) and advances animation/spin/hover
   // (animationInterval, in ticks — 1 = every tick, the fastest possible). pollIntervalTicks is
   // NOT how often placeholders actually refresh — that's each hologram's own refreshInterval
-  // (in SECONDS, default 5, set via "/hologram refreshinterval <id> <seconds>"). Lowering
+  // (in SECONDS, default 5, set via "/hologram setrefresh <id> <seconds>"). Lowering
   // pollIntervalTicks below that per-hologram gate does nothing visible; it only exists so the
   // gate itself gets checked promptly rather than up to a full poll cycle late. animationInterval
   // only covers {animation:NAME} frame advancement, /hologram addframes cycling, and spin/hover
@@ -654,9 +654,11 @@
      cross a /playtime threshold. Checked every 5 minutes for online
      players only (see AutoPromoteManager) — no restart needed to change
      these values, "/neoe reload" picks them up immediately. Only the
-     internal permission system is affected (permissions.useExternalPermissions:
-     false) — this does nothing when an external adapter (LuckPerms etc.)
-     is active, since NeoEssentials doesn't own group assignment there.
+     internal permission system is affected, and that system is only
+     active when permissions.useExternalPermissions is explicitly set to
+     false (true is the shipped default). This does nothing when an
+     external adapter (LuckPerms etc.) is active, since NeoEssentials
+     doesn't own group assignment there.
   ---------------------------------------------------------------- */
   "permissionsAutoPromote": {
     "enabled": true,
