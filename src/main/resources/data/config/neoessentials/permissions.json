@@ -7,8 +7,9 @@
 
      This is the LIVE source of truth for every group listed below — read
      on every server start AND every "/permissions reload" / "/neoe reload"
-     (only when using the internal permission system: permissions.
-     useExternalPermissions: false in config.json). Edit a group's
+     (only when using the internal permission system, which is active
+     only when permissions.useExternalPermissions is explicitly set to
+     false in config.json, since true is the shipped default). Edit a group's
      permissions/inherits/prefix/suffix/priority here, reload, and it
      takes effect immediately — CONFIG ALWAYS WINS: any changes made
      in-game via "/permissions group ..." commands to a group defined

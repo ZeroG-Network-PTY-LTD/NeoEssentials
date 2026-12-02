@@ -2585,7 +2585,7 @@ public class ConfigManager {
      * One-time migration from the old {@code hologram.refreshInterval} key to its clearer
      * replacement {@code hologram.pollIntervalTicks} (v50) — the old name was easy to confuse
      * with each hologram's own, unrelated, seconds-based {@code refreshInterval} (set via
-     * {@code /hologram refreshinterval}), which actually gates placeholder refresh; this one
+     * {@code /hologram setrefresh}), which actually gates placeholder refresh; this one
      * only controls how often the scheduler polls to check that gate. Must run BEFORE
      * {@link #mergeNewKeys} — it detects "not yet migrated" by the absence of
      * {@code hologram.pollIntervalTicks}, which mergeNewKeys would otherwise fill in with the
@@ -3659,7 +3659,7 @@ public class ConfigManager {
     /** How often the hologram scheduler polls every hologram to check whether it's due for a
      *  refresh, in server ticks. Default/minimum 1. This is NOT how often placeholders actually
      *  refresh — that's each hologram's own {@code refreshInterval} (in seconds, set via
-     *  {@code /hologram refreshinterval}); this only controls how promptly that per-hologram
+     *  {@code /hologram setrefresh}); this only controls how promptly that per-hologram
      *  gate gets checked. */
     public static int getHologramPollIntervalTicks() {
         JsonObject config = getInstance().getConfig(MAIN_CONFIG);

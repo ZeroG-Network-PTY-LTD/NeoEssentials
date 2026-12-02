@@ -13,7 +13,6 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -158,7 +157,6 @@ public class DashboardRegistrationManager {
             pending.getMinecraftUuid(),
             pending.getMinecraftUsername(),
             dashboardUsername,
-            hashPassword(tempPassword),
             System.currentTimeMillis()
         );
 
@@ -243,7 +241,6 @@ public class DashboardRegistrationManager {
             minecraftUuid,
             minecraftUsername,
             dashboardUsername,
-            hashPassword(unusablePassword),
             System.currentTimeMillis()
         );
 
@@ -350,19 +347,6 @@ public class DashboardRegistrationManager {
             byte[] bytes = new byte[32];
             random.nextBytes(bytes);
             return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        }
-    }
-
-    /**
-     * Hash password using SHA-256
-     */
-    private String hashPassword(String password) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(password.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256 not available", e);
         }
     }
 

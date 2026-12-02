@@ -289,9 +289,6 @@ neoessentials.chat.repeat.bypass - Bypass anti-repeat (default: false)
 ## AFK SYSTEM PERMISSIONS
 ## ═══════════════════════════════════════════════════════════
 neoessentials.afk - Use AFK system (default: true)
-neoessentials.afk.auto - Auto AFK detection (default: true)
-neoessentials.afk.notify - Receive AFK notifications (default: true)
-neoessentials.afk.bypass - Bypass AFK restrictions (default: false)
 neoessentials.afk.exempt - Exempt from AFK kick (default: false)
 
 ## ═══════════════════════════════════════════════════════════

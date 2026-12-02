@@ -14,9 +14,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,6 +53,19 @@ public class MySqlDataStore implements DataStore {
         t.setDaemon(true);
         return t;
     });
+
+    // Write-through cache per collection (same shape as JsonFileDataStore's cache), updated
+    // synchronously by put()/delete() so a get()/getAll() issued right after a write sees that
+    // write instead of racing the queued JDBC task. Unlike the JSON store, an entry only lives
+    // until its queued write has run: after that the database is the source of truth again, so
+    // changes made by other servers sharing this database stay visible.
+    private final Map<String, Map<String, JsonObject>> cache = new ConcurrentHashMap<>();
+    // Marks a queued delete in the cache. Compared by identity and never returned to callers.
+    private static final JsonObject TOMBSTONE = new JsonObject();
+    // Number of queued writes per "collection\0id", so a cache entry is only dropped once the
+    // last write queued for that id has run. Guarded by pendingLock.
+    private final Map<String, Integer> pendingCounts = new HashMap<>();
+    private final Object pendingLock = new Object();
 
     public MySqlDataStore(String host, int port, String database, String username, String password,
                           boolean useSSL, int poolSize) {
@@ -93,6 +108,7 @@ public class MySqlDataStore implements DataStore {
         if (dataSource == null) return false;
         ensureTable(collection);
         String json = GSON.toJson(data);
+        beginPending(collection, id, data);
         writeExecutor.execute(() -> {
             String sql = "INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?) "
                 + "ON DUPLICATE KEY UPDATE data = VALUES(data)";
@@ -103,6 +119,8 @@ public class MySqlDataStore implements DataStore {
                 stmt.executeUpdate();
             } catch (SQLException e) {
                 LOGGER.error("MySqlDataStore: failed to put {}/{}", collection, id, e);
+            } finally {
+                endPending(collection, id);
             }
         });
         return true;
@@ -111,6 +129,11 @@ public class MySqlDataStore implements DataStore {
     @Override
     public JsonObject get(String collection, String id) {
         if (dataSource == null) return null;
+        Map<String, JsonObject> pending = cache.get(collection);
+        if (pending != null) {
+            JsonObject cached = pending.get(id);
+            if (cached != null) return cached == TOMBSTONE ? null : cached;
+        }
         ensureTable(collection);
         String sql = "SELECT data FROM " + tableName(collection) + " WHERE id = ?";
         try (Connection conn = dataSource.getConnection();
@@ -133,6 +156,7 @@ public class MySqlDataStore implements DataStore {
         // was accepted", not "the row actually existed" - the same optimistic-return trade-off
         // JsonFileDataStore's debounced put()/delete() already make. Callers that use the
         // return value only do so for a best-effort log message, not for correctness.
+        beginPending(collection, id, TOMBSTONE);
         writeExecutor.execute(() -> {
             String sql = "DELETE FROM " + tableName(collection) + " WHERE id = ?";
             try (Connection conn = dataSource.getConnection();
@@ -141,6 +165,8 @@ public class MySqlDataStore implements DataStore {
                 stmt.executeUpdate();
             } catch (SQLException e) {
                 LOGGER.error("MySqlDataStore: failed to delete {}/{}", collection, id, e);
+            } finally {
+                endPending(collection, id);
             }
         });
         return true;
@@ -150,6 +176,10 @@ public class MySqlDataStore implements DataStore {
     public Map<String, JsonObject> getAll(String collection) {
         Map<String, JsonObject> results = new LinkedHashMap<>();
         if (dataSource == null) return results;
+        // Snapshot the cache before querying: a write that finishes between the snapshot and
+        // the query is already in the database, and one still queued is covered by the snapshot.
+        Map<String, JsonObject> pending = cache.get(collection);
+        Map<String, JsonObject> pendingSnapshot = pending == null ? Map.of() : new HashMap<>(pending);
         ensureTable(collection);
         String sql = "SELECT id, data FROM " + tableName(collection);
         try (Connection conn = dataSource.getConnection();
@@ -160,6 +190,13 @@ public class MySqlDataStore implements DataStore {
             }
         } catch (SQLException e) {
             LOGGER.error("MySqlDataStore: failed to read collection '{}'", collection, e);
+        }
+        for (Map.Entry<String, JsonObject> entry : pendingSnapshot.entrySet()) {
+            if (entry.getValue() == TOMBSTONE) {
+                results.remove(entry.getKey());
+            } else {
+                results.put(entry.getKey(), entry.getValue());
+            }
         }
         return results;
     }
@@ -183,6 +220,26 @@ public class MySqlDataStore implements DataStore {
             Thread.currentThread().interrupt();
         }
         if (dataSource != null) dataSource.close();
+    }
+
+    /** Records a queued write in the cache before it is handed to writeExecutor. */
+    private void beginPending(String collection, String id, JsonObject value) {
+        synchronized (pendingLock) {
+            cache.computeIfAbsent(collection, c -> new ConcurrentHashMap<>()).put(id, value);
+            pendingCounts.merge(collection + '\0' + id, 1, Integer::sum);
+        }
+    }
+
+    /** Called by writeExecutor once a queued write has run; drops the cache entry after the last one. */
+    private void endPending(String collection, String id) {
+        synchronized (pendingLock) {
+            String key = collection + '\0' + id;
+            Integer remaining = pendingCounts.merge(key, -1, (a, b) -> a + b <= 0 ? null : a + b);
+            if (remaining == null) {
+                Map<String, JsonObject> pending = cache.get(collection);
+                if (pending != null) pending.remove(id);
+            }
+        }
     }
 
     private void ensureTable(String collection) {

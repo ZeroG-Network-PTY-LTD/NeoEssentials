@@ -35,7 +35,7 @@ public class ItemSpawnHelper {
         
         // Check blacklist first
         List<String> blacklist = ConfigManager.getItemSpawnBlacklist();
-        if (blacklist.contains(itemIdString)) {
+        if (blacklistContains(blacklist, itemIdString)) {
             return SpawnResult.failure("Item '" + itemIdString + "' is blacklisted and cannot be spawned");
         }
         
@@ -86,7 +86,7 @@ public class ItemSpawnHelper {
         Identifier itemId = BuiltInRegistries.ITEM.getKey(item);
         String itemIdString = itemId.toString();
         List<String> blacklist = ConfigManager.getItemSpawnBlacklist();
-        return blacklist.contains(itemIdString);
+        return blacklistContains(blacklist, itemIdString);
     }
     
     /**
@@ -97,7 +97,22 @@ public class ItemSpawnHelper {
      */
     public static boolean isBlacklisted(String itemId) {
         List<String> blacklist = ConfigManager.getItemSpawnBlacklist();
-        return blacklist.contains(itemId);
+        return blacklistContains(blacklist, itemId);
+    }
+
+    /**
+     * Case-insensitive, whitespace-tolerant blacklist match. The blacklist is admin-authored
+     * config, so "Minecraft:Bedrock" or " minecraft:bedrock" must still match the registry id.
+     */
+    private static boolean blacklistContains(List<String> blacklist, String id) {
+        if (id == null || blacklist == null || blacklist.isEmpty()) return false;
+        String needle = id.trim();
+        for (String entry : blacklist) {
+            if (entry != null && entry.trim().equalsIgnoreCase(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
     
     /**
