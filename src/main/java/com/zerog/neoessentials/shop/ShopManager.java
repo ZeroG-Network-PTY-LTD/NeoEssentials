@@ -228,6 +228,7 @@ public class ShopManager {
         o.addProperty("shopType", s.shopType != null ? s.shopType.name() : null);
         o.addProperty("shopId", s.shopId != null ? s.shopId.toString() : null);
         o.addProperty("totalSalesCount", s.totalSalesCount);
+        o.addProperty("totalRevenueCents", s.totalRevenueCents);
         o.addProperty("lastSaleTimestamp", s.lastSaleTimestamp);
         o.addProperty("stockLowThreshold", s.stockLowThreshold);
         o.addProperty("hologramEnabled", s.hologramEnabled);
@@ -267,6 +268,7 @@ public class ShopManager {
         s.shopType = has(o, "shopType") ? ShopType.valueOf(o.get("shopType").getAsString()) : null;
         s.shopId = has(o, "shopId") ? UUID.fromString(o.get("shopId").getAsString()) : null;
         s.totalSalesCount = o.has("totalSalesCount") ? o.get("totalSalesCount").getAsLong() : 0L;
+        s.totalRevenueCents = o.has("totalRevenueCents") ? o.get("totalRevenueCents").getAsLong() : 0L;
         s.lastSaleTimestamp = o.has("lastSaleTimestamp") ? o.get("lastSaleTimestamp").getAsLong() : 0L;
         s.stockLowThreshold = o.has("stockLowThreshold") ? o.get("stockLowThreshold").getAsInt() : 0;
         s.hologramEnabled = o.has("hologramEnabled") && o.get("hologramEnabled").getAsBoolean();

@@ -78,6 +78,13 @@ public class EconomyEndpoint implements HttpHandler {
     }
 
     private void handleGet(HttpExchange exchange, String username, UUID uuid) throws IOException {
+        // Any player's real balance by username is admin data, same as handlePost. Without
+        // this, any dashboard session (even a self-registered VIEWER) could read it.
+        if (!isAdmin(exchange)) {
+            sendJson(exchange, 403, error("Admin permission required"));
+            return;
+        }
+
         BigDecimal balance = EconomyManager.getInstance().getBalance(uuid);
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);

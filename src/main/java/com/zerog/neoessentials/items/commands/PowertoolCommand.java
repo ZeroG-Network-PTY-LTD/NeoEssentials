@@ -15,7 +15,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.storage.DataStore;
+import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.MessageUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +68,98 @@ public class PowertoolCommand {
     // Per-player powertool toggle (true = enabled, default true)
     private static final java.util.Set<java.util.UUID> ptDisabled = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
+    // DataStore collections: one record per player UUID.
+    // "powertools": {"tools": {"<itemId>": "<command>", ...}}
+    // "powertool_disabled": {"disabled": true} (record deleted when re-enabled)
+    private static final String POWERS_COLLECTION = "powertools";
+    private static final String DISABLED_COLLECTION = "powertool_disabled";
+
+    /**
+     * Reloads all powertool bindings and toggle flags from the active DataStore.
+     * Called from {@link #register} so it runs on every server start (RegisterCommandsEvent).
+     * The store is the source of truth since every change is persisted immediately.
+     */
+    public static void loadFromStorage() {
+        POWERS.clear();
+        ptDisabled.clear();
+        try {
+            DataStore store = StorageManager.getInstance().getStore();
+            for (Map.Entry<String, JsonObject> e : store.getAll(POWERS_COLLECTION).entrySet()) {
+                try {
+                    java.util.UUID uuid = java.util.UUID.fromString(e.getKey());
+                    JsonObject obj = e.getValue();
+                    if (obj == null || !obj.has("tools") || !obj.get("tools").isJsonObject()) continue;
+                    Map<String, String> tools = new HashMap<>();
+                    for (Map.Entry<String, JsonElement> t : obj.getAsJsonObject("tools").entrySet()) {
+                        if (t.getValue() != null && t.getValue().isJsonPrimitive()) {
+                            tools.put(t.getKey(), t.getValue().getAsString());
+                        }
+                    }
+                    if (!tools.isEmpty()) {
+                        POWERS.put(uuid, tools);
+                    }
+                } catch (Exception ex) {
+                    LOGGER.warn("Failed to load powertool entry {}: {}", e.getKey(), ex.getMessage());
+                }
+            }
+            for (Map.Entry<String, JsonObject> e : store.getAll(DISABLED_COLLECTION).entrySet()) {
+                try {
+                    JsonObject obj = e.getValue();
+                    if (obj != null && obj.has("disabled") && obj.get("disabled").getAsBoolean()) {
+                        ptDisabled.add(java.util.UUID.fromString(e.getKey()));
+                    }
+                } catch (Exception ex) {
+                    LOGGER.warn("Failed to load powertool toggle entry {}: {}", e.getKey(), ex.getMessage());
+                }
+            }
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "PowertoolCommand: loaded powertools for {} player(s), {} toggled off.",
+                POWERS.size(), ptDisabled.size());
+        } catch (Exception e) {
+            LOGGER.error("Failed to load powertools from storage: {}", e.getMessage(), e);
+        }
+    }
+
+    /** Persists (or deletes, if empty) one player's powertool bindings. */
+    private static void persistPowers(java.util.UUID uuid) {
+        try {
+            DataStore store = StorageManager.getInstance().getStore();
+            Map<String, String> powers = POWERS.get(uuid);
+            if (powers == null || powers.isEmpty()) {
+                store.delete(POWERS_COLLECTION, uuid.toString());
+                return;
+            }
+            JsonObject tools = new JsonObject();
+            for (Map.Entry<String, String> entry : powers.entrySet()) {
+                tools.addProperty(entry.getKey(), entry.getValue());
+            }
+            JsonObject obj = new JsonObject();
+            obj.add("tools", tools);
+            if (!store.put(POWERS_COLLECTION, uuid.toString(), obj)) {
+                NeoLog.error(LOGGER, LogCategory.GENERAL, "Failed to persist {}/{} to storage - this change may be lost on restart.", POWERS_COLLECTION, uuid.toString());
+            }
+        } catch (Exception e) {
+            LOGGER.error("Failed to persist powertools for {}: {}", uuid, e.getMessage(), e);
+        }
+    }
+
+    /** Persists one player's powertool toggle flag (record exists only while disabled). */
+    private static void persistToggle(java.util.UUID uuid) {
+        try {
+            DataStore store = StorageManager.getInstance().getStore();
+            if (ptDisabled.contains(uuid)) {
+                JsonObject obj = new JsonObject();
+                obj.addProperty("disabled", true);
+                if (!store.put(DISABLED_COLLECTION, uuid.toString(), obj)) {
+                    NeoLog.error(LOGGER, LogCategory.GENERAL, "Failed to persist {}/{} to storage - this change may be lost on restart.", DISABLED_COLLECTION, uuid.toString());
+                }
+            } else {
+                store.delete(DISABLED_COLLECTION, uuid.toString());
+            }
+        } catch (Exception e) {
+            LOGGER.error("Failed to persist powertool toggle for {}: {}", uuid, e.getMessage(), e);
+        }
+    }
+
     /** Returns true if powertools are globally enabled for this player. */
     public static boolean isPowertoolEnabled(java.util.UUID uuid) {
         return !ptDisabled.contains(uuid);
@@ -79,6 +175,7 @@ public class PowertoolCommand {
      * Register the /powertool and /pt commands.
      */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        loadFromStorage();
         ConfigManager cfg = ConfigManager.getInstance();
         if (cfg.isCommandEnabled("powertool")) {
             registerPowertoolCommand(dispatcher, "powertool");
@@ -113,6 +210,7 @@ public class PowertoolCommand {
                     ptDisabled.add(uuid);
                     nowEnabled = false;
                 }
+                persistToggle(uuid);
                 final boolean fe = nowEnabled;
                 player.sendSystemMessage(MessageUtil.success(
                     fe ? "commands.neoessentials.powertooltoggle.enabled"
@@ -136,6 +234,7 @@ public class PowertoolCommand {
                 boolean nowEnabled;
                 if (ptDisabled.contains(uuid)) { ptDisabled.remove(uuid); nowEnabled = true; }
                 else { ptDisabled.add(uuid); nowEnabled = false; }
+                persistToggle(uuid);
                 final boolean fe = nowEnabled;
                 player.sendSystemMessage(MessageUtil.success(
                     fe ? "commands.neoessentials.powertooltoggle.enabled"
@@ -347,6 +446,7 @@ public class PowertoolCommand {
         String itemId = getItemId(heldItem);
 
         POWERS.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(itemId, command);
+        persistPowers(player.getUUID());
 
         // Log powertool assignment for audit trail
         NeoLog.info(LOGGER, LogCategory.GENERAL, "Player {} assigned powertool command '{}' to item {}",
@@ -401,6 +501,9 @@ public class PowertoolCommand {
             String removed = playerPowers.remove(itemId);
             if (playerPowers.isEmpty()) {
                 POWERS.remove(playerUUID);
+            }
+            if (removed != null) {
+                persistPowers(playerUUID);
             }
             return removed != null;
         }

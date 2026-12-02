@@ -18,6 +18,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.slf4j.Logger;
@@ -333,14 +334,18 @@ public class EnchantCommand {
 
     private static boolean isEnchantmentCompatible(Enchantment enchantment, ItemStack stack) {
         try {
+            // For books, allow all enchantments. Must run before the isEnchantable() gate:
+            // enchanted/written/writable books report not-enchantable, so checking afterwards
+            // made this branch unreachable. (The old Item.toString().contains("book") check
+            // never matched either, since Item does not override toString().)
+            if (stack.is(Items.BOOK) || stack.is(Items.WRITABLE_BOOK)
+                    || stack.is(Items.WRITTEN_BOOK) || stack.is(Items.ENCHANTED_BOOK)) {
+                return true;
+            }
+
             // Check if the item is enchantable at all
             if (!stack.getItem().isEnchantable(stack)) {
                 return false;
-            }
-
-            // For books, allow all enchantments
-            if (stack.getItem().toString().contains("book")) {
-                return true;
             }
 
             // Try to check enchantment category compatibility

@@ -30,7 +30,8 @@ public class MobSpawnHelper {
         String entityIdString = entityId.toString();
 
         List<String> blacklist = ConfigManager.getMobSpawnBlacklist();
-        if (blacklist.contains(entityIdString)) {
+        // Case-insensitive, whitespace-tolerant match: the blacklist is admin-authored config.
+        if (blacklist.stream().anyMatch(e -> e != null && e.trim().equalsIgnoreCase(entityIdString))) {
             return SpawnResult.failure("Entity '" + entityIdString + "' is blacklisted and cannot be spawned");
         }
 
