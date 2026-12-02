@@ -75,18 +75,23 @@ Reload in-game after a manual edit: `/neoessentials reload`
 2. `MessageUtil.loadTranslations()` (private, called internally on startup) resolves the configured language code. `MessageUtil.reloadTranslations()` (public) is the equivalent used by `/language reload` / `/language set` / `/neoessentials reload`.
 3. The language file is looked for at `neoessentials/languages/custom/<code>.json`.
 4. If not found (first run), it is deployed from the JAR's bundled `<code>.json`.
-5. If the `fr_fr` (or other) JAR file does not cover 100% of keys, missing keys are filled from `en_us` as fallback.
-6. If the deployed file's `_langVersion` is **older** than the current JAR version, **new keys are merged in** without overwriting existing values.
-7. `overrides.json` is loaded. Overrides take top priority over all files.
+5. If the deployed file's `_langVersion` is **older** than the current JAR version, **new keys are merged in** without overwriting existing values. This merge is skipped when `localization.preserveCustomTranslations` is `true`.
+6. If a non-English file has fewer than half the keys of `en_us`, the English merge is forced even if its version number looks current. Missing keys are then filled from `en_us`.
+7. Admin overrides are loaded from the active DataStore (`language_overrides` collection). They take priority over the language file for both in-game chat/command messages (`MessageUtil`) and the web dashboard's translation API (`/api/i18n/translate`).
+
+Translations are also reloaded by `/language reload`, `/language set`, `/language regenerate`, and `/neoessentials reload`.
 
 ### Key Resolution Order (highest → lowest priority)
 
 ```
-1. Admin overrides  (overrides.json)
+1. Admin override  (DataStore, set with /language override)
 2. Configured language file  (e.g. fr_fr.json when "language": "fr_fr")
 3. en_us fallback  (for keys not covered by the configured language)
 4. Human-readable fallback  (generated from the key name)
 ```
+
+This order applies to both the in-game message path (`MessageUtil`) and the dashboard's translation API.
+
 
 ### Human-Readable Fallback
 
@@ -295,7 +300,7 @@ Component info    = MessageUtil.info("commands.neoessentials.home.list_header", 
 | Message shows raw key (e.g. `commands.neoessentials.xyz`) | The key is missing from `en_us.json`. Add it and bump `_langVersion`. |
 | Message shows human-readable fallback instead of proper text | Same as above — key is missing. The humanizer is a safety net, not the final output. |
 | Bundled language file not updating | Run `/language regenerate <code>`. |
-| Override not showing in-game | Run `/language override reload` or `/language reload`. Overrides live in the DataStore now — use `/language override set/get/remove` rather than hand-editing `overrides.json` (which is legacy-import-only). |
+| Override not showing in-game | Run `/language override reload` or `/language reload`, and make sure the key is exact (overrides are matched by exact key, not a translated/human-readable value). Overrides live in the DataStore, so use `/language override set/get/remove` rather than hand-editing `overrides.json` (which is legacy-import-only); a mismatched key is the most common cause of an override silently not applying. |
 | Language file corrupted | Delete it and run `/language regenerate <code>` to redeploy from JAR. |
 | Language falls back to English for some messages | That key isn't translated in the language file yet. Run `/language validate <code>` to see missing keys. |
 
