@@ -42,7 +42,7 @@ The active language file is auto-deployed from the JAR on first use. Any missing
 /language override set neoessentials.server.welcome §aWelcome to MyServer!
 ```
 
-Overrides are stored via the active DataStore backend's `language_overrides` collection (not `overrides.json`, which is only read once for legacy migration), and currently only affect the web dashboard's translation API, not in-game chat/command messages.
+Overrides are stored via the active DataStore backend's `language_overrides` collection (not `overrides.json`, which is only read once for legacy migration), and apply to both in-game chat/command messages and the web dashboard's translation API.
 
 ## Creating a New Language
 
