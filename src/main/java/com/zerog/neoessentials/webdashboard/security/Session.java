@@ -77,6 +77,27 @@ public class Session {
     }
 
     /**
+     * Same shape as {@link #toJson()} but with the real {@code sessionId} (the live bearer
+     * credential) replaced by the non-secret {@link #getSessionRef()}. Use this for any
+     * admin-facing listing of other users' sessions; {@link #toJson()} must never be sent
+     * over the wire to anyone but the session's own owner.
+     */
+    public com.google.gson.JsonObject toJsonRedacted() {
+        com.google.gson.JsonObject json = new com.google.gson.JsonObject();
+        json.addProperty("sessionRef", getSessionRef());
+        json.addProperty("userId", userId);
+        json.addProperty("username", username);
+        json.addProperty("role", role.name());
+        json.addProperty("ipAddress", ipAddress);
+        json.addProperty("userAgent", userAgent);
+        json.addProperty("createdAt", createdAt);
+        json.addProperty("lastAccessTime", lastAccessTime);
+        json.addProperty("requiresPasswordChange", requiresPasswordChange);
+        json.addProperty("valid", valid);
+        return json;
+    }
+
+    /**
      * A non-secret, deterministic reference derived from the real session id — safe to show
      * in an admin-facing sessions listing and to use for revoke-by-reference, unlike
      * {@link #getSessionId()} itself, which IS the live bearer credential (accepted directly

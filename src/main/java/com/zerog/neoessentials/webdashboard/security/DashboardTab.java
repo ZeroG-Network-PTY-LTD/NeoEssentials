@@ -53,13 +53,16 @@ public final class DashboardTab {
         TAB_TO_PREFIX.put("stats", "/api/stats");
         TAB_TO_PREFIX.put("tasks", "/api/tasks");
         TAB_TO_PREFIX.put("teleport", "/api/teleport");
-        TAB_TO_PREFIX.put("users", "/api/users");
         TAB_TO_PREFIX.put("warps", "/api/warps");
         TAB_TO_PREFIX.put("whitelist", "/api/whitelist");
-        // /api/database and /api/playerdata are deliberately NOT mapped here - raw SQL access
-        // and a full raw NBT dump of every player are as sensitive as /api/users/apikeys
-        // (which mint privilege itself), so like those two they stay full-admin-only
-        // regardless of any CUSTOM-role tab grant, never gated by a tab id a role could hold.
+        // /api/database, /api/playerdata, and /api/users are deliberately NOT mapped here - raw
+        // SQL access, a full raw NBT dump of every player, and dashboard-account management all
+        // mint/expose privilege itself rather than gating a domain feature. UserManagementEndpoint
+        // requires full ADMIN unconditionally, even for GET, so there is no partial/tab-scoped
+        // access to grant here in the first place - registering "users" as a tab id would let an
+        // admin configure a group permission that could never actually do anything.
+        // ("apikeys" above is the odd one out: DashboardAPI force-admins all writes to it already,
+        // so it stays mapped only for read-side tab visibility.)
     }
 
     /** @return the tab id whose prefix the given request path falls under, or null if none
