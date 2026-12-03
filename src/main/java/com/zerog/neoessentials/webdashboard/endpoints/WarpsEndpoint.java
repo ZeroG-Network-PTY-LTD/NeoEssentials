@@ -288,7 +288,18 @@ public class WarpsEndpoint implements HttpHandler {
         float pitch = body.has("pitch") ? body.get("pitch").getAsFloat() : 0.0f;
 
         TeleportLocation location = new TeleportLocation(world, x, y, z, yaw, pitch, "Dashboard");
-        String failureReason = WarpManager.getInstance().createWarpByAdmin(name, location, "Dashboard");
+
+        // createWarpByAdmin() eventually calls TeleportLocation.isSafe()/findSafeLocation(),
+        // which read live ServerLevel block/chunk data - a concurrency hazard if run off the
+        // main server thread. Marshal onto the main thread, same as EconomyEndpoint's
+        // addBalance/subtractBalance/setBalance fix.
+        String failureReason;
+        try {
+            failureReason = server.submit(() -> WarpManager.getInstance().createWarpByAdmin(name, location, "Dashboard")).get();
+        } catch (Exception e) {
+            LOGGER.error("Error creating warp '{}' on main thread", name, e);
+            return error("Internal server error: " + e.getMessage());
+        }
         if (failureReason != null) {
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Warp creation failed for '{}': {}", name, failureReason);
             return error("Failed to create warp: " + failureReason);
