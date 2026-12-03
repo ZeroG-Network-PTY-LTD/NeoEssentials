@@ -45,9 +45,16 @@ public class HologramEndpoint implements HttpHandler {
 
         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "HologramEndpoint request: {} {}", method, path);
 
+        String id     = path.substring(path.lastIndexOf('/') + 1);
+        String parent = path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+        String action = parent.substring(parent.lastIndexOf('/') + 1);
+        boolean isMutatingAction = "spawn".equals(id) || "despawn".equals(id) || "visible".equals(id);
+
         // Creating/updating/deleting/spawning holograms requires ADMIN, matching every other
-        // config-writing endpoint group. Reads stay open to any authenticated caller.
-        if (!"GET".equals(method) && !Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
+        // config-writing endpoint group. Reads stay open to any authenticated caller. The
+        // spawn/despawn/visible actions are dispatched purely on URL path below, so they must
+        // require admin regardless of HTTP method (a GET must not be able to bypass this).
+        if ((!"GET".equals(method) || isMutatingAction) && !Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
             sendJson(exchange, 403, "{\"success\":false,\"error\":\"Admin access required\"}");
             return;
         }
@@ -60,9 +67,6 @@ public class HologramEndpoint implements HttpHandler {
             } else if (path.endsWith("/create") && "POST".equals(method)) {
                 handleCreate(exchange);
             } else {
-                String id     = path.substring(path.lastIndexOf('/') + 1);
-                String parent = path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
-                String action = parent.substring(parent.lastIndexOf('/') + 1);
                 if ("spawn".equals(id))   { handleAction(exchange, action, "spawn"); return; }
                 if ("despawn".equals(id)) { handleAction(exchange, action, "despawn"); return; }
                 if ("visible".equals(id)) { handleAction(exchange, action, "visible"); return; }
@@ -115,6 +119,10 @@ public class HologramEndpoint implements HttpHandler {
         HologramData data = GSON.fromJson(body, HologramData.class);
         if (data == null || data.id == null || data.id.isEmpty()) {
             sendJson(ex, 400, "{\"success\":false,\"error\":\"id is required\"}");
+            return;
+        }
+        if (!isValidHologramId(data.id)) {
+            sendJson(ex, 400, "{\"success\":false,\"error\":\"id cannot be 'list', 'stats', 'create', or contain '/'\"}");
             return;
         }
         if (data.entityUUIDs == null) data.entityUUIDs = new java.util.ArrayList<>();
@@ -175,6 +183,15 @@ public class HologramEndpoint implements HttpHandler {
         sendJson(ex, 200, "{\"success\":true}");
     }
     // ── Helpers ───────────────────────────────────────────────────────────────
+    /**
+     * Rejects ids that collide with this endpoint's naive path-based routing
+     * ("list", "stats", "create") or that contain '/', which would break it too.
+     */
+    private boolean isValidHologramId(String id) {
+        if (id == null) return false;
+        if (id.contains("/")) return false;
+        return !("list".equals(id) || "stats".equals(id) || "create".equals(id));
+    }
     private JsonObject toJson(HologramData d) {
         JsonObject o = new JsonObject();
         o.addProperty("id", d.id);
