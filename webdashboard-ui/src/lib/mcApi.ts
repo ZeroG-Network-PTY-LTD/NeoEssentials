@@ -460,7 +460,9 @@ export async function economyLeaderboard(): Promise<LeaderboardEntry[]> {
 }
 
 export async function economyStats(): Promise<EconomyStats> {
-  return getJson('/api/stats/economy');
+  const data = await getJson<Omit<EconomyStats, 'topPlayers'> & { topPlayers?: { uuid: string; name: string; balance: number | string }[] }>('/api/stats/economy');
+  const topPlayers = (data.topPlayers ?? []).map((e) => ({ uuid: e.uuid, username: e.name, balance: Number(e.balance) }));
+  return { ...data, topPlayers };
 }
 
 /** $identifier may be a username or a raw UUID — the mod accepts either. */
@@ -768,7 +770,8 @@ export async function logs(): Promise<LogEntry[]> {
     const message = e.message ?? '';
     // Every message the mod generates for these types starts with the player's name (e.g.
     // "Steve joined the game", "Steve: hi", "Steve ran: /tp").
-    const username = message.includes(' ') ? message.slice(0, message.indexOf(' ')) : message;
+    let username = message.includes(' ') ? message.slice(0, message.indexOf(' ')) : message;
+    if (username.endsWith(':')) username = username.slice(0, -1);
 
     entries.push({
       timestamp: Math.round((e.timestamp ?? 0) / 1000),
