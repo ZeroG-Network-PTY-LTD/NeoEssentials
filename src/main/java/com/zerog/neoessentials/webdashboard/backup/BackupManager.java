@@ -231,18 +231,42 @@ public class BackupManager {
                     continue;
                 }
                 // Safety: only allow entries that start with a known target prefix, and resolve
-                // the entry against that target's base directory to reject Zip Slip entries
-                // (e.g. "configs/../../../outside") that would otherwise escape it via "..".
-                String matchedKey = TARGET_PATHS.keySet().stream()
-                    .filter(k -> entryName.startsWith(k + "/") || entryName.startsWith(TARGET_PATHS.get(k)))
-                    .findFirst().orElse(null);
+                // the entry against that target's REAL base directory (TARGET_PATHS.get(key),
+                // e.g. "config/neoessentials") - not the short key itself (e.g. "configs") - to
+                // reject Zip Slip entries (e.g. "configs/../../../outside") that would otherwise
+                // escape it via "..".
+                String matchedKey = null;
+                boolean matchedByShortKey = false;
+                for (String k : TARGET_PATHS.keySet()) {
+                    if (entryName.startsWith(k + "/")) {
+                        matchedKey = k;
+                        matchedByShortKey = true;
+                        break;
+                    }
+                    if (entryName.startsWith(TARGET_PATHS.get(k))) {
+                        matchedKey = k;
+                        matchedByShortKey = false;
+                        break;
+                    }
+                }
                 if (matchedKey == null) {
                     LOGGER.warn("[Backup] Skipping unsafe entry '{}'", entryName);
                     zis.closeEntry();
                     continue;
                 }
-                Path baseDir = Path.of(matchedKey).toAbsolutePath().normalize();
-                Path target = Path.of(entryName).toAbsolutePath().normalize();
+                Path baseDir = Path.of(TARGET_PATHS.get(matchedKey)).toAbsolutePath().normalize();
+                Path target;
+                if (matchedByShortKey) {
+                    // entryName is "<shortKey>/<relative path>" (the normal case for entries
+                    // produced by createSnapshot()) - strip the short-key prefix and resolve the
+                    // remainder against the REAL base directory.
+                    String relative = entryName.substring((matchedKey + "/").length());
+                    target = baseDir.resolve(relative).toAbsolutePath().normalize();
+                } else {
+                    // entryName already literally starts with the real target path (e.g. from a
+                    // differently-sourced zip), so it is already the real relative path.
+                    target = Path.of(entryName).toAbsolutePath().normalize();
+                }
                 if (!target.startsWith(baseDir)) {
                     LOGGER.warn("[Backup] Skipping unsafe entry '{}' (resolves outside of '{}')", entryName, baseDir);
                     zis.closeEntry();
