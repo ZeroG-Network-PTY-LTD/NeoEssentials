@@ -277,7 +277,7 @@ public class DiscordEndpoint implements HttpHandler {
             onDisk.addProperty("allowAutoRegistration", submitted.get("allowAutoRegistration").getAsBoolean());
         if (submitted.has("defaultRole")) {
             String role = submitted.get("defaultRole").getAsString().toUpperCase();
-            if (role.equals("ADMIN") || role.equals("MODERATOR") || role.equals("VIEWER"))
+            if (role.equals("ADMIN") || role.equals("OPERATOR") || role.equals("MODERATOR") || role.equals("VIEWER"))
                 onDisk.addProperty("defaultRole", role);
         }
 

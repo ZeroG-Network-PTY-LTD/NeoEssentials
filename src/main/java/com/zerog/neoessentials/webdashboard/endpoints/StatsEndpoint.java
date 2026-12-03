@@ -145,7 +145,8 @@ public class StatsEndpoint implements HttpHandler {
             respond(exchange, 200, GSON.toJson(result));
         } catch (Exception e) {
             LOGGER.error("[StatsEndpoint] Error for {}: {}", path, e.getMessage(), e);
-            respond(exchange, 500, "{\"error\":\"" + e.getMessage().replace("\"", "'") + "\"}");
+            String msg = e.getMessage() != null ? e.getMessage().replace("\"", "'") : "Unknown error";
+            respond(exchange, 500, "{\"error\":\"" + msg + "\"}");
         }
     }
 
