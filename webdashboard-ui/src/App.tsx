@@ -30,6 +30,25 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Route-level permission guard for pages that are admin-only (or gated behind a specific
+ * CUSTOM-role tab grant) on the backend — mirrors the same isAdmin/can() checks DashboardLayout
+ * already uses to hide these nav links, so direct URL navigation can't bypass them. Must be
+ * nested inside <RequireAuth> (assumes a logged-in user already exists).
+ */
+function RequirePermission({ tab, children }: { tab: string; children: React.ReactNode }) {
+  const { isAdmin, can } = useAuth();
+
+  if (!isAdmin && !can(tab)) {
+    return (
+      <div className="flex items-center justify-center min-h-screen text-[14px] text-[var(--mc-text-muted)]">
+        You don't have permission to view this page.
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -96,7 +115,9 @@ export default function App() {
             path="/users"
             element={
               <RequireAuth>
-                <Users />
+                <RequirePermission tab="users">
+                  <Users />
+                </RequirePermission>
               </RequireAuth>
             }
           />
@@ -104,7 +125,9 @@ export default function App() {
             path="/reports"
             element={
               <RequireAuth>
-                <Reports />
+                <RequirePermission tab="moderation">
+                  <Reports />
+                </RequirePermission>
               </RequireAuth>
             }
           />
@@ -120,7 +143,9 @@ export default function App() {
             path="/ip-bans"
             element={
               <RequireAuth>
-                <IpBans />
+                <RequirePermission tab="moderation">
+                  <IpBans />
+                </RequirePermission>
               </RequireAuth>
             }
           />
@@ -128,7 +153,9 @@ export default function App() {
             path="/jails"
             element={
               <RequireAuth>
-                <Jails />
+                <RequirePermission tab="moderation">
+                  <Jails />
+                </RequirePermission>
               </RequireAuth>
             }
           />
@@ -160,7 +187,9 @@ export default function App() {
             path="/permissions"
             element={
               <RequireAuth>
-                <Permissions />
+                <RequirePermission tab="permissions">
+                  <Permissions />
+                </RequirePermission>
               </RequireAuth>
             }
           />
