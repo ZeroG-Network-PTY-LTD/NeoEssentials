@@ -361,8 +361,10 @@ public class DashboardAPI {
                                         (reqPath.startsWith("/api/admin") && !reqPath.equals("/api/admin/status")) ||
                                         // /api/permissions mutates group/user permission grants, the
                                         // same self-escalation risk already called out for /api/users
-                                        // and /api/apikeys above.
-                                        reqPath.equals("/api/permissions") || reqPath.startsWith("/api/permissions/") ||
+                                        // and /api/apikeys above - but only on writes. PermissionEndpoint
+                                        // itself allows GET for any authenticated session (only non-GET
+                                        // requires real admin), so reads must not be force-admin here.
+                                        ((reqPath.equals("/api/permissions") || reqPath.startsWith("/api/permissions/")) && isWrite) ||
                                         // /api/warps/players/* is documented as admin-only (deletes
                                         // other players' private warps); a tab-write grant on "warps"
                                         // must not be enough to reach it.
