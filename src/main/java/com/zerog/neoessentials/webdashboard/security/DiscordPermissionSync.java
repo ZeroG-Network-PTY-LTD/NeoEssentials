@@ -79,13 +79,32 @@ public class DiscordPermissionSync {
                 return new SyncResult(false, "External permissions plugin (LuckPerms/FTB Ranks) is active — manage this player's group there instead.", 0);
             }
 
-            for (String role : discordUser.getDiscordRoles()) {
-                // Map Discord roles to permission groups
-                String permissionGroup = mapDiscordRoleToPermissionGroup(role);
-                
+            // Resolve a single deterministic "winning" Discord role before touching the
+            // permission group, instead of looping over every mapped role and letting
+            // setGroup() calls overwrite each other in whatever (unordered) order
+            // discordUser.getDiscordRoles() happens to iterate in. This mirrors the exact
+            // ordinal-priority logic DiscordAuthConfig.getHighestRole() uses for web-dashboard
+            // login, so in-game group sync and dashboard role resolution agree on which Discord
+            // role "wins" when a player has multiple mapped roles.
+            String winningDiscordRole = null;
+            User.Role winningMappedRole = null;
+            if (authConfig != null) {
+                for (String role : discordUser.getDiscordRoles()) {
+                    User.Role mappedRole = authConfig.mapDiscordRole(role);
+                    if (winningMappedRole == null || mappedRole.ordinal() > winningMappedRole.ordinal()) {
+                        winningMappedRole = mappedRole;
+                        winningDiscordRole = role;
+                    }
+                }
+            }
+
+            if (winningDiscordRole != null) {
+                // Map the single winning Discord role to a permission group
+                String permissionGroup = mapDiscordRoleToPermissionGroup(winningDiscordRole);
+
                 if (permissionGroup != null && !permissionGroup.isEmpty()) {
                     NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Granting permission group '{}' to player {} based on Discord role '{}'",
-                                permissionGroup, player.getName().getString(), role);
+                                permissionGroup, player.getName().getString(), winningDiscordRole);
 
                     // Get or create the user and set their group
                     com.zerog.neoessentials.permissions.PermissionUser user = permManager.getUser(player.getUUID());
@@ -101,7 +120,7 @@ public class DiscordPermissionSync {
                         }
                     }
                 } else {
-                    NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "No permission mapping for Discord role: {}", role);
+                    NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "No permission mapping for Discord role: {}", winningDiscordRole);
                 }
             }
 
