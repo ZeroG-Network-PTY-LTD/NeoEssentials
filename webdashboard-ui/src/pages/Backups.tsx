@@ -43,8 +43,8 @@ export default function Backups() {
     const promises: [Promise<BackupStatus>, Promise<BackupSnapshot[]>, Promise<CloudStatus | null>, Promise<CloudConfig | null>] = [
       mcApi.backupStatus(),
       mcApi.backupList(),
-      isAdmin || can('backups', true) ? mcApi.cloudStatus() : Promise.resolve(null),
-      isAdmin || can('backups', true) ? mcApi.cloudConfig() : Promise.resolve(null),
+      isAdmin || can('cloud', true) ? mcApi.cloudStatus() : Promise.resolve(null),
+      isAdmin || can('cloud', true) ? mcApi.cloudConfig() : Promise.resolve(null),
     ];
     Promise.all(promises)
       .then(([s, snaps, cs, cc]) => {
@@ -58,9 +58,9 @@ export default function Backups() {
         // /api/cloud/files/{provider} before that always 400s (nothing to list), which
         // threw an unhandled rejection into the console on every Backups page load
         // regardless of whether the admin had configured anything at all.
-        if ((isAdmin || can('backups', true)) && cc?.dropbox.configured) mcApi.cloudDropboxFiles().then(setDropboxFiles).catch(() => setDropboxFiles([]));
-        if ((isAdmin || can('backups', true)) && cc?.googleDrive.configured) mcApi.cloudGoogleFiles().then(setGoogleFiles).catch(() => setGoogleFiles([]));
-        if ((isAdmin || can('backups', true)) && cc?.oneDrive.configured) mcApi.cloudOneDriveFiles().then(setOneDriveFiles).catch(() => setOneDriveFiles([]));
+        if ((isAdmin || can('cloud', true)) && cc?.dropbox.configured) mcApi.cloudDropboxFiles().then(setDropboxFiles).catch(() => setDropboxFiles([]));
+        if ((isAdmin || can('cloud', true)) && cc?.googleDrive.configured) mcApi.cloudGoogleFiles().then(setGoogleFiles).catch(() => setGoogleFiles([]));
+        if ((isAdmin || can('cloud', true)) && cc?.oneDrive.configured) mcApi.cloudOneDriveFiles().then(setOneDriveFiles).catch(() => setOneDriveFiles([]));
       })
       .finally(() => setLoading(false));
   };
@@ -268,7 +268,7 @@ export default function Backups() {
                   <Download size={12} strokeWidth={2} />
                   Download
                 </button>
-                {(isAdmin || can('backups', true)) && (
+                {(isAdmin || can('cloud', true)) && (
                   <>
                     {cloudStatusState?.providers.dropbox.configured && (
                       <button
@@ -297,6 +297,10 @@ export default function Backups() {
                         OneDrive
                       </button>
                     )}
+                  </>
+                )}
+                {(isAdmin || can('backups', true)) && (
+                  <>
                     <button
                       onClick={() => restore(s.name)}
                       className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-moss-500)] text-white transition-colors hover:bg-[var(--mc-moss-600,var(--mc-moss-500))]"
@@ -350,7 +354,7 @@ export default function Backups() {
         )}
       </div>
 
-      {(isAdmin || can('backups', true)) && cloudConfigState && (
+      {(isAdmin || can('cloud', true)) && cloudConfigState && (
         <div className="grid grid-cols-3 gap-5">
           <Card title="Dropbox" icon={Cloud} accent="cyan" padded>
             <div className="flex flex-col gap-3">
