@@ -390,16 +390,21 @@ export default function PlayerManagementPanel({ username }: Props) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card title="Quick actions" icon={Shield} padded>
+          {!lookup.online && (
+            <div className="text-[12px] text-[var(--mc-text-muted)] mb-3">
+              {lookup.username} is offline — these controls only work while online.
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 mb-3">
             <button
-              disabled={busy}
+              disabled={busy || !lookup.online}
               onClick={() => runAction('Healed and fed.', () => mcApi.healPlayer(username))}
               className="text-[12px] px-2.5 py-1.5 rounded-[6px] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] disabled:opacity-50 transition-colors"
             >
               Heal
             </button>
             <button
-              disabled={busy}
+              disabled={busy || !lookup.online}
               onClick={() =>
                 runAction('Kicked.', () => mcApi.kickPlayer(username, 'Kicked from dashboard'), load)
               }
@@ -443,7 +448,7 @@ export default function PlayerManagementPanel({ username }: Props) {
             {(['survival', 'creative', 'adventure', 'spectator'] as Gamemode[]).map((gm) => (
               <button
                 key={gm}
-                disabled={busy}
+                disabled={busy || !lookup.online}
                 onClick={() => changeGamemode(gm)}
                 className="text-[11px] px-2 py-1.5 rounded-[6px] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] capitalize disabled:opacity-50 transition-colors"
               >

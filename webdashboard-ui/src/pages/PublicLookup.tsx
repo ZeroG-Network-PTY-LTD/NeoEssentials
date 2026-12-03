@@ -135,7 +135,7 @@ function SectionCard({ icon: Icon, title, count, children }: { icon: typeof Shie
 }
 
 export default function PublicLookup() {
-  const { token } = useAuth();
+  const { token, isAdmin, can } = useAuth();
   const [searchParams] = useSearchParams();
   const [name, setName] = useState(() => searchParams.get('player') ?? '');
   const [query, setQuery] = useState<string | null>(null);
@@ -219,7 +219,7 @@ export default function PublicLookup() {
                 <h2 className="font-display text-lg font-semibold">{result.playerName}</h2>
               </div>
 
-              {token && (
+              {token && (isAdmin || can('moderation')) && (
                 <div className="rounded-[var(--radius-lg)] border border-[var(--mc-purple-400)] bg-[var(--mc-bg-surface)] p-5">
                   <PlayerManagementPanel username={result.playerName} />
                 </div>
