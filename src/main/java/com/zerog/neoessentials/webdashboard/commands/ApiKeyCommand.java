@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter;
  * REST-manageable) so an operator can always create/revoke a key even if every dashboard
  * session is locked out or the dashboard itself is down.
  *
- *   /apikey create <label> [role]   — role defaults to ADMIN; prints the full token ONCE
+ *   /apikey create <label> [role]   — role defaults to VIEWER; prints the full token ONCE
  *   /apikey list                    — shows label/role/last-used, never the secret
  *   /apikey revoke <id>
  */
@@ -39,7 +39,10 @@ public class ApiKeyCommand {
             .requires(src -> PermissionValidator.validatePermission(src, "neoessentials.dashboard.apikeys").hasPermission())
             .then(Commands.literal("create")
                 .then(Commands.argument("label", StringArgumentType.word())
-                    .executes(ctx -> create(ctx, StringArgumentType.getString(ctx, "label"), User.Role.ADMIN))
+                    // Omitted role defaults to VIEWER, not ADMIN — matches the REST endpoint's
+                    // conservative default; an operator running this with no role arg shouldn't
+                    // silently get a full-admin token.
+                    .executes(ctx -> create(ctx, StringArgumentType.getString(ctx, "label"), User.Role.VIEWER))
                     .then(Commands.argument("role", StringArgumentType.word())
                         .suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
                             java.util.Arrays.stream(User.Role.values()).map(Enum::name), b))

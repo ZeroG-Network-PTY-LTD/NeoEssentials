@@ -72,18 +72,19 @@ public class CommandExecutionHandler implements HttpHandler {
         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "CommandExecutionHandler handling request: {} {}", method, path);
 
         try {
-            // This whole endpoint runs arbitrary commands at OP level 4 (see
-            // createDashboardCommandSource below) — that's not limited to the
-            // RESTRICTED_COMMANDS list (e.g. /gamemode, /give, /execute are just as
-            // dangerous), so the endpoint itself must be admin-only. Previously it had NO
-            // role check at all (only DashboardAPI.withAuth ran, which merely verifies a
-            // valid session, not its role) — any authenticated session, including a
-            // self-registered default VIEWER via /dashboardregister, could run this.
-            if (!Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
-                sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-                return;
-            }
             if ("POST".equals(method) && path.endsWith("/execute")) {
+                // /execute runs arbitrary commands at OP level 4 (see
+                // createDashboardCommandSource below) — that's not limited to the
+                // RESTRICTED_COMMANDS list (e.g. /gamemode, /give, /execute are just as
+                // dangerous), so this specific route must be admin-only regardless of any
+                // CUSTOM-role "commands" tab grant. /history and /suggestions are read-only
+                // and meant to be reachable under a tab read-grant (DashboardAPI.withAuth's
+                // trulyAdminOnly only force-admins /api/commands/execute specifically), so the
+                // admin check must not apply to them.
+                if (!Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
+                    sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
+                    return;
+                }
                 handleExecute(exchange);
             } else if ("GET".equals(method) && path.endsWith("/history")) {
                 handleHistory(exchange);

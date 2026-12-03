@@ -1036,7 +1036,7 @@ public class AuthenticationHandler implements HttpHandler {
         JsonObject response = new JsonObject();
         
         JsonArray sessionsArray = new JsonArray();
-        authManager.getActiveSessions().forEach(session -> sessionsArray.add(session.toJson()));
+        authManager.getActiveSessions().forEach(session -> sessionsArray.add(session.toJsonRedacted()));
         
         response.add("sessions", sessionsArray);
         response.addProperty("count", sessionsArray.size());

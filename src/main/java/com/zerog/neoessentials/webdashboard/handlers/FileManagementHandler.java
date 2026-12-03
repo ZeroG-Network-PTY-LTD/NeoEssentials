@@ -67,14 +67,14 @@ public class FileManagementHandler implements HttpHandler {
         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "FileManagementHandler handling request: {} {}", method, path);
 
         try {
-            // Every action here reads or mutates real files on disk (server config, world
-            // data, logs) — there's no "safe to expose to any viewer" subset (unlike e.g.
-            // BackupEndpoint's /status /list, which only report metadata). Previously NONE of
-            // these had a role check at all (only DashboardAPI.withAuth ran, which merely
-            // verifies a valid session, not its role) — any authenticated session, including a
-            // self-registered default VIEWER via /dashboardregister, could read config secrets
-            // or overwrite/delete arbitrary files under the allowed roots.
-            if (!Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
+            // Writes here mutate real files on disk (server config, world data, logs) — there's
+            // no "safe to expose to any viewer" subset for those, so every non-GET route still
+            // requires admin. Reads (browse/read/listBackups/cloudProviders/statistics/etc.) are
+            // gated at DashboardAPI.withAuth's own trulyAdminOnly scoping (/api/files reads are
+            // only force-admin on write), which already lets a CUSTOM user with a "files"
+            // read-tab grant through — this blanket admin check used to override that and block
+            // them anyway, so it's now scoped to non-GET methods to match.
+            if (!"GET".equals(method) && !Boolean.TRUE.equals(exchange.getAttribute("auth-admin"))) {
                 sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
                 return;
             }
