@@ -54,8 +54,6 @@ public class AuthenticationHandler implements HttpHandler {
         try {
             if ("POST".equals(method) && path.endsWith("/login")) {
                 handleLogin(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/discord/status")) {
-                handleDiscordStatus(exchange);
             } else if ("POST".equals(method) && path.endsWith("/login-request")) {
                 handleLoginRequestStart(exchange);
             } else if ("GET".equals(method) && path.endsWith("/login-request/status")) {
@@ -64,18 +62,6 @@ public class AuthenticationHandler implements HttpHandler {
                 handleLogout(exchange);
             } else if ("GET".equals(method) && path.endsWith("/validate")) {
                 handleValidate(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/users")) {
-                handleGetUsers(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/users")) {
-                handleCreateUser(exchange);
-            } else if ("PUT".equals(method) && path.contains("/users/")) {
-                handleUpdateUser(exchange);
-            } else if ("DELETE".equals(method) && path.contains("/users/")) {
-                handleDeleteUser(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/sessions")) {
-                handleGetSessions(exchange);
-            } else if ("GET".equals(method) && (path.endsWith("/session") || path.equals("/api/session"))) {
-                handleGetCurrentSession(exchange);
             } else if ("POST".equals(method) && path.endsWith("/change-password")) {
                 handleChangePassword(exchange);
             } else if ("POST".equals(method) && path.endsWith("/link-minecraft/start")) {
@@ -174,6 +160,13 @@ public class AuthenticationHandler implements HttpHandler {
      *       dashboard account.</li>
      * </ul>
      * Writes the error response itself and returns null on any failure.
+     *
+     * Trust boundary: on the API-key path, {@code usernameParam} is trusted as-is; this method
+     * only checks that the bearer is a valid service key, not that the caller actually
+     * authenticated as that specific user. This is intentional: the external Laravel dashboard
+     * shares one service key across all of its end-users, so per-user authorization is enforced
+     * entirely on the Laravel side, not here. A valid key can therefore act as any username; that
+     * is an accepted design tradeoff, not an unnoticed bug.
      */
     private String resolveOwnerKey(HttpExchange exchange, String usernameParam) throws IOException {
         String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
@@ -503,30 +496,6 @@ public class AuthenticationHandler implements HttpHandler {
             NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Error during Minecraft authentication for " + minecraftUsername, e);
             return null;
         }
-    }
-
-    /**
-     * GET /api/auth/discord/status
-     * Lightweight, no-auth endpoint. Used by the login page to decide whether to show
-     * the Discord-linked login option.
-     * Response: {
-     *   "enabled": true,               // discord_auth.json "enabled" flag
-     *   "linkAdapterAvailable": false, // a Discord companion mod (SDLink/Mc2Discord) is loaded and ready
-     *   "requiresLinkedAccount": true,
-     *   "allowAutoRegistration": true
-     * }
-     */
-    private void handleDiscordStatus(HttpExchange exchange) throws IOException {
-        DiscordAuthConfig config = DiscordAuthConfig.load();
-        DiscordAuthProvider provider = DiscordAuthProvider.getInstance();
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-        response.addProperty("enabled", config.isEnabled());
-        response.addProperty("linkAdapterAvailable", provider.isAvailable());
-        response.addProperty("requiresLinkedAccount", config.requiresLinkedAccount());
-        response.addProperty("allowAutoRegistration", config.allowsAutoRegistration());
-        sendJsonResponse(exchange, 200, response);
     }
 
     /**
@@ -868,220 +837,6 @@ public class AuthenticationHandler implements HttpHandler {
         return tabsArray;
     }
 
-    /**
-     * GET /api/auth/users
-     * Requires ADMIN role
-     */
-    private void handleGetUsers(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (!requireAdmin(sessionId)) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-            return;
-        }
-        
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        JsonObject response = new JsonObject();
-        
-        JsonArray usersArray = new JsonArray();
-        authManager.getAllUsers().forEach(user -> usersArray.add(user.toJson()));
-        
-        response.add("users", usersArray);
-        response.addProperty("count", usersArray.size());
-        
-        sendJsonResponse(exchange, 200, response);
-    }
-    
-    /**
-     * POST /api/auth/users
-     * Body: {"username": "...", "password": "...", "email": "...", "role": "..."}
-     * Requires ADMIN role
-     */
-    private void handleCreateUser(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (!requireAdmin(sessionId)) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-            return;
-        }
-        
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = GSON.fromJson(requestBody, JsonObject.class);
-        
-        if (!request.has("username") || !request.has("password")) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing username or password"));
-            return;
-        }
-        
-        String username = request.get("username").getAsString();
-        String password = request.get("password").getAsString();
-        String email = request.has("email") ? request.get("email").getAsString() : null;
-        User.Role role = request.has("role") ? 
-            User.Role.valueOf(request.get("role").getAsString()) : User.Role.VIEWER;
-        
-        try {
-            AuthenticationManager authManager = AuthenticationManager.getInstance();
-            User user = authManager.createUser(username, password, email, role);
-            
-            JsonObject response = new JsonObject();
-            response.addProperty("success", true);
-            response.addProperty("message", "User created successfully");
-            response.add("user", user.toJson());
-            
-            sendJsonResponse(exchange, 201, response);
-        } catch (IllegalArgumentException e) {
-            sendJsonResponse(exchange, 400, createErrorResponse(e.getMessage()));
-        }
-    }
-    
-    /**
-     * PUT /api/auth/users/{userId}
-     * Body: {"password": "...", "email": "...", "role": "...", "enabled": true}
-     * Requires ADMIN role
-     */
-    private void handleUpdateUser(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (!requireAdmin(sessionId)) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-            return;
-        }
-        
-        // Extract user ID from path
-        String path = exchange.getRequestURI().getPath();
-        String userId = path.substring(path.lastIndexOf('/') + 1);
-        
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = GSON.fromJson(requestBody, JsonObject.class);
-        
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        User user = authManager.getUser(userId);
-        
-        if (user == null) {
-            sendJsonResponse(exchange, 404, createErrorResponse("User not found"));
-            return;
-        }
-        
-        try {
-            // Update password if provided
-            if (request.has("password")) {
-                authManager.updatePassword(userId, request.get("password").getAsString());
-            }
-            
-            // Update role if provided
-            if (request.has("role")) {
-                User.Role newRole = User.Role.valueOf(request.get("role").getAsString());
-                authManager.updateUserRole(userId, newRole);
-            }
-            
-            // Update enabled status if provided
-            if (request.has("enabled")) {
-                authManager.setUserEnabled(userId, request.get("enabled").getAsBoolean());
-            }
-            
-            // Update email if provided
-            if (request.has("email")) {
-                user.setEmail(request.get("email").getAsString());
-            }
-            
-            JsonObject response = new JsonObject();
-            response.addProperty("success", true);
-            response.addProperty("message", "User updated successfully");
-            response.add("user", user.toJson());
-            
-            sendJsonResponse(exchange, 200, response);
-        } catch (IllegalArgumentException e) {
-            sendJsonResponse(exchange, 400, createErrorResponse(e.getMessage()));
-        }
-    }
-    
-    /**
-     * DELETE /api/auth/users/{userId}
-     * Requires ADMIN role
-     */
-    private void handleDeleteUser(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (!requireAdmin(sessionId)) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-            return;
-        }
-        
-        // Extract user ID from path
-        String path = exchange.getRequestURI().getPath();
-        String userId = path.substring(path.lastIndexOf('/') + 1);
-        
-        try {
-            AuthenticationManager authManager = AuthenticationManager.getInstance();
-            authManager.deleteUser(userId);
-            
-            JsonObject response = new JsonObject();
-            response.addProperty("success", true);
-            response.addProperty("message", "User deleted successfully");
-            
-            sendJsonResponse(exchange, 200, response);
-        } catch (IllegalArgumentException e) {
-            sendJsonResponse(exchange, 404, createErrorResponse(e.getMessage()));
-        }
-    }
-    
-    /**
-     * GET /api/auth/sessions
-     * Requires ADMIN role
-     */
-    private void handleGetSessions(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (!requireAdmin(sessionId)) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Admin access required"));
-            return;
-        }
-        
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        JsonObject response = new JsonObject();
-        
-        JsonArray sessionsArray = new JsonArray();
-        authManager.getActiveSessions().forEach(session -> sessionsArray.add(session.toJsonRedacted()));
-        
-        response.add("sessions", sessionsArray);
-        response.addProperty("count", sessionsArray.size());
-        
-        sendJsonResponse(exchange, 200, response);
-    }
-    
-    /**
-     * GET /api/auth/session
-     * Get current session information (from cookie)
-     */
-    private void handleGetCurrentSession(HttpExchange exchange) throws IOException {
-        // Debug logging for session cookie
-        String cookieHeader = exchange.getRequestHeaders().getFirst("Cookie");
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "handleGetCurrentSession: Cookie header present: {}", cookieHeader != null);
-        String sessionId = getSessionIdFromCookie(exchange);
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "handleGetCurrentSession: sessionId present: {}", sessionId != null);
-
-        // Try to get session ID from cookie
-        if (sessionId == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("No active session"));
-            return;
-        }
-
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        Session session = authManager.validateSession(sessionId);
-
-        if (session == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Invalid or expired session"));
-            return;
-        }
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-        response.add("session", session.toJson());
-
-        // Get user details
-        User user = authManager.getUser(session.getUserId());
-        if (user != null) {
-            response.add("user", user.toJson());
-        }
-
-        sendJsonResponse(exchange, 200, response);
-    }
-    
     /**
      * Get session ID from cookie header
      */
