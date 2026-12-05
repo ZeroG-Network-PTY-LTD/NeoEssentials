@@ -102,6 +102,16 @@ export async function status(): Promise<Partial<ServerStatus>> {
   };
 }
 
+// Mirrors the external Laravel dashboard's MinecraftApiService::serverProfile() field
+// selection - this app only needs the two fields it actually displays (sidebar header).
+export async function serverProfile(): Promise<{ serverName: string | null; minecraftVersion: string | null }> {
+  const p = await getJson<Record<string, unknown>>('/api/server/profile');
+  return {
+    serverName: (p.serverName as string) ?? null,
+    minecraftVersion: (p.minecraftVersion as string) ?? null,
+  };
+}
+
 interface RawPlayer {
   uuid: string;
   username: string;
@@ -222,6 +232,10 @@ export async function setNickname(username: string, nickname: string | null) {
 
 export async function teleportToPlayer(username: string, targetUsername: string) {
   return postJson(`/api/player/teleport/${encodeURIComponent(username)}`, { targetUsername });
+}
+
+export async function teleportToCoords(username: string, x: number, y: number, z: number, world?: string) {
+  return postJson(`/api/player/teleport/${encodeURIComponent(username)}`, { x, y, z, ...(world ? { world } : {}) });
 }
 
 // --- Freeze / vanish / jail --------------------------------------------------
@@ -357,6 +371,11 @@ export async function fileReport(targetName: string, reason: string) {
 
 export async function allReports(): Promise<ReportEntry[]> {
   const data = await getJson<{ reports?: ReportEntry[] }>('/api/moderation/reports/all');
+  return data.reports ?? [];
+}
+
+export async function reportsForPlayer(username: string): Promise<ReportEntry[]> {
+  const data = await getJson<{ reports?: ReportEntry[] }>(`/api/moderation/reports/player/${encodeURIComponent(username)}`);
   return data.reports ?? [];
 }
 
