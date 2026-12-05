@@ -21,7 +21,6 @@ import com.zerog.neoessentials.webdashboard.endpoints.PlaceholderEndpoint;
 import com.zerog.neoessentials.webdashboard.endpoints.StatsEndpoint;
 import com.zerog.neoessentials.webdashboard.endpoints.TeleportEndpoint;
 import com.zerog.neoessentials.webdashboard.endpoints.UserManagementEndpoint;
-import com.zerog.neoessentials.webdashboard.handlers.AuthHandler;
 import com.zerog.neoessentials.webdashboard.handlers.AuthenticationHandler;
 import com.zerog.neoessentials.webdashboard.handlers.FileManagementHandler;
 import com.zerog.neoessentials.docs.DocumentationHandler;
@@ -239,7 +238,7 @@ public class DashboardAPI {
      * Authentication + rate-limiting middleware wrapper.
      * - If webDashboard.security.requireAuthentication = true (default), validates Bearer token.
      * - If webDashboard.security.enableRateLimiting = true (default), enforces per-IP request cap.
-     * - Supports both new AuthenticationManager sessions and legacy AuthHandler sessions.
+     * - Validates Bearer tokens against AuthenticationManager sessions or a long-lived API key.
      */
     @SuppressWarnings("ConstantConditions")
     private HttpHandler withAuth(HttpHandler handler) {
@@ -395,13 +394,6 @@ public class DashboardAPI {
                             }
                         } catch (Exception e) {
                             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "AuthenticationManager session check failed: {}", e.getMessage());
-                        }
-
-                        // Fallback: try legacy AuthHandler token (for existing Minecraft auth sessions)
-                        if (!authenticated && AuthHandler.validateToken(token)) {
-                            authenticated = true;
-                            authUsername = AuthHandler.getUsername(token);
-                            authAdmin = AuthHandler.isAdmin(token);
                         }
 
                         // Fallback: long-lived API key (server-to-server — the external dashboard's
