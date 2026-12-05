@@ -24,6 +24,7 @@ import com.zerog.neoessentials.webdashboard.endpoints.UserManagementEndpoint;
 import com.zerog.neoessentials.webdashboard.handlers.AuthHandler;
 import com.zerog.neoessentials.webdashboard.handlers.AuthenticationHandler;
 import com.zerog.neoessentials.webdashboard.handlers.FileManagementHandler;
+import com.zerog.neoessentials.webdashboard.data.DataCollector;
 import com.zerog.neoessentials.docs.DocumentationHandler;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
@@ -253,6 +254,8 @@ public class DashboardAPI {
      */
     private HttpHandler withAuth(HttpHandler handler, boolean requireAuth) {
         return exchange -> {
+            long requestStartMs = System.currentTimeMillis();
+            try {
             try {
                 NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Dispatching request: {} {}",
                     exchange.getRequestMethod(), exchange.getRequestURI().getPath());
@@ -440,6 +443,7 @@ public class DashboardAPI {
 
             } catch (Exception e) {
                 NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Error in auth middleware for {}", exchange.getRequestURI(), e);
+                DataCollector.logError("Dashboard API request failed: " + exchange.getRequestURI().getPath(), "ERROR", e);
                 try {
                     if (!exchange.getResponseHeaders().containsKey("Content-Type")) {
                         String errorResponse = "{\"success\":false,\"error\":\"Authentication error: " + e.getMessage() + "\"}";
@@ -451,6 +455,24 @@ public class DashboardAPI {
                     }
                 } catch (Exception ex) {
                     NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Failed to send error response", ex);
+                }
+            }
+            } finally {
+                // Feeds the dashboard's own /api/logging/* (requests/performance) viewer -
+                // this is the one choke point every dashboard HTTP request actually passes
+                // through, early-return branches (CORS/rate-limit/auth-fail) included, since
+                // getResponseCode() reads back whatever status was actually sent above.
+                try {
+                    int statusCode = exchange.getResponseCode();
+                    if (statusCode > 0) {
+                        String reqPath = exchange.getRequestURI().getPath();
+                        String reqMethod = exchange.getRequestMethod();
+                        String authUsername = (String) exchange.getAttribute("auth-username");
+                        long responseTimeMs = System.currentTimeMillis() - requestStartMs;
+                        DataCollector.logRequest(reqPath, reqMethod, statusCode, responseTimeMs, authUsername);
+                    }
+                } catch (Exception loggingException) {
+                    NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Failed to record request log entry: {}", loggingException.getMessage());
                 }
             }
         };
