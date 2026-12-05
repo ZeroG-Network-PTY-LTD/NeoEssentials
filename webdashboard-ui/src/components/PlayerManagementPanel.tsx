@@ -13,6 +13,7 @@ import type {
   PermissionUserLookupResult,
   PlayerInventory,
   PlayerLookupResult,
+  ReportEntry,
   WarnEntry,
 } from '../types';
 import {
@@ -44,6 +45,7 @@ import {
   CloudSun,
   Trash2,
   ShieldCheck,
+  Flag,
 } from 'lucide-react';
 
 interface Props {
@@ -74,6 +76,7 @@ export default function PlayerManagementPanel({ username }: Props) {
   const [kicks, setKicks] = useState<KickEntry[]>([]);
   const [warns, setWarns] = useState<WarnEntry[]>([]);
   const [notes, setNotes] = useState<NoteEntry[]>([]);
+  const [reports, setReports] = useState<ReportEntry[]>([]);
 
   const [frozen, setFrozen] = useState(false);
   const [vanished, setVanished] = useState(false);
@@ -107,6 +110,9 @@ export default function PlayerManagementPanel({ username }: Props) {
   const [speedType, setSpeedType] = useState<'walk' | 'fly'>('walk');
   const [nicknameInput, setNicknameInput] = useState('');
   const [teleportTarget, setTeleportTarget] = useState('');
+  const [teleportX, setTeleportX] = useState('');
+  const [teleportY, setTeleportY] = useState('');
+  const [teleportZ, setTeleportZ] = useState('');
 
   // Guards against out-of-order responses: PlayerManagementPanel is reused (not remounted)
   // across searches on the public lookup page, so without this, a slow-resolving load() for
@@ -129,7 +135,7 @@ export default function PlayerManagementPanel({ username }: Props) {
         return;
       }
       const uuid = result.uuid;
-      const [bal, perm, grp, inv, banList, muteList, kickList, warnList, noteList, freeze, vanish, jail, jailList, ptimeRes, pweatherRes] = await Promise.allSettled([
+      const [bal, perm, grp, inv, banList, muteList, kickList, warnList, noteList, reportList, freeze, vanish, jail, jailList, ptimeRes, pweatherRes] = await Promise.allSettled([
         mcApi.getBalance(username),
         mcApi.permissionUserLookup(username),
         mcApi.permissionGroups(),
@@ -139,6 +145,7 @@ export default function PlayerManagementPanel({ username }: Props) {
         mcApi.kickHistory(username),
         mcApi.warnsForPlayer(username),
         mcApi.notesForPlayer(username),
+        mcApi.reportsForPlayer(username),
         mcApi.freezeStatus(username),
         mcApi.vanishStatus(username),
         mcApi.jailStatus(username),
@@ -156,6 +163,7 @@ export default function PlayerManagementPanel({ username }: Props) {
       if (kickList.status === 'fulfilled') setKicks(kickList.value);
       if (warnList.status === 'fulfilled') setWarns(warnList.value);
       if (noteList.status === 'fulfilled') setNotes(noteList.value);
+      if (reportList.status === 'fulfilled') setReports(reportList.value);
       if (freeze.status === 'fulfilled') setFrozen(freeze.value.frozen);
       if (vanish.status === 'fulfilled') setVanished(vanish.value.vanished);
       if (jail.status === 'fulfilled') setJailed(jail.value.jailed);
@@ -218,6 +226,15 @@ export default function PlayerManagementPanel({ username }: Props) {
     const target = teleportTarget.trim();
     if (!target) return;
     runAction(`Teleported to ${target}.`, () => mcApi.teleportToPlayer(username, target), () => setTeleportTarget(''));
+  };
+
+  const doTeleportToCoords = (e: FormEvent) => {
+    e.preventDefault();
+    const x = parseFloat(teleportX);
+    const y = parseFloat(teleportY);
+    const z = parseFloat(teleportZ);
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return;
+    runAction(`Teleported to ${x}, ${y}, ${z}.`, () => mcApi.teleportToCoords(username, x, y, z));
   };
 
   const toggleFreeze = () =>
@@ -563,6 +580,34 @@ export default function PlayerManagementPanel({ username }: Props) {
               Teleport
             </button>
           </form>
+
+          <div className="text-[11px] text-[var(--mc-text-muted)] mt-3 mb-1.5">Teleport to coordinates</div>
+          <form onSubmit={doTeleportToCoords} className="flex gap-1.5">
+            <input
+              value={teleportX}
+              onChange={(e) => setTeleportX(e.target.value)}
+              placeholder="X"
+              inputMode="decimal"
+              className="w-16 font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[6px] px-2.5 py-1.5 outline-none focus:border-[var(--mc-cyan-400)]"
+            />
+            <input
+              value={teleportY}
+              onChange={(e) => setTeleportY(e.target.value)}
+              placeholder="Y"
+              inputMode="decimal"
+              className="w-16 font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[6px] px-2.5 py-1.5 outline-none focus:border-[var(--mc-cyan-400)]"
+            />
+            <input
+              value={teleportZ}
+              onChange={(e) => setTeleportZ(e.target.value)}
+              placeholder="Z"
+              inputMode="decimal"
+              className="w-16 font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[6px] px-2.5 py-1.5 outline-none focus:border-[var(--mc-cyan-400)]"
+            />
+            <button type="submit" disabled={busy || !lookup.online} className="flex-1 text-[12px] px-2.5 py-1.5 rounded-[6px] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] disabled:opacity-50 transition-colors">
+              Teleport
+            </button>
+          </form>
         </Card>
 
         <Card title="Freeze, vanish & jail" icon={Lock} padded>
@@ -900,6 +945,26 @@ export default function PlayerManagementPanel({ username }: Props) {
                 <button disabled={busy} onClick={() => doRemoveNote(n.id)} className="text-[var(--mc-text-muted)] hover:text-[var(--mc-ember-500)] shrink-0 ml-2">
                   <X size={13} />
                 </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card title="Reports" icon={Flag} padded>
+          <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto">
+            {reports.length === 0 && (
+              <div className="text-[12px] text-[var(--mc-text-muted)]">No reports filed against this player.</div>
+            )}
+            {reports.map((rep) => (
+              <div key={rep.id} className="text-[12px] px-2 py-1.5 rounded-[5px] bg-[var(--mc-bg-surface-raised)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{rep.reporterName}</span>
+                  <Badge variant={rep.status === 'PENDING' ? 'ember' : rep.status === 'REVIEWED' ? 'moss' : 'neutral'}>
+                    {rep.status.toLowerCase()}
+                  </Badge>
+                </div>
+                <div className="mt-0.5 text-[var(--mc-text-secondary)] break-words">{rep.reason}</div>
+                <div className="text-[var(--mc-text-muted)] mt-0.5">{new Date(rep.timestamp).toLocaleString()}</div>
               </div>
             ))}
           </div>
