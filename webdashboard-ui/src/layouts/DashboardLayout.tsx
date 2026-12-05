@@ -21,6 +21,7 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
   const { user, isAdmin, logout, can } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [reachable, setReachable] = useState(true);
+  const [serverProfile, setServerProfile] = useState<{ serverName: string | null; minecraftVersion: string | null } | null>(null);
 
   useEffect(() => setMobileNavOpen(false), [location.pathname]);
 
@@ -34,6 +35,19 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
       cancelled = true;
     };
   }, [location.pathname]);
+
+  // Only changes on server restart/mod update, so one fetch on mount is enough - no need to
+  // re-poll per route change like status() above.
+  useEffect(() => {
+    let cancelled = false;
+    mcApi
+      .serverProfile()
+      .then((p) => !cancelled && setServerProfile(p))
+      .catch(() => !cancelled && setServerProfile(null));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // CUSTOM-role users (see webDashboard.groupPermissions) only see a nav item if can() says
   // their granted tab permissions cover it — isAdmin/the other 3 fixed roles are unaffected,
@@ -88,7 +102,11 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
           <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
             <div className="font-display text-[15px] font-semibold tracking-tight">NeoEssentials</div>
-            <div className="text-[11px] text-[var(--mc-text-muted)] font-data mt-0.5">internal dashboard</div>
+            <div className="text-[11px] text-[var(--mc-text-muted)] font-data mt-0.5 truncate">
+              {serverProfile?.serverName || serverProfile?.minecraftVersion
+                ? [serverProfile.serverName, serverProfile.minecraftVersion].filter(Boolean).join(' · ')
+                : 'internal dashboard'}
+            </div>
           </div>
           <button
             type="button"
