@@ -162,7 +162,6 @@ Located at `config/neoessentials/discord_auth.json`. Auto-generated on first sta
 | `allowAutoRegistration` | boolean | `true` | Auto-create a dashboard account on first Discord-linked login |
 | `defaultRole` | string | `"VIEWER"` | Dashboard role given when no Discord role is mapped. One of `ADMIN`, `OPERATOR`, `MODERATOR`, `VIEWER`. |
 | `roleMapping` | object | (example IDs in shipped file) | Discord role ID → dashboard role. See below. |
-| `roleHierarchy` | object | (example IDs in shipped file) | Discord role ID → list of dashboard roles that ID grants (for multi-role users) |
 | `whitelistedRoles` | array of strings | `[]` | Only Discord users holding one of these role IDs can log in. Empty means everyone. |
 | `blacklistedUsers` | array of strings | `[]` | Discord user IDs that are always denied |
 | `sessionDuration` | integer (ms) | `86400000` | Session length, in milliseconds (24 hours by default) |
