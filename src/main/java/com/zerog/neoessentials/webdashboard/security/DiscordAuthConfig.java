@@ -33,7 +33,6 @@ public class DiscordAuthConfig {
     private boolean allowAutoRegistration;
     private User.Role defaultRole;
     private Map<String, String> roleMapping;
-    private Map<String, List<String>> roleHierarchy;
     private List<String> whitelistedRoles;
     private List<String> blacklistedUsers;
     private long sessionDuration;
@@ -50,7 +49,6 @@ public class DiscordAuthConfig {
         this.allowAutoRegistration = true;
         this.defaultRole = User.Role.VIEWER;
         this.roleMapping = new HashMap<>();
-        this.roleHierarchy = new HashMap<>();
         this.whitelistedRoles = new ArrayList<>();
         this.blacklistedUsers = new ArrayList<>();
         this.sessionDuration = 86400000; // 24 hours
@@ -98,20 +96,6 @@ public class DiscordAuthConfig {
                     if (!entry.getKey().startsWith("_")) {
                         // Store role ID as-is (no lowercase conversion for IDs)
                         config.roleMapping.put(entry.getKey(), entry.getValue().getAsString().toUpperCase());
-                    }
-                });
-            }
-            
-            // Parse role hierarchy (using role IDs, not names)
-            if (root.has("roleHierarchy")) {
-                JsonObject hierarchyObj = root.getAsJsonObject("roleHierarchy");
-                hierarchyObj.entrySet().forEach(entry -> {
-                    // Skip comment fields
-                    if (!entry.getKey().startsWith("_")) {
-                        List<String> roles = new ArrayList<>();
-                        entry.getValue().getAsJsonArray().forEach(elem -> roles.add(elem.getAsString()));
-                        // Store role ID as-is (no lowercase conversion for IDs)
-                        config.roleHierarchy.put(entry.getKey(), roles);
                     }
                 });
             }
@@ -255,7 +239,6 @@ public class DiscordAuthConfig {
     public boolean allowsAutoRegistration() { return allowAutoRegistration; }
     public User.Role getDefaultRole() { return defaultRole; }
     public Map<String, String> getRoleMapping() { return new HashMap<>(roleMapping); }
-    public Map<String, List<String>> getRoleHierarchy() { return new HashMap<>(roleHierarchy); }
     public List<String> getWhitelistedRoles() { return new ArrayList<>(whitelistedRoles); }
     public List<String> getBlacklistedUsers() { return new ArrayList<>(blacklistedUsers); }
     public long getSessionDuration() { return sessionDuration; }
