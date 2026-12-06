@@ -33,13 +33,6 @@
     "709353464475680788": "VIEWER"
   },
 
-  // Define which dashboard roles each Discord role ID grants (for multi-role users)
-  "roleHierarchy": {
-    "709352979668533341": ["ADMIN", "MODERATOR", "VIEWER"],
-    "709353103530655857": ["MODERATOR", "VIEWER"],
-    "709353464475680788": ["VIEWER"]
-  },
-
   // Only allow Discord users with these role IDs (empty = allow all)
   "whitelistedRoles": [],
 
