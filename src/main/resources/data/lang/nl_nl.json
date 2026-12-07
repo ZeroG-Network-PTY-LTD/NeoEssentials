@@ -32,7 +32,7 @@
   "commands.neoessentials.teleport.admin.failed": "Teleportatie mislukt: {0}",
   "commands.neoessentials.teleport.admin.self": "Je kunt niet naar jezelf teleporteren.",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§cGeen andere spelers online om te teleporteren.",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eBestemming was onveilig — geteleporteerd naar dichtstbijzijnde veilige locatie.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eBestemming was onveilig, geteleporteerd naar dichtstbijzijnde veilige locatie.",
   "_comment_tpr": "=== Willekeurig teleporteren ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eZoeken naar een willekeurige veilige locatie...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aGeteleporteerd naar willekeurige locatie: ({0}, {1}, {2})",
