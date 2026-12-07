@@ -80,7 +80,7 @@
   "commands.neoessentials.teleport.admin.tpall.starting": "Téléportation de tous les joueurs vers {0}...",
   "commands.neoessentials.teleport.admin.tpall.teleported": "{0} joueur(s) téléporté(s) vers {1}.",
   "commands.neoessentials.teleport.admin.tpo_failed": "§cÉchec de la téléportation vers le joueur hors ligne : {0}",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eDéstination dangereuse — téléportation vers l'endroit sûr le plus proche.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eDéstination dangereuse, téléportation vers l'endroit sûr le plus proche.",
   "_comment_tpr": "=== Système de téléportation aléatoire ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eRecherche d'un emplacement aléatoire sûr...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aTéléporté à un emplacement aléatoire : ({0}, {1}, {2})",
