@@ -35,7 +35,7 @@
   "commands.neoessentials.teleport.admin.self": "你不能传送到自己。",
   "commands.neoessentials.teleport.admin.teleported_to": "已传送到 {0}。",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§c没有其他在线玩家可以传送。",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§e目的地不安全 — 已传送至最近的安全位置。",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§e目的地不安全, 已传送至最近的安全位置。",
   "_comment_tpr": "=== 随机传送 ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§e正在寻找随机安全位置...",
   "commands.neoessentials.teleport.misc.tpr_success": "§a已传送到随机位置：({0}, {1}, {2})",
