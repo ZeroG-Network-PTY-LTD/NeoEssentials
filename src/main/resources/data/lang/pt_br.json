@@ -35,7 +35,7 @@
   "commands.neoessentials.teleport.admin.self": "Você não pode se teletransportar para si mesmo.",
   "commands.neoessentials.teleport.admin.teleported_to": "Teletransportado para {0}.",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§cNenhum outro jogador online para teletransportar.",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eDestino inseguro — teletransportado para o local seguro mais próximo.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eDestino inseguro, teletransportado para o local seguro mais próximo.",
   "_comment_tpr": "=== Teletransporte Aleatório ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eProcurando local aleatório seguro...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aTeletransportado para local aleatório: ({0}, {1}, {2})",
