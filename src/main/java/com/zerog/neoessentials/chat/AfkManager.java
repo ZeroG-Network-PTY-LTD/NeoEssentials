@@ -62,6 +62,10 @@ public class AfkManager {
     private final com.zerog.neoessentials.storage.DataStore store =
         com.zerog.neoessentials.storage.StorageManager.getInstance().getStore();
 
+    // Master switch (afk.enabled). Issue #100: this key was shipped in config.json but never
+    // read, so "disabling" AFK left auto-AFK detection running and players still got tagged.
+    private volatile boolean moduleEnabled = true;
+
     // AFK configuration (will be loaded from config)
     private long afkTimeoutMs = 300000; // 5 minutes default
     private boolean autoAfkEnabled = true;
@@ -142,6 +146,7 @@ public class AfkManager {
      * Check if player is AFK
      */
     public boolean isAfk(UUID playerUuid) {
+        if (!moduleEnabled) return false;
         PlayerAfkData data = playerData.get(playerUuid);
         return data != null && data.isAfk();
     }
@@ -166,6 +171,8 @@ public class AfkManager {
      * Set AFK status for player
      */
     public void setAfkStatus(UUID playerUuid, boolean afk, String reason) {
+        // AFK system switched off (afk.enabled = false): never mark anyone AFK.
+        if (afk && !moduleEnabled) return;
         PlayerAfkData data = playerData.computeIfAbsent(playerUuid, k -> new PlayerAfkData());
         boolean wasAfk = data.isAfk();
 
@@ -212,22 +219,36 @@ public class AfkManager {
         // the periodic tick alone, could be several seconds behind every single AFK transition,
         // not just a one-off case on login.
         if (afk != wasAfk) {
-            try {
-                net.minecraft.server.MinecraftServer srv = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
-                if (srv != null) {
-                    ServerPlayer p = srv.getPlayerList().getPlayer(playerUuid);
-                    if (p != null) {
-                        srv.execute(() -> com.zerog.neoessentials.tablist.TablistManager.getInstance().updatePlayerTeam(p, srv));
-                    }
-                }
-            } catch (Exception e) {
-                com.zerog.neoessentials.logging.NeoLog.debug(LOGGER, com.zerog.neoessentials.logging.LogCategory.CHAT,
-                    "Failed to immediately refresh scoreboard team after AFK transition for {}", playerUuid, e);
-            }
+            refreshScoreboardTeam(playerUuid);
         }
 
         queueSaveAfkData();
     }
+
+    /**
+     * Re-applies the player's scoreboard team (tablist name/nametag suffix) on the server thread.
+     * Skipped when the tablist module is off: TablistManager doesn't own any teams then, and
+     * creating one here (as this used to) left an "[AFK]" suffix on a team nothing would ever
+     * clean up, which vanilla then shows in join/leave messages and command output (issue #100).
+     */
+    private void refreshScoreboardTeam(UUID playerUuid) {
+        try {
+            if (!com.zerog.neoessentials.config.ConfigManager.isTablistModuleEnabled()) return;
+            net.minecraft.server.MinecraftServer srv = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (srv != null) {
+                ServerPlayer p = srv.getPlayerList().getPlayer(playerUuid);
+                if (p != null) {
+                    srv.execute(() -> com.zerog.neoessentials.tablist.TablistManager.getInstance().updatePlayerTeam(p, srv));
+                }
+            }
+        } catch (Exception e) {
+            com.zerog.neoessentials.logging.NeoLog.debug(LOGGER, com.zerog.neoessentials.logging.LogCategory.CHAT,
+                "Failed to immediately refresh scoreboard team after AFK transition for {}", playerUuid, e);
+        }
+    }
+
+    /** Whether the AFK system is switched on (afk.enabled). */
+    public boolean isModuleEnabled() { return moduleEnabled; }
     
     /**
      * Get AFK reason for player
@@ -323,8 +344,6 @@ public class AfkManager {
      * Start the automatic AFK detection task
      */
     private void startAfkCheckTask() {
-        if (!autoAfkEnabled) return;
-        
         afkCheckExecutor.scheduleAtFixedRate(() -> {
             try {
                 checkForAfkPlayers();
@@ -338,9 +357,12 @@ public class AfkManager {
      * Check all players for AFK timeout
      */
     private void checkForAfkPlayers() {
+        // The task is scheduled from the constructor, before loadConfiguration() runs, so the
+        // switches have to be checked on every pass rather than only when scheduling.
+        if (!moduleEnabled || !autoAfkEnabled) return;
         net.minecraft.server.MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
-        
+
         long currentTime = System.currentTimeMillis();
         
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -395,6 +417,21 @@ public class AfkManager {
      * Load AFK configuration from config manager
      */
     public void loadConfiguration(JsonObject afkConfig) {
+        this.moduleEnabled = !afkConfig.has("enabled") || afkConfig.get("enabled").getAsBoolean();
+        if (!this.moduleEnabled) {
+            // Drop any AFK state left over from before the switch was turned off, quietly (no
+            // "no longer AFK" broadcasts for a feature the admin just disabled).
+            for (Map.Entry<UUID, PlayerAfkData> entry : playerData.entrySet()) {
+                PlayerAfkData data = entry.getValue();
+                if (data.isAfk()) {
+                    data.setAfk(false);
+                    data.setAfkReason(null);
+                    data.setAfkStartTime(0);
+                    refreshScoreboardTeam(entry.getKey());
+                }
+            }
+        }
+
         // Support autoSave from config
         if (afkConfig.has("autoSave")) {
             this.autoSave = afkConfig.get("autoSave").getAsBoolean();
@@ -562,8 +599,8 @@ public class AfkManager {
             this.invulnerableWhenAfk = false;
         }
 
-        NeoLog.info(LOGGER, LogCategory.CHAT, "AFK configuration loaded: timeout={}min, autoAfk={}, broadcast={}, kick={}, invulnerable={}",
-            afkTimeoutMs / 60000, autoAfkEnabled, broadcastAfkMessages, kickAfkPlayers, invulnerableWhenAfk);
+        NeoLog.info(LOGGER, LogCategory.CHAT, "AFK configuration loaded: enabled={}, timeout={}min, autoAfk={}, broadcast={}, kick={}, invulnerable={}",
+            moduleEnabled, afkTimeoutMs / 60000, autoAfkEnabled, broadcastAfkMessages, kickAfkPlayers, invulnerableWhenAfk);
     }
     
     /**
