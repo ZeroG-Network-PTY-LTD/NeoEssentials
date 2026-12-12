@@ -58,7 +58,7 @@
   "commands.neoessentials.teleport.admin.teleported_to": "Teletransportado a {0}.",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§cNo hay otros jugadores en línea para teletransportar.",
   "commands.neoessentials.teleport.admin.tpo_failed": "§cError al teletransportar al jugador desconectado: {0}",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eDestino inseguro — teletransportado al lugar seguro más cercano.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eDestino inseguro, teletransportado al lugar seguro más cercano.",
   "_comment_tpr": "=== Teletransportación aleatoria ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eBuscando un lugar aleatorio seguro...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aTeletransportado a un lugar aleatorio: ({0}, {1}, {2})",

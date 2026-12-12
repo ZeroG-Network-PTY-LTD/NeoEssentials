@@ -58,7 +58,7 @@
   "commands.neoessentials.teleport.admin.teleported_to": "Zu {0} teleportiert.",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§cKeine anderen Spieler online zum Teleportieren.",
   "commands.neoessentials.teleport.admin.tpo_failed": "§cTeleportation zum Offline-Spieler fehlgeschlagen: {0}",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eZielort war unsicher — teleportiert zum nächsten sicheren Ort.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eZielort war unsicher, teleportiert zum nächsten sicheren Ort.",
   "_comment_tpr": "=== Zufallsteleportation ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eSuche nach einem zufälligen sicheren Ort...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aZum zufälligen Ort teleportiert: ({0}, {1}, {2})",
