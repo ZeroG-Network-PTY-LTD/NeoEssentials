@@ -31,6 +31,11 @@ public class TablistEventHandler {
         // for BungeeCord — the proxy listens for traffic on the "BungeeCord" namespace
         // regardless of REGISTER, so no special registration is required here.
         // We simply poll on the first tick after the server starts.
+
+        // Clear tablist teams saved in scoreboard.dat by a previous run, whatever the module
+        // setting is now: a stale one keeps its old suffix (e.g. "[AFK]") glued to the player's
+        // name in vanilla join/leave messages and command output (issue #100).
+        TablistManager.getInstance().purgeOwnedTeams(event.getServer());
     }
 
     @SubscribeEvent
@@ -54,9 +59,12 @@ public class TablistEventHandler {
     @SubscribeEvent
     public static void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!com.zerog.neoessentials.config.ConfigManager.isTablistModuleEnabled()) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
+        if (!com.zerog.neoessentials.config.ConfigManager.isTablistModuleEnabled()) {
+            TablistManager.getInstance().detachFromOwnedTeam(player, server);
+            return;
+        }
         TablistManager.getInstance().onPlayerJoin(player, server);
         // Restore the player's tab-list display name if they had a nickname stored
         com.zerog.neoessentials.util.commands.NickCommand.onPlayerJoin(player);
@@ -65,9 +73,13 @@ public class TablistEventHandler {
     @SubscribeEvent
     public static void onPlayerQuit(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!com.zerog.neoessentials.config.ConfigManager.isTablistModuleEnabled()) return;
         MinecraftServer server = player.getServer();
         if (server == null) return;
+        if (!com.zerog.neoessentials.config.ConfigManager.isTablistModuleEnabled()) {
+            // Still drop any team we own, so it isn't saved with the world (issue #100).
+            TablistManager.getInstance().detachFromOwnedTeam(player, server);
+            return;
+        }
         TablistManager.getInstance().clearCustomName(player.getUUID());
         // Use the new full-signature quit that cleans up fake entries and proxy state
         TablistManager.getInstance().onPlayerQuit(player, server);

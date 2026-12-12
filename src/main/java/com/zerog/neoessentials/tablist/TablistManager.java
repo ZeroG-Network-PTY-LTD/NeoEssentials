@@ -420,7 +420,14 @@ public class TablistManager {
 
     // ── Scoreboard Team Prefix (player name row) ──────────────────────────────
     public void updatePlayerTeam(ServerPlayer player, MinecraftServer server) {
-        if (!enabled || server == null) return;
+        if (server == null) return;
+        // Module off (or /tablist disable): we must not own any team. Release one left over
+        // from when it was on, rather than leave a frozen copy of the old suffix (e.g. the AFK
+        // tag) attached to the player's name (issue #100).
+        if (!enabled || !ConfigManager.isTablistModuleEnabled()) {
+            detachFromOwnedTeam(player, server);
+            return;
+        }
         try {
             String prefix = getPermissionPrefix(player, server);
             String suffix = getPermissionSuffix(player, server);
@@ -499,7 +506,7 @@ public class TablistManager {
             // If the player moved to a different team, remove from the old one first
             if (teamChanged) {
                 PlayerTeam current = scoreboard.getPlayersTeam(player.getName().getString());
-                if (current != null && current.getName().startsWith("ne_") && !current.getName().equals(teamName)) {
+                if (current != null && isOwnedTeam(current.getName()) && !current.getName().equals(teamName)) {
                     scoreboard.removePlayerFromTeam(player.getName().getString(), current);
                 }
             }
@@ -1176,16 +1183,71 @@ public class TablistManager {
         // before any of our event handlers get a chance to run. Clearing the dirty-check cache
         // above without removing the actual team membership only fixes the SERVER-side bookkeeping,
         // not what's still visibly attached to the player's name.
-        ServerScoreboard scoreboard = server.getScoreboard();
-        PlayerTeam current = scoreboard.getPlayersTeam(player.getName().getString());
-        if (current != null && current.getName().startsWith("ne_")) {
-            scoreboard.removePlayerFromTeam(player.getName().getString(), current);
-        }
+        detachFromOwnedTeam(player, server);
 
         ProxyIntegration.getInstance().onPlayerQuit(uuid);
         FakePlayerManager.getInstance().removeForPlayer(player);
         FakePlayerManager.getInstance().removeColumnSlotsForPlayer(player);
         server.execute(() -> updateAll(server));
+    }
+
+    // ── Scoreboard team ownership ─────────────────────────────────────────────
+    private static final java.util.regex.Pattern COLUMN_TEAM = java.util.regex.Pattern.compile("nc\\d{5}");
+
+    /**
+     * True for scoreboard teams NeoEssentials creates: {@code ne_*} (prefix/suffix teams),
+     * {@code neL_*} (legacy sort teams from older versions) and {@code ncNNNNN} (column layout).
+     */
+    static boolean isOwnedTeam(String name) {
+        return name.startsWith("ne_") || name.startsWith("neL_") || COLUMN_TEAM.matcher(name).matches();
+    }
+
+    /** Removes {@code player} from whichever NeoEssentials-owned team they are on, if any. */
+    public void detachFromOwnedTeam(ServerPlayer player, MinecraftServer server) {
+        try {
+            String name = player.getName().getString();
+            ServerScoreboard scoreboard = server.getScoreboard();
+            PlayerTeam current = scoreboard.getPlayersTeam(name);
+            if (current != null && isOwnedTeam(current.getName())) {
+                scoreboard.removePlayerFromTeam(name, current);
+            }
+            UUID uuid = player.getUUID();
+            lastTeamName.remove(uuid);
+            lastTeamPrefix.remove(uuid);
+            lastTeamSuffix.remove(uuid);
+        } catch (Throwable e) {
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to detach {} from tablist team: {}", player.getName().getString(), e.getMessage());
+        }
+    }
+
+    /**
+     * Deletes every NeoEssentials-owned scoreboard team. Run once at server start.
+     *
+     * <p>Vanilla saves scoreboard teams (with their prefix/suffix) into the world's
+     * {@code scoreboard.dat}, and team membership is keyed by player name. A team that still
+     * carried the AFK suffix when the server stopped, or when the tablist module was turned
+     * off, therefore stayed attached to that player across restarts, and vanilla prints it in
+     * "joined/left the game" messages and command feedback such as {@code /give} (issue #100).
+     * Nothing is online at server start, and {@link #updatePlayerTeam} rebuilds a correct team
+     * on join when the module is enabled, so wiping them all is safe.
+     */
+    public void purgeOwnedTeams(MinecraftServer server) {
+        try {
+            ServerScoreboard scoreboard = server.getScoreboard();
+            List<PlayerTeam> owned = new ArrayList<>();
+            for (PlayerTeam team : scoreboard.getPlayerTeams()) {
+                if (isOwnedTeam(team.getName())) owned.add(team);
+            }
+            for (PlayerTeam team : owned) scoreboard.removePlayerTeam(team);
+            lastTeamName.clear();
+            lastTeamPrefix.clear();
+            lastTeamSuffix.clear();
+            if (!owned.isEmpty()) {
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "TablistManager: removed {} leftover tablist scoreboard team(s) from the saved world.", owned.size());
+            }
+        } catch (Throwable e) {
+            LOGGER.warn("TablistManager: failed to clear leftover scoreboard teams: {}", e.getMessage());
+        }
     }
 
     /** @deprecated Use {@link #onPlayerQuit(ServerPlayer, MinecraftServer)} */
