@@ -32,7 +32,7 @@
   "commands.neoessentials.teleport.admin.failed": "Teleportacja nieudana: {0}",
   "commands.neoessentials.teleport.admin.self": "Nie możesz teleportować się do siebie.",
   "commands.neoessentials.teleport.admin.tpall.no_players": "§cBrak innych graczy online do teleportacji.",
-  "commands.neoessentials.teleport.request.moved_to_safety": "§eMiejsce docelowe było niebezpieczne — przeteleportowano do najbliższego bezpiecznego miejsca.",
+  "commands.neoessentials.teleport.request.moved_to_safety": "§eMiejsce docelowe było niebezpieczne, przeteleportowano do najbliższego bezpiecznego miejsca.",
   "_comment_tpr": "=== Losowa teleportacja ===",
   "commands.neoessentials.teleport.misc.tpr_searching": "§eWyszukiwanie losowego bezpiecznego miejsca...",
   "commands.neoessentials.teleport.misc.tpr_success": "§aPrzeteleportowano do losowego miejsca: ({0}, {1}, {2})",
