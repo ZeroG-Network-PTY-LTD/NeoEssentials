@@ -57,6 +57,12 @@ public class AfkCommand {
                         ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.afk.disabled"));
                         return 0;
                     }
+
+                    // AFK system switched off entirely (afk.enabled = false, issue #100)
+                    if (!AfkManager.getInstance().isModuleEnabled()) {
+                        ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.afk.disabled"));
+                        return 0;
+                    }
                     
                     String message = StringArgumentType.getString(ctx, "message");
                     // Determine current state to give correct feedback
@@ -98,6 +104,12 @@ public class AfkCommand {
                 // Legacy check for backwards compatibility
                 ChatManager chatManager = ChatAPI.getChatManager();
                 if (chatManager != null && !chatManager.isAfkEnabled()) {
+                    ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.afk.disabled"));
+                    return 0;
+                }
+
+                // AFK system switched off entirely (afk.enabled = false, issue #100)
+                if (!AfkManager.getInstance().isModuleEnabled()) {
                     ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.afk.disabled"));
                     return 0;
                 }
