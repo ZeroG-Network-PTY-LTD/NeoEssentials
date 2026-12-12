@@ -48,7 +48,36 @@ public class MessageUtil {
     
     // Language version tracking - increment when translations change
     private static final String LANG_VERSION_KEY = "_langVersion";
-    private static final int CURRENT_LANG_VERSION = 25; // v25 — admin_notice.header (combined admin-notices block)
+    private static final int CURRENT_LANG_VERSION = 26; // v26: em dashes removed from shipped message text (see isEmDashOnlyChange)
+
+    /**
+     * Old shipped values (pre-v26) for the two keys whose em-dash fix also changed a word, so
+     * {@link #isEmDashOnlyChange} can't match them by punctuation alone. Exact match only: a
+     * server that customized either message keeps its own text.
+     */
+    private static final Map<String, String> EMDASH_REWORDED_OLD_VALUES = Map.of(
+        "commands.neoessentials.chestshop.setprice_success",
+            "§aPrice updated — {0}: {1}{2}",
+        "commands.neoessentials.npcshop.list_entry",
+            "§e{0} §7[{1}] §f— {2} item(s) — §7{3},{4},{5} {6}"
+    );
+
+    /**
+     * True when {@code deployed} is the old shipped text for {@code key} and {@code shipped} is
+     * the same message with its em dashes replaced by normal punctuation (v26). Compares the
+     * two with whitespace, ASCII punctuation and em dashes stripped and case folded, so a
+     * deployed value whose WORDS were customized never matches and is left alone.
+     */
+    private static boolean isEmDashOnlyChange(String key, String deployed, String shipped) {
+        if (deployed == null || shipped == null) return false;
+        if (deployed.indexOf('—') < 0 || shipped.indexOf('—') >= 0) return false;
+        if (deployed.equals(EMDASH_REWORDED_OLD_VALUES.get(key))) return true;
+        return stripPunctuation(deployed).equals(stripPunctuation(shipped));
+    }
+
+    private static String stripPunctuation(String s) {
+        return s.replaceAll("[\\s\\p{Punct}—]", "").toLowerCase(java.util.Locale.ROOT);
+    }
 
     /**
      * Keys with a confirmed VALUE bug (wrong/missing {n} argument, argument-order swap, etc.)
@@ -218,6 +247,11 @@ public class MessageUtil {
                                 if (serverVal != null
                                         && legacyNamedPattern.matcher(serverVal).find()
                                         && e.getValue().contains("{0}")) {
+                                    finalTranslations.put(e.getKey(), e.getValue());
+                                    updated++;
+                                } else if (isEmDashOnlyChange(e.getKey(), serverVal, e.getValue())) {
+                                    // v26: the shipped text only swapped its em dashes for normal
+                                    // punctuation; update untouched copies, keep customized ones.
                                     finalTranslations.put(e.getKey(), e.getValue());
                                     updated++;
                                 }
