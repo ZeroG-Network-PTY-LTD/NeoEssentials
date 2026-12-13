@@ -11,7 +11,7 @@ migration history) is not carried over.
 ## [1.0.9] — 2026-12-01
 
 ### Changed
-- **2026-12-12** ([`7b17c0367`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/7b17c0367)): New look for the built-in web dashboard: the ZeroG "Ground Station" theme with a Night/Day switch. All features work exactly as before.
+- **2026-12-12** ([`7b17c0367`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/7b17c0367)): New look for the built-in web dashboard: the ZeroG "Ground Station" theme with a Night/Day switch, sidebar icons kept. All features work exactly as before.
 
 ### Fixed
 - **2026-12-12** ([`1611a8fde`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/1611a8fde)): Fixed `[AFK]` sticking to player names in join/leave messages, command output and the console even when nobody was AFK (issue #100). `afk.enabled: false` now actually turns the AFK system off, and leftover tablist scoreboard teams are cleared at server start, so existing worlds lose the stuck tag on the next restart.
