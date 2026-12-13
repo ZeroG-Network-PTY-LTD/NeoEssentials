@@ -1,6 +1,10 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ToastProvider } from './lib/toast';
+import DashboardLayout from './layouts/DashboardLayout';
+import { GalaxyBackground } from './components/ui/chrome';
+import { ChartBand } from './components/ui/panels';
+import { Notice } from './components/ui/status';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Players from './pages/Players';
@@ -32,7 +36,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 /**
  * Route-level permission guard for pages that are admin-only (or gated behind a specific
- * CUSTOM-role tab grant) on the backend — mirrors the same isAdmin/can() checks DashboardLayout
+ * CUSTOM-role tab grant) on the backend: mirrors the same isAdmin/can() checks DashboardLayout
  * already uses to hide these nav links, so direct URL navigation can't bypass them. Must be
  * nested inside <RequireAuth> (assumes a logged-in user already exists).
  */
@@ -41,9 +45,12 @@ function RequirePermission({ tab, children }: { tab: string; children: React.Rea
 
   if (!isAdmin && !can(tab)) {
     return (
-      <div className="flex items-center justify-center min-h-screen text-[14px] text-[var(--mc-text-muted)]">
-        You don't have permission to view this page.
-      </div>
+      <DashboardLayout>
+        <ChartBand kicker={`RESTRICTED · ${tab.toUpperCase()}`} title="Access required" />
+        <Notice tone="hold" code="DENIED" className="max-w-[640px]">
+          You don't have permission to view this page.
+        </Notice>
+      </DashboardLayout>
     );
   }
   return <>{children}</>;
@@ -53,6 +60,8 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
+        {/* Static star chart behind every route (fixed, z -1, aria-hidden). */}
+        <GalaxyBackground />
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route
@@ -201,7 +210,7 @@ export default function App() {
               </RequireAuth>
             }
           />
-          {/* No auth guard — mirrors the mod's own PUBLIC /api/public/moderation/* routes. */}
+          {/* No auth guard: mirrors the mod's own PUBLIC /api/public/moderation/* routes. */}
           <Route path="/lookup" element={<PublicLookup />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

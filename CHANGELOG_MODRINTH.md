@@ -8,6 +8,9 @@ Starting from **v1.0.6** — earlier history (v1.0.5.x and before) is not carrie
 
 ## [1.0.9] — 2026-12-01
 
+### Changed
+- **2026-12-12** ([`2a169a11a`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/2a169a11a)): New look for the built-in web dashboard: the ZeroG "Ground Station" theme with a Night/Day switch, sidebar icons kept, player initials when a head can't load. All features work exactly as before.
+
 ### Fixed
 - **2026-12-12** ([`53284c694`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/53284c694)): Fixed `[AFK]` sticking to player names in join/leave messages, command output and the console even when nobody was AFK (issue #100). `afk.enabled: false` now actually turns the AFK system off, and leftover tablist scoreboard teams are cleared at server start, so existing worlds lose the stuck tag on the next restart.
 - **2026-12-07** ([`0579f1846`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/0579f1846)): Removed em dashes from in-game messages in every language, starting with `/rtp`'s teleport countdown and the RTP biome picker's "Any Biome" button (about 70 messages, now using normal punctuation or a plain hyphen). Existing servers update automatically on next start; customized messages are kept.

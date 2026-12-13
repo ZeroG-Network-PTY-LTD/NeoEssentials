@@ -2,10 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- No-flash theme: a stored choice wins, otherwise the OS preference; keeps following OS changes until the user picks. Must run before any CSS paints. -->
+    <script>(function(){try{var d=document.documentElement,k="neoessentials-webui-theme",m=window.matchMedia("(prefers-color-scheme: light)"),s=null;try{s=localStorage.getItem(k)}catch(e){}d.dataset.theme=s==="light"||s==="dark"?s:m.matches?"light":"dark";m.addEventListener("change",function(e){var c=null;try{c=localStorage.getItem(k)}catch(_){}if(c!=="light"&&c!=="dark")d.dataset.theme=e.matches?"light":"dark"})}catch(e){}})();</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0d12" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f1ea" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/logo.png" />
-    <title>NeoEssentials Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    />
+    <title>NeoEssentials Dashboard · ZeroG</title>
   </head>
   <body>
     <div id="root"></div>

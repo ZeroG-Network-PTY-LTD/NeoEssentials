@@ -1,14 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import * as mcApi from '../lib/mcApi';
 import PlayerRender from '../components/PlayerRender';
 import PlayerManagementPanel from '../components/PlayerManagementPanel';
-import { Search, ShieldBan, VolumeX, LogOut, TriangleAlert, Ban, History, Gauge } from 'lucide-react';
+import PublicLayout from '../layouts/PublicLayout';
+import { shortUuid } from '../lib/stationCodes';
+import { ChartBand, EmptyState, Notice, Panel, Phase, Row, Rows, SubmitButton, SwitchBank, Callsign } from '../components/ui';
 import type { IPBanEntry, MuteEntry as IpMuteEntry } from '../types';
 
 /**
- * Ported from the external dashboard's Pages/PublicLookup.tsx — this page needs no login on
+ * Ported from the external dashboard's Pages/PublicLookup.tsx: this page needs no login on
  * either side (the mod's /api/public/moderation/* routes are registered without the
  * Bearer-token check), so it isn't wrapped in <RequireAuth> in App.tsx, and mcApi.publicLookup/
  * publicRecent() use plain fetch() rather than the session-carrying mcFetch(). The Inertia
@@ -16,7 +18,7 @@ import type { IPBanEntry, MuteEntry as IpMuteEntry } from '../types';
  *
  * The former standalone /players/player/:username page (PlayerProfile.tsx) has since been
  * merged in here as PlayerManagementPanel, mounted below when a signed-in dashboard user
- * looks up a player — see the external dashboard's equivalent PublicLookup.tsx change for the
+ * looks up a player; see the external dashboard's equivalent PublicLookup.tsx change for the
  * same restructuring. Gated on `token` (any signed-in role), matching the gate the standalone
  * page itself previously had (RequireAuth, no finer-grained per-permission check existed on
  * either side of this before or after the merge).
@@ -77,60 +79,28 @@ interface LookupResult {
 type RecentEntry = (BanRecord & { type: 'ban' }) | (MuteRecord & { type: 'mute' });
 
 function formatDate(ms: number) {
-  return ms ? new Date(ms).toLocaleString() : '—';
+  return ms ? new Date(ms).toLocaleString() : '··';
 }
 
-function StatusPill({ active, permanent }: { active: boolean; permanent: boolean }) {
-  if (!active) {
-    return <span className="rounded-full bg-[var(--mc-bg-surface-raised)] px-2 py-0.5 text-xs text-[var(--mc-text-muted)]">lifted</span>;
-  }
-  return (
-    <span className="rounded-full bg-[var(--mc-ember-50)] px-2 py-0.5 text-xs text-[var(--mc-ember-500)]">{permanent ? 'active · permanent' : 'active'}</span>
-  );
+/** Punishment state as a phase chip: active ban/mute (with "permanent"), or lifted. */
+function PunishmentPhase({ kind, active, permanent }: { kind: 'banned' | 'muted'; active: boolean; permanent: boolean }) {
+  if (!active) return <Phase status="expired" label="Lifted" />;
+  return <Phase status={kind} label={permanent ? 'Active · permanent' : 'Active'} />;
 }
 
 type Tab = 'moderation' | 'recent' | 'ipbans';
 
-const TABS: { id: Tab; label: string; icon: typeof ShieldBan }[] = [
-  { id: 'moderation', label: 'Moderation', icon: Gauge },
-  { id: 'recent', label: 'Recent Activity', icon: History },
-  { id: 'ipbans', label: 'IP Bans', icon: Ban },
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'moderation', label: 'Moderation' },
+  { value: 'recent', label: 'Recent activity' },
+  { value: 'ipbans', label: 'IP bans' },
 ];
 
-/** Lightweight pill tab bar — matches the toggle-button styling used elsewhere in this
- *  dashboard (e.g. Reports.tsx's Pending/All toggle) since there's no shared SegmentedTabs
- *  component here yet (unlike the external dashboard, which has one). */
-function TabBar({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }) {
+function RecordSection({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
-    <div className="mt-8 flex gap-1.5 rounded-[var(--radius)] border border-[var(--mc-border-strong)] p-0.5 w-fit">
-      {TABS.map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          onClick={() => onChange(id)}
-          className={`flex items-center gap-1.5 text-[12px] px-3 py-1.5 rounded-[6px] transition-colors ${
-            value === id
-              ? 'bg-[var(--mc-cyan-500)] text-[#0a1620]'
-              : 'text-[var(--mc-text-secondary)] hover:bg-[var(--mc-bg-surface-raised)]'
-          }`}
-        >
-          <Icon size={13} strokeWidth={2} />
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function SectionCard({ icon: Icon, title, count, children }: { icon: typeof ShieldBan; title: string; count: number; children: React.ReactNode }) {
-  return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface)] p-5">
-      <div className="flex items-center gap-2">
-        <Icon size={16} strokeWidth={1.75} className="text-[var(--mc-cyan-500)]" />
-        <h2 className="font-display text-sm font-semibold">{title}</h2>
-        <span className="ml-auto text-xs text-[var(--mc-text-muted)]">{count}</span>
-      </div>
-      <div className="mt-3 space-y-2">{count === 0 ? <p className="text-sm text-[var(--mc-text-muted)]">No records.</p> : children}</div>
-    </div>
+    <Panel title={title} meta={`${count} RECORDS`} flush>
+      {count === 0 ? <EmptyState code="CLEAR" title="No records." /> : <Rows>{children}</Rows>}
+    </Panel>
   );
 }
 
@@ -160,7 +130,7 @@ export default function PublicLookup() {
     mcApi.publicRecent<RecentEntry>().then(setRecent);
     mcApi.publicIpBans().then(setIpBans);
     mcApi.publicIpMutes().then(setIpMutes);
-    // Deep-linked from in-game (e.g. the chat "view profile" click) as /lookup?player=<name> —
+    // Deep-linked from in-game (e.g. the chat "view profile" click) as /lookup?player=<name>:
     // run the lookup immediately instead of requiring the player to re-type the name.
     const initial = searchParams.get('player');
     if (initial && initial.trim()) runLookup(initial);
@@ -173,191 +143,191 @@ export default function PublicLookup() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--mc-bg-base)] text-[var(--mc-text-primary)]">
-      <div className="mx-auto max-w-5xl px-6">
-        <header className="flex items-center justify-between py-8">
-          <Link to="/" className="flex items-center gap-2">
-            <img src="/logo.png" alt="" className="h-7 w-7 object-contain" />
-            <span className="font-display text-lg font-semibold tracking-tight">NeoEssentials</span>
-          </Link>
+    <PublicLayout
+      nav={
+        <Link className="nav-link" to={token ? '/' : '/login'}>
+          {token ? 'Dashboard' : 'Staff log in'}
+        </Link>
+      }
+    >
+      <ChartBand
+        title="Player lookup"
+        kicker="NEOESSENTIALS · LKP"
+        subtitle="Search any player to see their public moderation record: bans, mutes, kicks, and warnings, with full history."
+      >
+        <form onSubmit={submit} className="mt-6 flex max-w-[640px] gap-2" role="search">
+          <label htmlFor="lookup-player" className="sr-only">
+            Player name
+          </label>
+          <input
+            id="lookup-player"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Player name"
+            className="field mono min-w-0 flex-1"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <SubmitButton>Search</SubmitButton>
+        </form>
+      </ChartBand>
 
-          <Link to={token ? '/' : '/login'} className="rounded-[var(--radius)] px-4 py-2 text-sm font-medium text-[var(--mc-text-secondary)] transition hover:text-[var(--mc-text-primary)]">
-            {token ? 'Dashboard' : 'Staff log in'}
-          </Link>
-        </header>
+      <div className="flex flex-col gap-12 pb-12">
+        {query && !result && (
+          <Notice tone="err" className="max-w-[720px]">
+            Couldn't reach the moderation lookup service. Try again shortly.
+          </Notice>
+        )}
 
-        <main className="pb-20">
-          <h1 className="font-display text-2xl font-semibold">Player Lookup</h1>
-          <p className="mt-1 text-sm text-[var(--mc-text-secondary)]">Search any player to see their public moderation record — bans, mutes, kicks, and warnings, with full history.</p>
-
-          <form onSubmit={submit} className="mt-6 flex gap-2">
-            <div className="relative flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--mc-text-muted)]" />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Player name"
-                className="w-full rounded-[var(--radius)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] py-2 pl-9 pr-3 text-sm text-[var(--mc-text-primary)] placeholder:text-[var(--mc-text-muted)] focus:border-[var(--mc-cyan-500)] focus:outline-none focus:ring-1 focus:ring-[var(--mc-cyan-500)]"
-              />
-            </div>
-            <button type="submit" className="rounded-[var(--radius)] bg-[var(--mc-cyan-500)] px-5 py-2 text-sm font-semibold text-[#12151a] transition hover:bg-[var(--mc-cyan-400)]">
-              Search
-            </button>
-          </form>
-
-          {query && !result && (
-            <div className="mt-8 rounded-[var(--radius-lg)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface)] p-5 text-sm text-[var(--mc-text-secondary)]">
-              Couldn't reach the moderation lookup service. Try again shortly.
-            </div>
-          )}
-
-          {result && (
-            <div className="mt-8 space-y-4">
-              <div className="flex items-center gap-4">
-                <PlayerRender uuid={result.playerId} size={160} />
-                <h2 className="font-display text-lg font-semibold">{result.playerName}</h2>
+        {result && (
+          <div className="flex flex-col gap-8">
+            <div className="flex flex-wrap items-end gap-5">
+              <PlayerRender uuid={result.playerId} size={160} />
+              <div className="flex flex-col gap-1">
+                <p className="mono text-sm font-semibold text-ink-2">PLAYER{result.playerId ? ` · ${shortUuid(result.playerId).toUpperCase()}` : ''}</p>
+                <h2 className="page-title page-title--sm">
+                  <Callsign className="font-display">{result.playerName}</Callsign>
+                </h2>
               </div>
-
-              {token && (isAdmin || can('moderation')) && (
-                <div className="rounded-[var(--radius-lg)] border border-[var(--mc-purple-400)] bg-[var(--mc-bg-surface)] p-5">
-                  <PlayerManagementPanel username={result.playerName} />
-                </div>
-              )}
             </div>
-          )}
 
-          <TabBar value={activeTab} onChange={setActiveTab} />
+            {token && (isAdmin || can('moderation')) && <PlayerManagementPanel username={result.playerName} />}
+          </div>
+        )}
 
-          {activeTab === 'moderation' && (
-            <div className="mt-4">
-              {!result ? (
-                <p className="text-sm text-[var(--mc-text-muted)]">Search for a player above to see their moderation record.</p>
-              ) : (
-                <div className="space-y-4">
-                  <SectionCard icon={ShieldBan} title="Bans" count={result.bans.length}>
-                    {result.bans.map((b) => (
-                      <div key={b.id} className="rounded-[var(--radius)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] p-3 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[var(--mc-text-secondary)]">{b.reason || 'No reason given'}</span>
-                          <StatusPill active={b.active} permanent={b.permanent} />
-                        </div>
-                        <div className="mt-1 text-xs text-[var(--mc-text-muted)]">
-                          Banned by {b.bannedBy} · {formatDate(b.banTime)}
-                          {b.active && !b.permanent && <> · Expires {formatDate(b.expireTime)}</>}
-                          {!b.active && b.unbannedBy && <> · Unbanned by {b.unbannedBy}</>}
-                        </div>
+        <div className="flex flex-col gap-8">
+          <SwitchBank label="Lookup section" value={activeTab} onChange={setActiveTab} options={TABS} scroll />
+
+          {activeTab === 'moderation' &&
+            (!result ? (
+              <EmptyState code="STANDBY" title="Search for a player above to see their moderation record." />
+            ) : (
+              <div className="flex flex-col gap-12">
+                <RecordSection title="Bans" count={result.bans.length}>
+                  {result.bans.map((b) => (
+                    <Row key={b.id} status={b.active ? 'banned' : 'expired'} className="gap-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[14px]">{b.reason || 'No reason given'}</span>
+                        <PunishmentPhase kind="banned" active={b.active} permanent={b.permanent} />
                       </div>
-                    ))}
-                  </SectionCard>
+                      <p className="readout text-ink-2">
+                        Banned by {b.bannedBy} · {formatDate(b.banTime)}
+                        {b.active && !b.permanent && <> · Expires {formatDate(b.expireTime)}</>}
+                        {!b.active && b.unbannedBy && <> · Unbanned by {b.unbannedBy}</>}
+                      </p>
+                    </Row>
+                  ))}
+                </RecordSection>
 
-                  <SectionCard icon={VolumeX} title="Mutes" count={result.mutes.length}>
-                    {result.mutes.map((m) => (
-                      <div key={m.id} className="rounded-[var(--radius)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] p-3 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[var(--mc-text-secondary)]">{m.reason || 'No reason given'}</span>
-                          <StatusPill active={m.active} permanent={m.permanent} />
-                        </div>
-                        <div className="mt-1 text-xs text-[var(--mc-text-muted)]">
-                          Muted by {m.mutedBy} · {formatDate(m.muteTime)}
-                          {m.active && !m.permanent && <> · Expires {formatDate(m.expireTime)}</>}
-                          {!m.active && m.unmutedBy && <> · Unmuted by {m.unmutedBy}</>}
-                        </div>
+                <RecordSection title="Mutes" count={result.mutes.length}>
+                  {result.mutes.map((m) => (
+                    <Row key={m.id} status={m.active ? 'muted' : 'expired'} className="gap-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[14px]">{m.reason || 'No reason given'}</span>
+                        <PunishmentPhase kind="muted" active={m.active} permanent={m.permanent} />
                       </div>
-                    ))}
-                  </SectionCard>
+                      <p className="readout text-ink-2">
+                        Muted by {m.mutedBy} · {formatDate(m.muteTime)}
+                        {m.active && !m.permanent && <> · Expires {formatDate(m.expireTime)}</>}
+                        {!m.active && m.unmutedBy && <> · Unmuted by {m.unmutedBy}</>}
+                      </p>
+                    </Row>
+                  ))}
+                </RecordSection>
 
-                  <SectionCard icon={LogOut} title="Kicks" count={result.kicks.length}>
-                    {result.kicks.map((k) => (
-                      <div key={k.id} className="rounded-[var(--radius)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] p-3 text-sm">
-                        <span className="text-[var(--mc-text-secondary)]">{k.reason || 'No reason given'}</span>
-                        <div className="mt-1 text-xs text-[var(--mc-text-muted)]">
-                          Kicked by {k.kickedBy} · {formatDate(k.kickTime)}
-                        </div>
-                      </div>
-                    ))}
-                  </SectionCard>
+                <RecordSection title="Kicks" count={result.kicks.length}>
+                  {result.kicks.map((k) => (
+                    <Row key={k.id} status="kicked" className="gap-1">
+                      <span className="text-[14px]">{k.reason || 'No reason given'}</span>
+                      <p className="readout text-ink-2">
+                        Kicked by {k.kickedBy} · {formatDate(k.kickTime)}
+                      </p>
+                    </Row>
+                  ))}
+                </RecordSection>
 
-                  <SectionCard icon={TriangleAlert} title="Warnings" count={result.warns.length}>
-                    {result.warns.map((w) => (
-                      <div key={w.id} className="rounded-[var(--radius)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] p-3 text-sm">
-                        <span className="text-[var(--mc-text-secondary)]">{w.reason || 'No reason given'}</span>
-                        <div className="mt-1 text-xs text-[var(--mc-text-muted)]">
-                          Warned by {w.warnedBy} · {formatDate(w.timestamp)}
-                        </div>
-                      </div>
-                    ))}
-                  </SectionCard>
-                </div>
-              )}
-            </div>
-          )}
+                <RecordSection title="Warnings" count={result.warns.length}>
+                  {result.warns.map((w) => (
+                    <Row key={w.id} status="warned" className="gap-1">
+                      <span className="text-[14px]">{w.reason || 'No reason given'}</span>
+                      <p className="readout text-ink-2">
+                        Warned by {w.warnedBy} · {formatDate(w.timestamp)}
+                      </p>
+                    </Row>
+                  ))}
+                </RecordSection>
+              </div>
+            ))}
 
           {activeTab === 'recent' && (
-            <div className="mt-4">
-              <div className="divide-y divide-[var(--mc-border)] rounded-[var(--radius-lg)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface)]">
-                {recent.length === 0 ? (
-                  <p className="p-4 text-sm text-[var(--mc-text-muted)]">Nothing recent.</p>
-                ) : (
-                  recent.map((entry) => (
-                    <div key={`${entry.type}-${entry.id}`} className="flex items-center gap-3 p-3 text-sm">
-                      {entry.type === 'ban' ? <ShieldBan size={15} className="text-[var(--mc-ember-500)]" /> : <VolumeX size={15} className="text-[var(--mc-cyan-500)]" />}
+            <Panel title="Recent activity" meta={`${recent.length} ENTRIES`} flush>
+              {recent.length === 0 ? (
+                <EmptyState code="QUIET" title="Nothing recent." />
+              ) : (
+                <Rows>
+                  {recent.map((entry) => (
+                    <Row
+                      key={`${entry.type}-${entry.id}`}
+                      status={entry.type === 'ban' ? 'banned' : 'muted'}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                    >
+                      <Phase status={entry.type === 'ban' ? 'banned' : 'muted'} compact />
                       <button
+                        type="button"
                         onClick={() => runLookup(entry.type === 'ban' ? entry.playerName : entry.target)}
-                        className="font-medium text-[var(--mc-text-primary)] hover:text-[var(--mc-cyan-500)]"
+                        className="row-link callsign text-left"
                       >
                         {entry.type === 'ban' ? entry.playerName : entry.target}
                       </button>
-                      <span className="text-[var(--mc-text-muted)]">{entry.reason || 'No reason given'}</span>
-                      <span className="ml-auto shrink-0 text-xs text-[var(--mc-text-muted)]">{formatDate(entry.type === 'ban' ? entry.banTime : entry.muteTime)}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+                      <span className="min-w-0 text-[14px] text-ink-2">{entry.reason || 'No reason given'}</span>
+                      <span className="readout ml-auto shrink-0 text-ink-2">
+                        {formatDate(entry.type === 'ban' ? entry.banTime : entry.muteTime)}
+                      </span>
+                    </Row>
+                  ))}
+                </Rows>
+              )}
+            </Panel>
           )}
 
           {activeTab === 'ipbans' && (
-            <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
-              <div>
-                <h2 className="font-display text-sm font-semibold text-[var(--mc-text-secondary)]">IP bans</h2>
-                <div className="mt-3 divide-y divide-[var(--mc-border)] rounded-[var(--radius-lg)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface)]">
-                  {ipBans.length === 0 ? (
-                    <p className="p-4 text-sm text-[var(--mc-text-muted)]">No active IP bans.</p>
-                  ) : (
-                    ipBans.map((b) => (
-                      <div key={b.id} className="flex items-center gap-3 p-3 text-sm">
-                        <Ban size={15} className="text-[var(--mc-ember-500)]" />
-                        <span className="font-data font-medium text-[var(--mc-text-primary)]">{b.ipAddress}</span>
-                        <span className="text-[var(--mc-text-muted)]">{b.reason || 'No reason given'}</span>
-                        <span className="ml-auto shrink-0 text-xs text-[var(--mc-text-muted)]">{formatDate(b.banTime)}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+            <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
+              <Panel title="IP bans" meta={`${ipBans.length} ACTIVE`} flush>
+                {ipBans.length === 0 ? (
+                  <EmptyState code="CLEAR" title="No active IP bans." />
+                ) : (
+                  <Rows>
+                    {ipBans.map((b) => (
+                      <Row key={b.id} status="banned" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Callsign>{b.ipAddress}</Callsign>
+                        <span className="min-w-0 text-[14px] text-ink-2">{b.reason || 'No reason given'}</span>
+                        <span className="readout ml-auto shrink-0 text-ink-2">{formatDate(b.banTime)}</span>
+                      </Row>
+                    ))}
+                  </Rows>
+                )}
+              </Panel>
 
-              <div>
-                <h2 className="font-display text-sm font-semibold text-[var(--mc-text-secondary)]">IP mutes</h2>
-                <div className="mt-3 divide-y divide-[var(--mc-border)] rounded-[var(--radius-lg)] border border-[var(--mc-border)] bg-[var(--mc-bg-surface)]">
-                  {ipMutes.length === 0 ? (
-                    <p className="p-4 text-sm text-[var(--mc-text-muted)]">No active IP mutes.</p>
-                  ) : (
-                    ipMutes.map((m) => (
-                      <div key={m.id} className="flex items-center gap-3 p-3 text-sm">
-                        <VolumeX size={15} className="text-[var(--mc-cyan-500)]" />
-                        <span className="font-data font-medium text-[var(--mc-text-primary)]">{m.target}</span>
-                        <span className="text-[var(--mc-text-muted)]">{m.reason || 'No reason given'}</span>
-                        <span className="ml-auto shrink-0 text-xs text-[var(--mc-text-muted)]">{formatDate(m.muteTime)}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+              <Panel title="IP mutes" meta={`${ipMutes.length} ACTIVE`} flush>
+                {ipMutes.length === 0 ? (
+                  <EmptyState code="CLEAR" title="No active IP mutes." />
+                ) : (
+                  <Rows>
+                    {ipMutes.map((m) => (
+                      <Row key={m.id} status="muted" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Callsign>{m.target}</Callsign>
+                        <span className="min-w-0 text-[14px] text-ink-2">{m.reason || 'No reason given'}</span>
+                        <span className="readout ml-auto shrink-0 text-ink-2">{formatDate(m.muteTime)}</span>
+                      </Row>
+                    ))}
+                  </Rows>
+                )}
+              </Panel>
             </div>
           )}
-        </main>
+        </div>
       </div>
-    </div>
+    </PublicLayout>
   );
 }
