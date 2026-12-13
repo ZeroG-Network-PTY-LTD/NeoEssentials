@@ -1,26 +1,30 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
-import Card from '../components/Dashboard/Card';
 import PageHeading from '../components/Dashboard/PageHeading';
-import Badge from '../components/Dashboard/Badge';
+import {
+  Acquiring,
+  Button,
+  Callsign,
+  EmptyState,
+  FormField,
+  Instrument,
+  Panel,
+  Phase,
+  Row,
+  Rows,
+  SubmitButton,
+} from '../components/ui';
 import { useToast } from '../lib/toast';
 import * as mcApi from '../lib/mcApi';
 import type { ModUser, ModUserSession, ModUserRole } from '../types';
-import { UserCog, UserPlus, KeyRound, Power, Trash2, Radio } from 'lucide-react';
 
-/** Ported from the external dashboard's Pages/Dashboard/Users.tsx — these are the mod's own
+/** Ported from the external dashboard's Pages/Dashboard/Users.tsx: these are the mod's own
  * dashboard-account store (AuthenticationManager/UserManagementEndpoint), the same one this
- * internal SPA's own login already authenticates against — not a separate account system
+ * internal SPA's own login already authenticates against, not a separate account system
  * needing sync, unlike the external Laravel app's copy of this page. */
 
 const ROLES: ModUserRole[] = ['ADMIN', 'OPERATOR', 'MODERATOR', 'VIEWER'];
 
-const ROLE_BADGE: Record<ModUserRole, 'purple' | 'cyan' | 'moss' | 'neutral'> = {
-  ADMIN: 'purple',
-  OPERATOR: 'moss',
-  MODERATOR: 'cyan',
-  VIEWER: 'neutral',
-};
 
 export default function Users() {
   const { showToast } = useToast();
@@ -122,145 +126,152 @@ export default function Users() {
   if (loading) {
     return (
       <DashboardLayout>
-        <div className="text-[13px] text-[var(--mc-text-muted)]">Loading…</div>
+        <PageHeading title="Mod dashboard accounts" />
+        <Acquiring lines={3} className="max-w-[720px]" />
       </DashboardLayout>
     );
   }
 
   return (
     <DashboardLayout>
-      <PageHeading title="Mod dashboard accounts" icon={UserCog} subtitle="Logins for this dashboard, and for the external Laravel app's service account, if paired." />
+      <PageHeading
+        title="Mod dashboard accounts"
+        count={users.length}
+        countLabel="ACCOUNTS"
+        subtitle="Logins for this dashboard, and for the external Laravel app's service account, if paired."
+      />
 
-      <div className="grid grid-cols-[1fr_320px] gap-5 mb-5">
-        <Card title={`${users.length} account${users.length === 1 ? '' : 's'}`} icon={UserCog}>
-          {users.length === 0 && <div className="px-4 py-8 text-center text-[13px] text-[var(--mc-text-muted)]">No accounts found.</div>}
-          {users.map((u) => (
-            <div key={u.id} className="flex items-center px-4 py-2.5 border-b border-[var(--mc-border)] last:border-0 text-[13px] gap-2 transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-              <Badge variant={u.enabled ? 'moss' : 'neutral'} dot={u.enabled}>
-                {u.enabled ? 'enabled' : 'disabled'}
-              </Badge>
-              <div className="flex-1 ml-1">
-                <div className="font-medium">{u.username}</div>
-                <div className="text-[11px] text-[var(--mc-text-muted)]">
-                  {typeof u.lastLoginAt === 'number' && u.lastLoginAt > 0 ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : 'Never logged in'}
-                </div>
-              </div>
-              <Badge variant={ROLE_BADGE[u.role]}>{u.role}</Badge>
-              <select
-                value={u.role}
-                onChange={(e) => setUserRole(u.id, e.target.value as ModUserRole)}
-                className="text-[12px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[6px] px-2 py-1 transition-colors focus:border-[var(--mc-cyan-400)] outline-none"
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
+      <div className="flex flex-col gap-12">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <Panel title="Accounts" meta={`${users.length} ACCOUNT${users.length === 1 ? '' : 'S'}`} flush>
+            {users.length === 0 ? (
+              <EmptyState code="NO ACCOUNTS" title="No accounts found." />
+            ) : (
+              <Rows>
+                {users.map((u) => (
+                  <Row
+                    key={u.id}
+                    status={u.enabled ? 'enabled' : 'disabled'}
+                    className="grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2"
+                  >
+                    <Phase status={u.enabled ? 'enabled' : 'disabled'} compact />
+                    <div className="min-w-0">
+                      <Callsign className="block truncate">{u.username}</Callsign>
+                      <p className="readout text-ink-2">
+                        {typeof u.lastLoginAt === 'number' && u.lastLoginAt > 0 ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : 'Never logged in'}
+                      </p>
+                    </div>
+                    <Phase status={u.role} compact />
+                    <div className="col-span-3 flex flex-wrap items-center gap-2">
+                      <select
+                        value={u.role}
+                        onChange={(e) => setUserRole(u.id, e.target.value as ModUserRole)}
+                        aria-label={`Role for ${u.username}`}
+                        className="field field--sm w-auto font-mono"
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <Button size="sm" onClick={() => resetPassword(u.id, u.username)}>
+                        Reset password
+                      </Button>
+                      <Button variant={u.enabled ? 'secondary' : 'ok'} size="sm" onClick={() => toggleEnabled(u.id, u.enabled)}>
+                        {u.enabled ? 'Disable' : 'Enable'}
+                      </Button>
+                      <Button variant="danger" size="sm" onClick={() => destroy(u.id, u.username)}>
+                        Delete
+                      </Button>
+                    </div>
+                  </Row>
                 ))}
-              </select>
-              <button
-                onClick={() => resetPassword(u.id, u.username)}
-                className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] transition-colors"
-              >
-                <KeyRound size={12} strokeWidth={2} />
-                Reset password
-              </button>
-              <button
-                onClick={() => toggleEnabled(u.id, u.enabled)}
-                className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] transition-colors"
-              >
-                <Power size={12} strokeWidth={2} />
-                {u.enabled ? 'Disable' : 'Enable'}
-              </button>
-              <button
-                onClick={() => destroy(u.id, u.username)}
-                className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-ember-500)] text-white transition-colors hover:bg-[var(--mc-ember-600,var(--mc-ember-500))]"
-              >
-                <Trash2 size={12} strokeWidth={2} />
-                Delete
-              </button>
-            </div>
-          ))}
-        </Card>
+              </Rows>
+            )}
+          </Panel>
 
-        <Card title="Create account" icon={UserPlus} accent="purple" padded className="h-fit">
-          <form onSubmit={submit} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Username
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
-              />
-            </label>
+          <Instrument label="NEW ACCOUNT" title="Create account" className="h-fit">
+            <form onSubmit={submit} className="flex flex-col gap-5">
+              <FormField label="Username" htmlFor="user-username">
+                <input
+                  id="user-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="off"
+                  className="field font-mono"
+                />
+              </FormField>
 
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
-              />
-            </label>
+              <FormField label="Password" htmlFor="user-password">
+                <input
+                  id="user-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  className="field font-mono"
+                />
+              </FormField>
 
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Email (optional)
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
-              />
-            </label>
+              <FormField label="Email (optional)" htmlFor="user-email">
+                <input
+                  id="user-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="field font-mono"
+                />
+              </FormField>
 
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Role
-              <select
-                value={role}
-                onChange={(e) => setRoleField(e.target.value as ModUserRole)}
-                className="text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <FormField label="Role" htmlFor="user-role">
+                <select
+                  id="user-role"
+                  value={role}
+                  onChange={(e) => setRoleField(e.target.value as ModUserRole)}
+                  className="field font-mono"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-pop mt-1 flex items-center justify-center gap-1.5 text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)] disabled:opacity-50"
-            >
-              <UserPlus size={13} strokeWidth={2} />
-              Create
-            </button>
-          </form>
-        </Card>
-      </div>
-
-      <Card title="Active sessions" icon={Radio} accent="moss">
-        {sessions.length === 0 && <div className="px-4 py-8 text-center text-[13px] text-[var(--mc-text-muted)]">No active sessions.</div>}
-        {sessions.map((s) => (
-          <div key={s.sessionId} className="flex items-center px-4 py-2.5 border-b border-[var(--mc-border)] last:border-0 text-[13px] transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-            <div className="flex-1">
               <div>
-                {s.username} <span className="text-[var(--mc-text-muted)]">({s.role})</span>
+                <SubmitButton pending={submitting} pendingLabel="Creating">
+                  Create
+                </SubmitButton>
               </div>
-              <div className="text-[11px] text-[var(--mc-text-muted)]">last active {new Date(s.lastAccessAt).toLocaleString()}</div>
-            </div>
-            <span className="font-data text-[12px] text-[var(--mc-text-muted)] mr-3">{s.ipAddress}</span>
-            <button
-              onClick={() => revokeSession(s.sessionId)}
-              className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-ember-500)] text-white transition-colors hover:bg-[var(--mc-ember-600,var(--mc-ember-500))]"
-            >
-              <Trash2 size={12} strokeWidth={2} />
-              Revoke
-            </button>
-          </div>
-        ))}
-      </Card>
+            </form>
+          </Instrument>
+        </div>
+
+        <Panel title="Active sessions" meta={`${sessions.length} LIVE`} flush>
+          {sessions.length === 0 ? (
+            <EmptyState code="NO SESSIONS" title="No active sessions." />
+          ) : (
+            <Rows>
+              {sessions.map((s) => (
+                <Row key={s.sessionId} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Callsign>{s.username}</Callsign>
+                      <Phase status={s.role} compact />
+                    </div>
+                    <p className="readout mt-1 text-ink-2">last active {new Date(s.lastAccessAt).toLocaleString()}</p>
+                  </div>
+                  <Callsign className="text-[13px] text-ink-2 max-md:col-start-1 max-md:row-start-2">{s.ipAddress}</Callsign>
+                  <Button variant="danger" size="sm" onClick={() => revokeSession(s.sessionId)} className="max-md:col-start-2 max-md:row-start-1">
+                    Revoke
+                  </Button>
+                </Row>
+              ))}
+            </Rows>
+          )}
+        </Panel>
+      </div>
     </DashboardLayout>
   );
 }

@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
 
 interface Toast {
   id: number;
@@ -8,7 +7,7 @@ interface Toast {
 }
 
 interface ToastContextValue {
-  /** Replaces the Laravel app's redirect-carried session flash — fired directly from each
+  /** Replaces the Laravel app's redirect-carried session flash: fired directly from each
    * mutation's own fetch response instead of a server-computed prop. */
   showToast: (message: string, isError?: boolean) => void;
 }
@@ -29,17 +28,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2">
+      {/* Ground Station notices pinned under the header: OK / ERR code, 3px tone bar, opaque. */}
+      <div className="toast-region" aria-live="polite">
         {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`flex items-center gap-2 px-4 py-3 rounded-[var(--radius-lg)] border text-[13px] shadow-lg ${
-              t.isError
-                ? 'bg-[var(--mc-ember-50)] border-[var(--mc-ember-400)] text-[var(--mc-ember-500)]'
-                : 'bg-[var(--mc-moss-50)] border-[var(--mc-moss-400,var(--mc-moss-500))] text-[var(--mc-moss-500)]'
-            }`}
-          >
-            {t.isError ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
+          <div key={t.id} className="notice" data-tone={t.isError ? 'err' : 'ok'} role={t.isError ? 'alert' : 'status'}>
+            <span className="notice-code">{t.isError ? 'ERR' : 'OK'}</span>
             {t.message}
           </div>
         ))}
