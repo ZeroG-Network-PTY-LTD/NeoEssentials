@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
-import Card from '../components/Dashboard/Card';
 import PageHeading from '../components/Dashboard/PageHeading';
-import Badge from '../components/Dashboard/Badge';
 import PlayerRender from '../components/PlayerRender';
+import { Acquiring, Button, Callsign, FormField, Instrument, Panel, Phase, SubmitButton } from '../components/ui';
 import { useToast } from '../lib/toast';
 import { useAuth } from '../lib/auth';
 import * as mcApi from '../lib/mcApi';
-import { Settings as SettingsIcon, KeyRound, Gamepad2, MessageCircle, Copy, Unlink } from 'lucide-react';
 
-/** New this pass — no direct external-dashboard equivalent to port line-for-line; mirrors its
+/** New this pass: no direct external-dashboard equivalent to port line-for-line; mirrors its
  * Profile/Edit.tsx conceptually (password + account-linking sections) but built against this
  * repo's own mcApi/auth plumbing. See MinecraftLinkForm.tsx on the external side for the same
  * code+poll UX. */
@@ -93,7 +91,7 @@ export default function SettingsPage() {
     }
   };
 
-  // --- Discord status (read-only — this mod never performs Discord OAuth2 itself) ---
+  // --- Discord status (read-only: this mod never performs Discord OAuth2 itself) ---
   const [discordLinked, setDiscordLinked] = useState<boolean | null>(null);
   const [discordUsername, setDiscordUsername] = useState<string | null>(null);
 
@@ -112,125 +110,114 @@ export default function SettingsPage() {
 
   return (
     <DashboardLayout>
-      <PageHeading title="Settings" icon={SettingsIcon} subtitle="Your account, linked Minecraft account, and Discord status." />
+      <PageHeading title="Settings" subtitle="Your account, linked Minecraft account, and Discord status." />
 
-      <div className="flex flex-col gap-5 max-w-xl">
-        <Card title="Change password" icon={KeyRound} accent="cyan" padded>
-          <form onSubmit={submitPasswordChange} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Current password
+      <div className="flex max-w-[640px] flex-col gap-12">
+        <Instrument label="CHANGE PASSWORD">
+          <form onSubmit={submitPasswordChange} className="flex flex-col gap-5">
+            <FormField label="Current password" htmlFor="settings-old-password" required>
               <input
+                id="settings-old-password"
                 type="password"
                 value={oldPassword}
                 onChange={(e) => setOldPassword(e.target.value)}
                 required
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                autoComplete="current-password"
+                className="field"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              New password
+            </FormField>
+            <FormField label="New password" htmlFor="settings-new-password" required help="At least 8 characters.">
               <input
+                id="settings-new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 minLength={8}
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                autoComplete="new-password"
+                aria-describedby="settings-new-password-help"
+                className="field"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-              Confirm new password
+            </FormField>
+            <FormField label="Confirm new password" htmlFor="settings-confirm-password" required>
               <input
+                id="settings-confirm-password"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 minLength={8}
-                className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                autoComplete="new-password"
+                className="field"
               />
-            </label>
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="btn-pop mt-1 text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium hover:bg-[var(--mc-cyan-400)] transition-colors disabled:opacity-50 self-start"
-            >
-              {changingPassword ? 'Saving…' : 'Change password'}
-            </button>
+            </FormField>
+            <div>
+              <SubmitButton pending={changingPassword} pendingLabel="Saving">
+                Change password
+              </SubmitButton>
+            </div>
           </form>
-        </Card>
+        </Instrument>
 
-        <Card title="Minecraft account" icon={Gamepad2} accent="moss" padded>
+        <Panel title="Minecraft account" meta={mcUuid ? <Phase status="linked" compact /> : <Phase status="unlinked" compact />}>
           {mcUuid ? (
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-5">
               <PlayerRender uuid={mcUuid} size={110} />
-              <div className="flex-1">
-                <div className="text-[13px] font-medium">{mcUsername}</div>
-                <Badge variant="moss" dot>Linked</Badge>
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                <Callsign>{mcUsername}</Callsign>
+                <Phase status="linked" />
               </div>
-              <button
-                type="button"
-                onClick={unlinkMinecraftAccount}
-                className="flex items-center gap-1.5 text-[12px] px-2.5 py-1.5 rounded-[8px] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] transition-colors"
-              >
-                <Unlink size={12} /> Unlink
-              </button>
+              <Button variant="danger" size="sm" onClick={unlinkMinecraftAccount}>
+                Unlink
+              </Button>
             </div>
           ) : linkCode ? (
             <div className="flex flex-col gap-3">
-              <p className="text-[12.5px] text-[var(--mc-text-secondary)]">
-                Run this command in-game to finish linking (expires in 5 minutes):
-              </p>
+              <p className="text-[14px] text-ink-2">Run this command in-game to finish linking (expires in 5 minutes):</p>
               <div className="flex items-center gap-2">
-                <code className="flex-1 font-data text-[15px] tracking-wider bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-3 py-2 text-center text-[var(--mc-cyan-400)]">
+                <code className="field field--log flex flex-1 items-center justify-center text-[15px] text-accent">
                   /linkaccount {linkCode}
                 </code>
-                <button
-                  type="button"
-                  onClick={copyCode}
-                  className="p-2 rounded-[8px] border border-[var(--mc-border-strong)] hover:bg-[var(--mc-bg-surface-raised)] transition-colors"
-                  title="Copy code"
-                >
-                  <Copy size={14} />
-                </button>
+                <Button onClick={copyCode} title="Copy code">
+                  Copy
+                </Button>
               </div>
-              <p className="text-[11px] text-[var(--mc-text-muted)]">Waiting for you to run the command…</p>
+              <p className="acquiring" role="status">
+                Waiting for you to run the command…
+              </p>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] text-[var(--mc-text-secondary)]">
-                No Minecraft account linked yet.
-              </p>
-              <button
-                type="button"
-                onClick={startMinecraftLink}
-                disabled={linking}
-                className="btn-pop text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-moss-500)] text-[#0a1620] font-medium hover:bg-[var(--mc-moss-400)] transition-colors disabled:opacity-50 shrink-0"
-              >
-                {linking ? 'Starting…' : 'Link Minecraft account'}
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[14px] text-ink-2">No Minecraft account linked yet.</p>
+              <Button variant="primary" onClick={startMinecraftLink} pending={linking} pendingLabel="Starting" className="shrink-0">
+                Link Minecraft account
+              </Button>
             </div>
           )}
-        </Card>
+        </Panel>
 
-        <Card title="Discord" icon={MessageCircle} accent="purple" padded>
+        <Panel title="Discord">
           {!mcUuid ? (
-            <p className="text-[12.5px] text-[var(--mc-text-secondary)]">
-              Link your Minecraft account above first — Discord status is resolved from there.
+            <p className="text-[14px] text-ink-2">
+              Link your Minecraft account above first: Discord status is resolved from there.
             </p>
           ) : discordLinked === null ? (
-            <p className="text-[12.5px] text-[var(--mc-text-muted)]">Checking…</p>
+            <Acquiring lines={1} className="max-w-[320px]" />
           ) : discordLinked ? (
-            <div className="flex items-center gap-2">
-              <Badge variant="purple" dot>Linked</Badge>
-              <span className="text-[13px]">{discordUsername}</span>
+            <div className="flex items-center gap-3">
+              <Phase status="linked" />
+              <Callsign>{discordUsername}</Callsign>
             </div>
           ) : (
-            <p className="text-[12.5px] text-[var(--mc-text-secondary)]">
-              Not linked. Use the server's Discord bot to link your account in-game or in Discord —
-              it'll show up here automatically once linked.
-            </p>
+            <div className="flex flex-col items-start gap-2">
+              <Phase status="unlinked" />
+              <p className="text-[14px] text-ink-2">
+                Not linked. Use the server's Discord bot to link your account in-game or in Discord: it'll show up here
+                automatically once linked.
+              </p>
+            </div>
           )}
-        </Card>
+        </Panel>
       </div>
     </DashboardLayout>
   );
