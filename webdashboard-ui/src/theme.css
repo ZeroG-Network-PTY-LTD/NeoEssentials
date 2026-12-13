@@ -2801,7 +2801,8 @@ body {
   .navrail-link {
     position: relative;
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 16px 40px minmax(0, 1fr);
+    column-gap: 10px;
     align-items: center;
     min-height: 44px;
     padding: 0 16px 0 19px;
@@ -2830,6 +2831,14 @@ body {
     font-weight: 600;
     letter-spacing: 0.04em;
     color: var(--ink-2);
+  }
+  .navrail-icon {
+    color: var(--ink-2);
+  }
+  .navrail-link:hover .navrail-icon,
+  .navrail-link[aria-current="page"] .navrail-icon,
+  .row[aria-current="page"] .navrail-icon {
+    color: var(--ink);
   }
   .navrail-link[aria-current="page"] .navrail-code {
     color: var(--accent);

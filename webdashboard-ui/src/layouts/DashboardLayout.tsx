@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import * as mcApi from '../lib/mcApi';
 import { NAV_CODES } from '../lib/stationCodes';
+import { NavIcon } from '../lib/navIcons';
 import { ThemeToggle, UtcClock } from '../components/ui/chrome';
 import { Lamp } from '../components/ui/status';
 import { PlayerHead } from '../components/ui/readouts';
@@ -199,9 +200,10 @@ export default function DashboardLayout({ children, density = 'compact' }: Props
                 <Link
                   key={label}
                   to={href}
-                  className="row grid-cols-[48px_minmax(0,1fr)]"
+                  className="row grid-cols-[16px_40px_minmax(0,1fr)] gap-x-3"
                   aria-current={isCurrent(href) ? 'page' : undefined}
                 >
+                  <NavIcon href={href} />
                   <span className="navrail-code">{NAV_CODES[href]}</span>
                   {label}
                 </Link>
@@ -213,10 +215,11 @@ export default function DashboardLayout({ children, density = 'compact' }: Props
             <Link
               key={href}
               to={href}
-              className="row grid-cols-[48px_minmax(0,1fr)]"
+              className="row grid-cols-[16px_40px_minmax(0,1fr)] gap-x-3"
               aria-current={isCurrent(href) ? 'page' : undefined}
             >
-              <span className="navrail-code">{NAV_CODES[href]}</span>
+              <NavIcon href={href} />
+                  <span className="navrail-code">{NAV_CODES[href]}</span>
               {label}
             </Link>
           ))}
@@ -248,7 +251,8 @@ export default function DashboardLayout({ children, density = 'compact' }: Props
                 {items.map(({ label, href }) => (
                   <li key={label}>
                     <Link to={href} className="navrail-link" aria-current={isCurrent(href) ? 'page' : undefined}>
-                      <span className="navrail-code">{NAV_CODES[href]}</span>
+                      <NavIcon href={href} />
+                  <span className="navrail-code">{NAV_CODES[href]}</span>
                       {label}
                     </Link>
                   </li>
@@ -261,7 +265,8 @@ export default function DashboardLayout({ children, density = 'compact' }: Props
               {stationLinks.map(({ label, href }) => (
                 <li key={href}>
                   <Link to={href} className="navrail-link" aria-current={isCurrent(href) ? 'page' : undefined}>
-                    <span className="navrail-code">{NAV_CODES[href]}</span>
+                    <NavIcon href={href} />
+                  <span className="navrail-code">{NAV_CODES[href]}</span>
                     {label}
                   </Link>
                 </li>
