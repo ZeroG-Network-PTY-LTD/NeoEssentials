@@ -1,19 +1,47 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
-import Card from '../components/Dashboard/Card';
 import PageHeading from '../components/Dashboard/PageHeading';
-import Badge from '../components/Dashboard/Badge';
+import {
+  Acquiring,
+  Button,
+  Callsign,
+  EmptyState,
+  FormField,
+  Instrument,
+  Notice,
+  Panel,
+  Phase,
+  Row,
+  Rows,
+  SubmitButton,
+  ToneWord,
+} from '../components/ui';
+import type { LampTone } from '../lib/stationCodes';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 import * as mcApi from '../lib/mcApi';
 import type { DiscordAuthConfig, DiscordEvent, DiscordStatus, ModUserRole } from '../types';
-import { MessageCircle, Radio, ScrollText, Send, Settings2, Trash2, PlugZap } from 'lucide-react';
 
-/** Ported from the external dashboard's Pages/Dashboard/Discord.tsx — usePage().props.auth
+/** Ported from the external dashboard's Pages/Dashboard/Discord.tsx: usePage().props.auth
  * became useAuth().isAdmin; the two useForm() instances became plain useState. This is the
  * mod's OWN Discord integration status/config (account-linking via a companion mod like
- * Simple Discord Link) — not the external Laravel app's separate OAuth-login-client config,
+ * Simple Discord Link), not the external Laravel app's separate OAuth-login-client config,
  * which has no equivalent here. */
+
+const PAGE_SUBTITLE = 'Bridge status, account-linking config, and recent bridge activity.';
+
+/** Adapter state: connected (ready), installed but not connected (enabled), or not installed. */
+function adapterState(a: { ready: boolean; enabled: boolean }): { tone: LampTone; word: string } {
+  if (a.ready) return { tone: 'ok', word: 'CONNECTED' };
+  if (a.enabled) return { tone: 'warn', word: 'NOT CONNECTED' };
+  return { tone: 'off', word: 'NOT INSTALLED' };
+}
+
+const ADAPTER_SR: Record<string, string> = {
+  CONNECTED: 'connected',
+  'NOT CONNECTED': 'installed, not connected',
+  'NOT INSTALLED': 'not installed',
+};
 
 export default function Discord() {
   const { isAdmin, can } = useAuth();
@@ -102,171 +130,165 @@ export default function Discord() {
   if (loading || !status) {
     return (
       <DashboardLayout>
-        <div className="text-[13px] text-[var(--mc-text-muted)]">Loading…</div>
+        <PageHeading title="Discord" subtitle={PAGE_SUBTITLE} />
+        <Acquiring lines={4} className="max-w-[720px]" />
       </DashboardLayout>
     );
   }
+
+  const canManage = isAdmin || can('discord', true);
+  const adapters = status.adapters ?? [];
 
   return (
     <DashboardLayout>
       <PageHeading
         title="Discord"
-        icon={MessageCircle}
-        subtitle="Bridge status, account-linking config, and recent bridge activity."
-        action={
-          <Badge variant={status.anyActive ? 'moss' : 'ember'} dot>
-            {status.anyActive ? 'Active' : 'Inactive'}
-          </Badge>
-        }
+        subtitle={PAGE_SUBTITLE}
+        action={<Phase status={status.anyActive ? 'enabled' : 'disabled'} label={status.anyActive ? 'Active' : 'Inactive'} />}
       />
 
-      <div className="grid grid-cols-[1fr_340px] gap-5">
-        <div className="flex flex-col gap-5">
-          <Card title="Bridge status" icon={PlugZap} accent="cyan" padded>
-            <div className="flex items-center gap-4 text-[13px] mb-3">
-              <span className="text-[var(--mc-text-muted)]">
-                <span className="font-data text-[var(--mc-text-primary)]">{status.adapterCount}</span> adapter(s)
-              </span>
-              <span className="text-[var(--mc-text-muted)]">
-                <span className="font-data text-[var(--mc-text-primary)]">{status.eventCount}</span> events logged
-              </span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {(status.adapters ?? []).map((a) => (
-                <div key={a.name} className="flex items-center gap-2.5 text-[12.5px] rounded-[8px] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] px-3 py-2">
-                  <span
-                    className="relative h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ background: a.ready ? 'var(--mc-moss-500)' : a.enabled ? 'var(--mc-cyan-500)' : 'var(--mc-text-muted)' }}
-                  >
-                    {a.ready && <span className="pulse-dot absolute inset-0 rounded-full text-[var(--mc-moss-500)]" />}
-                  </span>
-                  <span className="font-medium">{a.name}</span>
-                  <span className="ml-auto text-[var(--mc-text-muted)]">{a.ready ? 'connected' : a.enabled ? 'installed, not connected' : 'not installed'}</span>
-                </div>
-              ))}
-              {(status.adapters ?? []).length === 0 && (
-                <div className="text-[12.5px] text-[var(--mc-text-muted)] px-1 py-2">No Discord companion mod adapters detected.</div>
-              )}
-            </div>
-          </Card>
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-12">
+          <Panel
+            title="Bridge status"
+            meta={`${status.adapterCount} ADAPTERS · ${status.eventCount} EVENTS`}
+            flush
+          >
+            {adapters.length === 0 ? (
+              <EmptyState code="NO ADAPTERS" title="No Discord companion mod adapters detected." />
+            ) : (
+              <Rows>
+                {adapters.map((a) => {
+                  const st = adapterState(a);
+                  return (
+                    <Row key={a.name} status={a.ready ? 'linked' : 'unlinked'} className="flex flex-wrap items-center gap-3">
+                      <Callsign className="min-w-0 flex-1 truncate">{a.name}</Callsign>
+                      <ToneWord tone={st.tone} word={st.word} sr={ADAPTER_SR[st.word]} />
+                    </Row>
+                  );
+                })}
+              </Rows>
+            )}
+          </Panel>
 
-          <Card
+          <Panel
             title="Recent events"
-            icon={ScrollText}
-            accent="purple"
+            meta={`${events.length} EVENTS`}
+            flush
             action={
-              (isAdmin || can('discord', true)) && (
-                <button
-                  onClick={clearEvents}
-                  className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-ember-500)] text-white transition-colors hover:bg-[var(--mc-ember-600,var(--mc-ember-500))]"
-                >
-                  <Trash2 size={12} strokeWidth={2} />
+              canManage && (
+                <Button variant="danger" size="sm" onClick={clearEvents}>
                   Clear
-                </button>
+                </Button>
               )
             }
           >
-            {events.length === 0 && <div className="px-4 py-8 text-center text-[13px] text-[var(--mc-text-muted)]">No events yet.</div>}
-            {events.map((e, i) => (
-              <div key={i} className="px-4 py-2.5 border-b border-[var(--mc-border)] last:border-0 text-[13px] flex items-center gap-3 transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-                <span className="font-data text-[11.5px] text-[var(--mc-text-muted)] w-32 shrink-0">{new Date(e.timestamp).toLocaleString()}</span>
-                <Badge variant="purple">{e.type}</Badge>
-                {e.actor && <span className="text-[var(--mc-text-muted)]">by {e.actor}</span>}
-                {e.message && <span className="text-[var(--mc-text-muted)] truncate">{e.message}</span>}
-              </div>
-            ))}
-          </Card>
+            {events.length === 0 ? (
+              <EmptyState code="NO EVENTS" title="No events yet." />
+            ) : (
+              <Rows>
+                {events.map((e, i) => (
+                  <Row key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
+                    <span className="readout w-44 shrink-0 text-ink-2">{new Date(e.timestamp).toLocaleString()}</span>
+                    <span className="slug">{e.type}</span>
+                    {e.actor && (
+                      <span className="text-ink-2">
+                        by <Callsign>{e.actor}</Callsign>
+                      </span>
+                    )}
+                    {e.message && <span className="min-w-0 truncate text-ink-2">{e.message}</span>}
+                  </Row>
+                ))}
+              </Rows>
+            )}
+          </Panel>
         </div>
 
-        <div className="flex flex-col gap-5">
-          {(isAdmin || can('discord', true)) && (
-            <Card title="Send test message" icon={Send} accent="cyan" padded>
-              <form onSubmit={sendTest} className="flex flex-col gap-3">
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-                  Channel ID
+        <div className="flex min-w-0 flex-col gap-12">
+          {canManage && (
+            <Instrument label="SEND TEST MESSAGE">
+              <form onSubmit={sendTest} className="flex flex-col gap-5">
+                <FormField
+                  label="Channel ID"
+                  htmlFor="discord-test-channel"
+                  required
+                  help="Right-click the channel in Discord (Developer Mode on) → Copy Channel ID."
+                >
                   <input
+                    id="discord-test-channel"
                     value={testChannel}
                     onChange={(e) => setTestChannel(e.target.value)}
                     placeholder="e.g. 123456789012345678"
                     pattern="\d{15,25}"
                     title="The channel's numeric Discord ID, not its name"
                     required
-                    className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                    aria-describedby="discord-test-channel-help"
+                    className="field mono"
+                    inputMode="numeric"
+                    autoComplete="off"
                   />
-                  <span className="text-[var(--mc-text-muted)]">Right-click the channel in Discord (Developer Mode on) → Copy Channel ID.</span>
-                </label>
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-                  Message
+                </FormField>
+                <FormField label="Message" htmlFor="discord-test-message">
                   <input
+                    id="discord-test-message"
                     value={testMessage}
                     onChange={(e) => setTestMessage(e.target.value)}
-                    className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                    className="field"
                   />
-                </label>
-                <button
-                  type="submit"
-                  disabled={sendingTest}
-                  className="btn-pop flex items-center justify-center gap-1.5 text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)] disabled:opacity-50"
-                >
-                  <Send size={13} strokeWidth={2} />
+                </FormField>
+                <SubmitButton variant="secondary" pending={sendingTest} pendingLabel="Sending" block>
                   Send
-                </button>
+                </SubmitButton>
               </form>
-            </Card>
+            </Instrument>
           )}
 
-          {(isAdmin || can('discord', true)) && authConfig && (
-            <Card title="Account-linking config" icon={Settings2} accent="purple" padded>
-              <form onSubmit={saveConfig} className="flex flex-col gap-3">
-                <p className="text-[12px] text-[var(--mc-text-muted)] -mt-1 mb-1">
-                  Players link their Discord account in-game via Simple Discord Link, Mc2Discord, or DCIntegration's own commands. NeoEssentials
-                  never contacts Discord directly — it only reads the link once one of those mods reports it.
-                  {!authConfig.linkAdapterAvailable && (
-                    <span className="mt-2 flex items-center gap-1.5 text-[var(--mc-ember-500)]">
-                      <Radio size={12} strokeWidth={2} className="shrink-0" />
-                      No Discord companion mod is currently installed/connected.
-                    </span>
-                  )}
+          {canManage && authConfig && (
+            <Instrument label="ACCOUNT LINKING">
+              <form onSubmit={saveConfig} className="flex flex-col gap-5">
+                <h2 className="section-title">Account-linking config</h2>
+                <p className="text-[14px] text-ink-2">
+                  Players link their Discord account in-game via Simple Discord Link, Mc2Discord, or DCIntegration's own commands.
+                  NeoEssentials never contacts Discord directly: it only reads the link once one of those mods reports it.
                 </p>
+                {!authConfig.linkAdapterAvailable && (
+                  <Notice tone="hold">No Discord companion mod is currently installed/connected.</Notice>
+                )}
 
-                <div className="flex flex-col gap-1.5 rounded-[8px] border border-[var(--mc-border)] bg-[var(--mc-bg-surface-raised)] p-2.5">
-                  <label className="flex items-center gap-2 text-[12px] text-[var(--mc-text-secondary)] py-0.5">
-                    <input type="checkbox" checked={configEnabled} onChange={(e) => setConfigEnabled(e.target.checked)} className="accent-[var(--mc-cyan-500)]" />
-                    enabled
+                <div className="option-well">
+                  <label>
+                    <input type="checkbox" checked={configEnabled} onChange={(e) => setConfigEnabled(e.target.checked)} />{' '}
+                    <span className="mono">enabled</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[12px] text-[var(--mc-text-secondary)] py-0.5">
-                    <input type="checkbox" checked={configRequireLinked} onChange={(e) => setConfigRequireLinked(e.target.checked)} className="accent-[var(--mc-cyan-500)]" />
-                    requireLinkedAccount
+                  <label>
+                    <input type="checkbox" checked={configRequireLinked} onChange={(e) => setConfigRequireLinked(e.target.checked)} />{' '}
+                    <span className="mono">requireLinkedAccount</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[12px] text-[var(--mc-text-secondary)] py-0.5">
-                    <input type="checkbox" checked={configAutoRegister} onChange={(e) => setConfigAutoRegister(e.target.checked)} className="accent-[var(--mc-cyan-500)]" />
-                    allowAutoRegistration
+                  <label>
+                    <input type="checkbox" checked={configAutoRegister} onChange={(e) => setConfigAutoRegister(e.target.checked)} />{' '}
+                    <span className="mono">allowAutoRegistration</span>
                   </label>
                 </div>
 
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-                  Default role
+                <FormField label="Default role" htmlFor="discord-default-role">
                   <select
+                    id="discord-default-role"
                     value={configDefaultRole}
                     onChange={(e) => setConfigDefaultRole(e.target.value as ModUserRole)}
-                    className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                    className="field mono"
                   >
                     <option value="VIEWER">VIEWER</option>
                     <option value="MODERATOR">MODERATOR</option>
                     <option value="OPERATOR">OPERATOR</option>
                     <option value="ADMIN">ADMIN</option>
                   </select>
-                </label>
+                </FormField>
 
-                <button
-                  type="submit"
-                  disabled={savingConfig}
-                  className="btn-pop mt-1 text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)] disabled:opacity-50"
-                >
+                <SubmitButton pending={savingConfig} pendingLabel="Saving" block>
                   Save
-                </button>
+                </SubmitButton>
               </form>
-            </Card>
+            </Instrument>
           )}
         </div>
       </div>

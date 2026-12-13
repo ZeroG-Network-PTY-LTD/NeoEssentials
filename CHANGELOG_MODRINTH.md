@@ -10,6 +10,9 @@ migration history) is not carried over.
 
 ## [1.0.9] — 2026-12-01
 
+### Changed
+- **2026-12-12** ([`010ad6c65`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/010ad6c65)): New look for the built-in web dashboard: the ZeroG "Ground Station" theme with a Night/Day switch, sidebar icons kept, player initials when a head can't load. All features work exactly as before.
+
 ### Fixed
 - **2026-12-13** ([`9831db9ec`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/9831db9ec)): Looking up a player's balance (dashboard lookup or `/balance <player>`) no longer creates an economy account for them, so lookups and typos stop adding fake accounts to the totals and leaderboard.
 - **2026-12-12** ([`5b6571474`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/5b6571474)): Fixed `[AFK]` sticking to player names in join/leave messages, command output and the console even when nobody was AFK (issue #100). `afk.enabled: false` now actually turns the AFK system off, and leftover tablist scoreboard teams are cleared at server start, so existing worlds lose the stuck tag on the next restart.

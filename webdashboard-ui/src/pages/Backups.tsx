@@ -1,18 +1,89 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type FormEventHandler, type ReactNode } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
-import Card from '../components/Dashboard/Card';
 import PageHeading from '../components/Dashboard/PageHeading';
-import Badge from '../components/Dashboard/Badge';
+import {
+  Acquiring,
+  Button,
+  Callsign,
+  EmptyState,
+  FieldHead,
+  FormField,
+  Instrument,
+  Panel,
+  Phase,
+  ReadoutStrip,
+  Row,
+  Rows,
+  Stat,
+  SubmitButton,
+} from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 import * as mcApi from '../lib/mcApi';
 import type { BackupSnapshot, BackupStatus, CloudConfig, CloudFile, CloudStatus } from '../types';
-import { Database, Plus, Cloud, CloudUpload, Trash2, Download, RotateCcw, HardDrive } from 'lucide-react';
 
-/** Ported from the external dashboard's Pages/Dashboard/Backups.tsx — useForm()/router.*()
+/** Ported from the external dashboard's Pages/Dashboard/Backups.tsx: useForm()/router.*()
  * became plain useState + mcApi calls; the download `<a href>` (which relied on Laravel's own
  * session cookie for auth) became a click handler using mcApi.downloadBackup()'s blob/object-URL
  * approach, since a bare anchor can't attach this SPA's Bearer token. */
+
+/** One cloud provider: link state, its config form and the files already uploaded there. */
+function CloudProvider({
+  label,
+  title,
+  configured,
+  detail,
+  onSave,
+  onTest,
+  files,
+  children,
+}: {
+  label: string;
+  title: string;
+  configured: boolean;
+  detail?: ReactNode;
+  onSave: FormEventHandler<HTMLFormElement>;
+  onTest: () => void;
+  files: { key: string; name: string; onDelete: () => void }[];
+  children: ReactNode;
+}) {
+  return (
+    <Instrument label={label} title={title} className="h-fit">
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Phase status={configured ? 'linked' : 'unlinked'} label={configured ? 'Configured' : 'Not configured'} />
+          {configured && detail && <Callsign className="min-w-0 truncate text-[13px] text-ink-2">{detail}</Callsign>}
+        </div>
+        <form onSubmit={onSave} className="flex flex-col gap-3">
+          {children}
+          <div className="flex gap-2">
+            <SubmitButton variant="secondary" size="sm">Save</SubmitButton>
+            <Button variant="ghost" size="sm" onClick={onTest}>
+              Test
+            </Button>
+          </div>
+        </form>
+        {files.length > 0 && (
+          <div>
+            <FieldHead label="Uploaded files" fieldId={`${files.length} FILE${files.length === 1 ? '' : 'S'}`} />
+            <ul className="border-y border-rule">
+              {files.map((f) => (
+                <li key={f.key} className="flex items-center gap-2 border-b border-rule py-1 last:border-b-0">
+                  <Callsign className="min-w-0 flex-1 truncate text-[12px]" title={f.name}>
+                    {f.name}
+                  </Callsign>
+                  <Button variant="ghost" size="sm" onClick={f.onDelete} className="text-danger">
+                    Delete
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Instrument>
+  );
+}
 
 export default function Backups() {
   const { isAdmin, can } = useAuth();
@@ -54,7 +125,7 @@ export default function Backups() {
         setCloudConfigState(cc);
         setTargets((s.availableTargets ?? []).map((t) => t.key));
 
-        // Only list files for a provider once it's actually configured — calling
+        // Only list files for a provider once it's actually configured: calling
         // /api/cloud/files/{provider} before that always 400s (nothing to list), which
         // threw an unhandled rejection into the console on every Backups page load
         // regardless of whether the admin had configured anything at all.
@@ -236,282 +307,241 @@ export default function Backups() {
   if (loading || !status) {
     return (
       <DashboardLayout>
-        <div className="text-[13px] text-[var(--mc-text-muted)]">Loading…</div>
+        <PageHeading title="Backups" />
+        <Acquiring lines={3} className="max-w-[720px]" />
       </DashboardLayout>
     );
   }
 
+  const canBackups = isAdmin || can('backups', true);
+  const canCloud = isAdmin || can('cloud', true);
+  const inputClass = 'field font-mono';
+
   return (
     <DashboardLayout>
-      <PageHeading
-        title="Backups"
-        icon={Database}
-        subtitle={`${status.count}/${status.maxSnapshots} snapshots · ${status.totalSizeMb} MB · last backup: ${status.lastBackup ? new Date(status.lastBackup).toLocaleString() : 'never'}`}
-      />
+      <PageHeading title="Backups" count={snapshots.length} countLabel="SNAPSHOTS" />
 
-      <div className="grid grid-cols-[1fr_320px] gap-5 mb-5">
-        <Card title={`${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}`} icon={HardDrive} accent="cyan">
-          {snapshots.length === 0 && <div className="text-center py-8 text-[13px] text-[var(--mc-text-muted)]">No snapshots yet.</div>}
-          {snapshots.map((s) => (
-            <div key={s.filename} className="px-4 py-2.5 border-b border-[var(--mc-border)] last:border-0 text-[13px] transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-              <div className="flex items-center gap-3">
-                <span className="flex-1 font-medium">{s.name}</span>
-                <span className="font-data text-[12px] text-[var(--mc-text-muted)]">
-                  {s.sizeMb ?? (s.sizeBytes / 1_048_576).toFixed(2)} MB · {s.created === 'unknown' ? 'unknown' : new Date(s.created).toLocaleString()}
-                </span>
-              </div>
-              <div className="flex gap-1.5 mt-1.5">
-                <button
-                  onClick={() => download(s.name)}
-                  className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]"
-                >
-                  <Download size={12} strokeWidth={2} />
-                  Download
-                </button>
-                {(isAdmin || can('cloud', true)) && (
-                  <>
-                    {cloudStatusState?.providers.dropbox.configured && (
-                      <button
-                        onClick={() => uploadDropbox(s.name)}
-                        className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]"
-                      >
-                        <CloudUpload size={12} strokeWidth={2} />
-                        Dropbox
-                      </button>
-                    )}
-                    {cloudStatusState?.providers.googleDrive.configured && (
-                      <button
-                        onClick={() => uploadGoogle(s.name)}
-                        className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]"
-                      >
-                        <CloudUpload size={12} strokeWidth={2} />
-                        Drive
-                      </button>
-                    )}
-                    {cloudStatusState?.providers.oneDrive.configured && (
-                      <button
-                        onClick={() => uploadOneDrive(s.name)}
-                        className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]"
-                      >
-                        <CloudUpload size={12} strokeWidth={2} />
-                        OneDrive
-                      </button>
-                    )}
-                  </>
-                )}
-                {(isAdmin || can('backups', true)) && (
-                  <>
-                    <button
-                      onClick={() => restore(s.name)}
-                      className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-moss-500)] text-white transition-colors hover:bg-[var(--mc-moss-600,var(--mc-moss-500))]"
-                    >
-                      <RotateCcw size={12} strokeWidth={2} />
-                      Restore
-                    </button>
-                    <button
-                      onClick={() => destroy(s.name)}
-                      className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-[var(--radius)] bg-[var(--mc-ember-500)] text-white transition-colors hover:bg-[var(--mc-ember-600,var(--mc-ember-500))]"
-                    >
-                      <Trash2 size={12} strokeWidth={2} />
-                      Delete
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-        </Card>
+      <div className="flex flex-col gap-12">
+        <ReadoutStrip>
+          <Stat label="Snapshots" value={`${status.count}/${status.maxSnapshots}`} />
+          <Stat label="Total size" value={`${status.totalSizeMb} MB`} />
+          <Stat
+            label="Last backup"
+            value={<span className="text-[1rem]">{status.lastBackup ? new Date(status.lastBackup).toLocaleString() : 'never'}</span>}
+          />
+        </ReadoutStrip>
 
-        {(isAdmin || can('backups', true)) && (
-          <Card title="Create backup" icon={Plus} accent="purple" padded className="h-fit">
-            <form onSubmit={createBackup} className="flex flex-col gap-3">
-              <label className="flex flex-col gap-1 text-[12px] text-[var(--mc-text-secondary)]">
-                Name (optional)
-                <input
-                  value={backupName}
-                  onChange={(e) => setBackupName(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
-                />
-              </label>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[12px] text-[var(--mc-text-secondary)]">Targets</span>
-                {(status.availableTargets ?? []).map((t) => (
-                  <label key={t.key} className="flex items-center gap-2 text-[12px]">
-                    <input type="checkbox" checked={targets.includes(t.key)} onChange={() => toggleTarget(t.key)} className="accent-[var(--mc-cyan-500)]" />
-                    {t.key} {!t.exists && <span className="text-[var(--mc-text-muted)]">(missing)</span>}
-                  </label>
+        <div className={canBackups ? 'grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}>
+          <Panel title="Snapshots" meta={`${snapshots.length} SNAPSHOT${snapshots.length === 1 ? '' : 'S'}`} flush>
+            {snapshots.length === 0 ? (
+              <EmptyState code="NO SNAPSHOTS" title="No snapshots yet." />
+            ) : (
+              <Rows>
+                {snapshots.map((s) => (
+                  <Row key={s.filename} className="grid-cols-1 gap-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <Callsign className="min-w-0 truncate">{s.name}</Callsign>
+                      <span className="readout text-ink-2">
+                        {s.sizeMb ?? (s.sizeBytes / 1_048_576).toFixed(2)} MB · {s.created === 'unknown' ? 'unknown' : new Date(s.created).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={() => download(s.name)}>
+                        Download
+                      </Button>
+                      {canCloud && (
+                        <>
+                          {cloudStatusState?.providers.dropbox.configured && (
+                            <Button size="sm" onClick={() => uploadDropbox(s.name)}>
+                              Dropbox <span className="btn-glyph" aria-hidden="true">↗</span>
+                            </Button>
+                          )}
+                          {cloudStatusState?.providers.googleDrive.configured && (
+                            <Button size="sm" onClick={() => uploadGoogle(s.name)}>
+                              Drive <span className="btn-glyph" aria-hidden="true">↗</span>
+                            </Button>
+                          )}
+                          {cloudStatusState?.providers.oneDrive.configured && (
+                            <Button size="sm" onClick={() => uploadOneDrive(s.name)}>
+                              OneDrive <span className="btn-glyph" aria-hidden="true">↗</span>
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      {canBackups && (
+                        <>
+                          <Button variant="ok" size="sm" onClick={() => restore(s.name)}>
+                            Restore
+                          </Button>
+                          <Button variant="danger" size="sm" onClick={() => destroy(s.name)}>
+                            Delete
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </Row>
                 ))}
-              </div>
-              <button
-                type="submit"
-                disabled={targets.length === 0}
-                className="btn-pop text-[13px] px-3 py-2 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)] disabled:opacity-50"
-              >
-                Create
-              </button>
-            </form>
-          </Card>
-        )}
-      </div>
+              </Rows>
+            )}
+          </Panel>
 
-      {(isAdmin || can('cloud', true)) && cloudConfigState && (
-        <div className="grid grid-cols-3 gap-5">
-          <Card title="Dropbox" icon={Cloud} accent="cyan" padded>
-            <div className="flex flex-col gap-3">
-              <Badge variant={cloudConfigState.dropbox.configured ? 'moss' : 'neutral'} className="w-fit">
-                {cloudConfigState.dropbox.configured ? `Configured (${cloudConfigState.dropbox.tokenMasked})` : 'Not configured'}
-              </Badge>
-              <form onSubmit={saveDropbox} className="flex flex-col gap-2">
+          {canBackups && (
+            <Instrument label="NEW BACKUP" title="Create backup" className="h-fit">
+              <form onSubmit={createBackup} className="flex flex-col gap-5">
+                <FormField label="Name (optional)" htmlFor="backup-name">
+                  <input id="backup-name" value={backupName} onChange={(e) => setBackupName(e.target.value)} className={inputClass} />
+                </FormField>
+                <div role="group" aria-labelledby="backup-targets-label">
+                  <FieldHead labelId="backup-targets-label" label="Targets" fieldId={`${targets.length} SEL`} />
+                  <div className="option-well">
+                    {(status.availableTargets ?? []).map((t) => (
+                      <label key={t.key}>
+                        <input type="checkbox" checked={targets.includes(t.key)} onChange={() => toggleTarget(t.key)} />
+                        <span className="mono text-[13px]">{t.key}</span>
+                        {!t.exists && <span className="code-micro text-ink-2">(missing)</span>}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <SubmitButton disabled={targets.length === 0}>Create</SubmitButton>
+                </div>
+              </form>
+            </Instrument>
+          )}
+        </div>
+
+        {canCloud && cloudConfigState && (
+          <section aria-labelledby="cloud-heading">
+            <div className="panel-head">
+              <h2 id="cloud-heading" className="section-title">
+                Cloud storage
+              </h2>
+            </div>
+            <div className="panel-body grid gap-12 md:grid-cols-2 xl:grid-cols-3">
+              <CloudProvider
+                label="DROPBOX"
+                title="Dropbox"
+                configured={cloudConfigState.dropbox.configured}
+                detail={cloudConfigState.dropbox.tokenMasked}
+                onSave={saveDropbox}
+                onTest={testDropbox}
+                files={dropboxFiles.map((f) => ({
+                  key: (f.path as string) ?? f.name,
+                  name: f.name,
+                  onDelete: () => deleteDropboxFile((f.path as string) ?? f.name),
+                }))}
+              >
                 <input
                   type="password"
                   placeholder="Access token"
+                  aria-label="Dropbox access token"
                   value={dropboxToken}
                   onChange={(e) => setDropboxToken(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   placeholder="Upload path"
+                  aria-label="Dropbox upload path"
                   value={dropboxPath}
                   onChange={(e) => setDropboxPath(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
-                <div className="flex gap-2">
-                  <button type="submit" className="btn-pop text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)]">
-                    Save
-                  </button>
-                  <button type="button" onClick={testDropbox} className="text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]">
-                    Test
-                  </button>
-                </div>
-              </form>
-              {dropboxFiles.length > 0 && (
-                <div className="flex flex-col gap-1 mt-1">
-                  {dropboxFiles.map((f) => (
-                    <div key={f.path ?? f.name} className="flex items-center text-[12px] font-data rounded-[6px] px-2 py-1 transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-                      <span className="flex-1 truncate">{f.name}</span>
-                      <button onClick={() => deleteDropboxFile((f.path as string) ?? f.name)} className="text-[var(--mc-ember-500)] transition-colors hover:text-[var(--mc-ember-400)]">
-                        Delete
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
+              </CloudProvider>
 
-          <Card title="Google Drive" icon={Cloud} accent="purple" padded>
-            <div className="flex flex-col gap-3">
-              <Badge variant={cloudConfigState.googleDrive.configured ? 'moss' : 'neutral'} className="w-fit">
-                {cloudConfigState.googleDrive.configured ? `Configured (folder ${cloudConfigState.googleDrive.folderId})` : 'Not configured'}
-              </Badge>
-              <form onSubmit={saveGoogle} className="flex flex-col gap-2">
+              <CloudProvider
+                label="GOOGLE DRIVE"
+                title="Google Drive"
+                configured={cloudConfigState.googleDrive.configured}
+                detail={`folder ${cloudConfigState.googleDrive.folderId}`}
+                onSave={saveGoogle}
+                onTest={testGoogle}
+                files={googleFiles.map((f) => ({
+                  key: (f.id as string) ?? f.name,
+                  name: f.name,
+                  onDelete: () => deleteGoogleFile((f.id as string) ?? ''),
+                }))}
+              >
                 <input
                   placeholder="Client ID"
+                  aria-label="Google Drive client ID"
                   value={googleClientId}
                   onChange={(e) => setGoogleClientId(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   type="password"
                   placeholder="Client secret"
+                  aria-label="Google Drive client secret"
                   value={googleClientSecret}
                   onChange={(e) => setGoogleClientSecret(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   type="password"
                   placeholder="Refresh token"
+                  aria-label="Google Drive refresh token"
                   value={googleRefreshToken}
                   onChange={(e) => setGoogleRefreshToken(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   placeholder="Folder ID"
+                  aria-label="Google Drive folder ID"
                   value={googleFolderId}
                   onChange={(e) => setGoogleFolderId(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
-                <div className="flex gap-2">
-                  <button type="submit" className="btn-pop text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)]">
-                    Save
-                  </button>
-                  <button type="button" onClick={testGoogle} className="text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]">
-                    Test
-                  </button>
-                </div>
-              </form>
-              {googleFiles.length > 0 && (
-                <div className="flex flex-col gap-1 mt-1">
-                  {googleFiles.map((f) => (
-                    <div key={f.id ?? f.name} className="flex items-center text-[12px] font-data rounded-[6px] px-2 py-1 transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-                      <span className="flex-1 truncate">{f.name}</span>
-                      <button onClick={() => deleteGoogleFile((f.id as string) ?? '')} className="text-[var(--mc-ember-500)] transition-colors hover:text-[var(--mc-ember-400)]">
-                        Delete
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
+              </CloudProvider>
 
-          <Card title="OneDrive" icon={Cloud} accent="moss" padded>
-            <div className="flex flex-col gap-3">
-              <Badge variant={cloudConfigState.oneDrive.configured ? 'moss' : 'neutral'} className="w-fit">
-                {cloudConfigState.oneDrive.configured ? `Configured (${cloudConfigState.oneDrive.uploadPath})` : 'Not configured'}
-              </Badge>
-              <form onSubmit={saveOneDrive} className="flex flex-col gap-2">
+              <CloudProvider
+                label="ONEDRIVE"
+                title="OneDrive"
+                configured={cloudConfigState.oneDrive.configured}
+                detail={cloudConfigState.oneDrive.uploadPath}
+                onSave={saveOneDrive}
+                onTest={testOneDrive}
+                files={oneDriveFiles.map((f) => ({
+                  key: (f.id as string) ?? f.name,
+                  name: f.name,
+                  onDelete: () => deleteOneDriveFile((f.id as string) ?? ''),
+                }))}
+              >
                 <input
                   placeholder="Client ID"
+                  aria-label="OneDrive client ID"
                   value={oneDriveClientId}
                   onChange={(e) => setOneDriveClientId(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   type="password"
                   placeholder="Client secret"
+                  aria-label="OneDrive client secret"
                   value={oneDriveClientSecret}
                   onChange={(e) => setOneDriveClientSecret(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   type="password"
                   placeholder="Refresh token"
+                  aria-label="OneDrive refresh token"
                   value={oneDriveRefreshToken}
                   onChange={(e) => setOneDriveRefreshToken(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
                 <input
                   placeholder="Upload path"
+                  aria-label="OneDrive upload path"
                   value={oneDrivePath}
                   onChange={(e) => setOneDrivePath(e.target.value)}
-                  className="font-data text-[13px] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] rounded-[8px] px-2.5 py-1.5 text-[var(--mc-text-primary)] outline-none transition-colors focus:border-[var(--mc-cyan-400)]"
+                  className={inputClass}
                 />
-                <div className="flex gap-2">
-                  <button type="submit" className="btn-pop text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-cyan-500)] text-[#0a1620] font-medium transition-colors hover:bg-[var(--mc-cyan-400)]">
-                    Save
-                  </button>
-                  <button type="button" onClick={testOneDrive} className="text-[13px] px-3 py-1.5 rounded-[var(--radius)] bg-[var(--mc-bg-surface-raised)] border border-[var(--mc-border-strong)] transition-colors hover:bg-[var(--mc-bg-surface)]">
-                    Test
-                  </button>
-                </div>
-              </form>
-              {oneDriveFiles.length > 0 && (
-                <div className="flex flex-col gap-1 mt-1">
-                  {oneDriveFiles.map((f) => (
-                    <div key={f.id ?? f.name} className="flex items-center text-[12px] font-data rounded-[6px] px-2 py-1 transition-colors hover:bg-[var(--mc-bg-surface-raised)]">
-                      <span className="flex-1 truncate">{f.name}</span>
-                      <button onClick={() => deleteOneDriveFile((f.id as string) ?? '')} className="text-[var(--mc-ember-500)] transition-colors hover:text-[var(--mc-ember-400)]">
-                        Delete
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+              </CloudProvider>
             </div>
-          </Card>
-        </div>
-      )}
+          </section>
+        )}
+      </div>
     </DashboardLayout>
   );
 }
