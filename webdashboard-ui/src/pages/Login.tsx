@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import PublicLayout from '../layouts/PublicLayout';
+import { FormField, Instrument, Notice, SubmitButton } from '../components/ui';
 
 /**
- * Not a port of the external dashboard's Auth/Login.tsx — that page is Laravel's own account
+ * Not a port of the external dashboard's Auth/Login.tsx: that page is Laravel's own account
  * system (email/password, "remember me", Discord OAuth, password reset), none of which exists
- * on the mod's side. This calls the mod's own POST /api/auth/login directly; visual shell
- * (centered card, theme tokens) matches GuestLayout.tsx for consistency.
+ * on the mod's side. This calls the mod's own POST /api/auth/login directly; the visual shell
+ * is the Ground Station PublicLayout with an offset sign-in instrument.
  */
 export default function Login() {
   const { login } = useAuth();
@@ -32,65 +34,51 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="flex items-center gap-2 text-[var(--mc-text-primary)]">
-        <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
-        <span className="font-display text-lg font-semibold tracking-tight">NeoEssentials</span>
+    <PublicLayout>
+      <div className="max-w-[440px] pb-12 sm:ml-[max(0px,calc(50%_-_400px))]">
+        <Instrument label="SIGN IN">
+          <p className="mono mb-2 text-sm font-semibold text-ink-2">NEOESSENTIALS · AUTH</p>
+          <h1 className="page-title page-title--sm">Welcome back</h1>
+          <p className="page-subtitle">Log in to manage your server.</p>
+
+          {error && (
+            <Notice tone="err" className="mt-5">
+              {error}
+            </Notice>
+          )}
+
+          <form onSubmit={submit} className="mt-6 flex flex-col gap-5">
+            <FormField label="Username" htmlFor="username">
+              <input
+                id="username"
+                type="text"
+                autoFocus
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="field"
+              />
+            </FormField>
+
+            <FormField label="Password" htmlFor="password">
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="field"
+              />
+            </FormField>
+
+            <div className="flex items-center justify-end">
+              <SubmitButton pending={submitting} pendingLabel="Logging in">
+                Log in
+              </SubmitButton>
+            </div>
+          </form>
+        </Instrument>
       </div>
-
-      <div className="dash-card mt-8 w-full overflow-hidden px-6 py-8 shadow-2xl shadow-black/40 sm:max-w-md">
-        <h1 className="font-display text-xl font-semibold text-[var(--mc-text-primary)]">Welcome back</h1>
-        <p className="mt-1 text-sm text-[var(--mc-text-secondary)]">Log in to manage your server.</p>
-
-        {error && (
-          <div className="mb-4 mt-4 rounded-[var(--radius)] border border-[var(--mc-ember-400)] bg-[var(--mc-ember-50)] px-3 py-2 text-sm font-medium text-[var(--mc-ember-500)]">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={submit} className="mt-6">
-          <div>
-            <label htmlFor="username" className="block text-sm font-medium text-[var(--mc-text-secondary)]">
-              Username
-            </label>
-            <input
-              id="username"
-              type="text"
-              autoFocus
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="mt-1 block w-full rounded-[var(--radius)] border border-[var(--mc-border-strong)] bg-[var(--mc-bg-surface-raised)] px-3 py-2 text-[13px] text-[var(--mc-text-primary)] outline-none focus:border-[var(--mc-cyan-400)]"
-            />
-          </div>
-
-          <div className="mt-4">
-            <label htmlFor="password" className="block text-sm font-medium text-[var(--mc-text-secondary)]">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded-[var(--radius)] border border-[var(--mc-border-strong)] bg-[var(--mc-bg-surface-raised)] px-3 py-2 text-[13px] text-[var(--mc-text-primary)] outline-none focus:border-[var(--mc-cyan-400)]"
-            />
-          </div>
-
-          <div className="mt-6 flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-pop hover-lift rounded-[var(--radius)] bg-[var(--mc-cyan-500)] px-4 py-2 text-[13px] font-medium text-[#0a1620] hover:bg-[var(--mc-cyan-400)] disabled:opacity-50 transition-colors"
-            >
-              {submitting ? 'Logging in…' : 'Log in'}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <p className="mt-6 text-[13px] text-[var(--mc-text-muted)]">Powered by NeoEssentials</p>
-    </div>
+    </PublicLayout>
   );
 }
