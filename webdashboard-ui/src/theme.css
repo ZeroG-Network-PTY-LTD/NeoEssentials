@@ -2593,39 +2593,6 @@ body {
   --st-hidden: var(--st-closed);
 }
 
-/* ---------- Deprecated aliases: the old "control room" tokens ---------- */
-/* Pages written before Ground Station still read --mc-* and --radius*. They map onto the
-   new tokens so both themes work while each page is restyled. New code must not use them;
-   delete this block once `grep -r "var(--mc-" src` comes back empty. */
-:root {
-  --mc-bg-base: var(--bg);
-  --mc-bg-surface: var(--panel);
-  --mc-bg-surface-raised: var(--panel-2);
-  --mc-border: var(--rule);
-  --mc-border-strong: var(--rule-strong);
-  --mc-text-primary: var(--ink);
-  --mc-text-secondary: var(--ink-2);
-  --mc-text-muted: var(--ink-2);
-  --mc-cyan-50: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  --mc-cyan-400: var(--accent);
-  --mc-cyan-500: var(--accent);
-  --mc-cyan-600: var(--accent-press);
-  --mc-purple-50: color-mix(in srgb, var(--st-triaged) 10%, var(--panel));
-  --mc-purple-400: var(--st-triaged);
-  --mc-purple-500: var(--st-triaged);
-  --mc-purple-600: var(--st-triaged);
-  --mc-moss-50: color-mix(in srgb, var(--ok) 10%, var(--panel));
-  --mc-moss-400: var(--ok);
-  --mc-moss-500: var(--ok);
-  --mc-moss-600: var(--ok);
-  --mc-ember-50: color-mix(in srgb, var(--danger) 10%, var(--panel));
-  --mc-ember-400: var(--danger);
-  --mc-ember-500: var(--danger);
-  --mc-ember-600: var(--danger);
-  --radius: var(--r);
-  --radius-lg: var(--r);
-}
-
 /* The SPA mounts into #root: it plays the role of the flex-column body in the shell spec. */
 #root {
   display: flex;
