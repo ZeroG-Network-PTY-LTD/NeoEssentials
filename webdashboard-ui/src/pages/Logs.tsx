@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
-import Card from '../components/Dashboard/Card';
 import PageHeading from '../components/Dashboard/PageHeading';
-import Badge from '../components/Dashboard/Badge';
+import { Acquiring, Callsign, EmptyState, Panel, Phase, Row, Rows } from '../components/ui';
 import * as mcApi from '../lib/mcApi';
-import type { LogEntry, LogEntryType } from '../types';
-import { ScrollText } from 'lucide-react';
+import type { LogEntry } from '../types';
 
-/** Ported verbatim from the external dashboard's Pages/Dashboard/Logs.tsx — read-only, no
- * mutations, so nothing Inertia-specific to replace beyond the initial data fetch. */
-
-const TYPE_BADGE: Record<LogEntryType, 'moss' | 'ember' | 'cyan' | 'neutral'> = {
-  join: 'moss',
-  leave: 'ember',
-  command: 'cyan',
-  chat: 'neutral',
-};
+/** Ported verbatim from the external dashboard's Pages/Dashboard/Logs.tsx: read-only, no
+ * mutations, so nothing Inertia-specific to replace beyond the initial data fetch. Entry types
+ * (join/leave/command/chat) map onto the JON/LVE/CMD/CHT phase codes. */
 
 function formatTime(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -32,31 +24,38 @@ export default function Logs() {
   if (loading) {
     return (
       <DashboardLayout>
-        <div className="text-[13px] text-[var(--mc-text-muted)]">Loading…</div>
+        <PageHeading title="Activity log" subtitle="Recent joins, leaves, commands, and chat." />
+        <Acquiring lines={4} className="max-w-[720px]" />
       </DashboardLayout>
     );
   }
 
   return (
     <DashboardLayout>
-      <PageHeading title="Activity log" icon={ScrollText} count={entries.length} subtitle="Recent joins, leaves, commands, and chat." />
+      <PageHeading
+        title="Activity log"
+        count={entries.length}
+        countLabel="ENTRIES"
+        subtitle="Recent joins, leaves, commands, and chat."
+      />
 
-      <Card title="Recent activity" icon={ScrollText} accent="purple">
-        <div className="px-4 py-1">
-          {entries.map((entry, i) => (
-            <div key={i} className="flex items-center gap-3 py-1.5 border-b border-[var(--mc-border)] last:border-0 font-data text-[12px]">
-              <span className="text-[var(--mc-text-muted)] w-12 shrink-0">{formatTime(entry.timestamp)}</span>
-              <Badge variant={TYPE_BADGE[entry.type]} className="w-16 shrink-0 justify-center uppercase">
-                {entry.type}
-              </Badge>
-              <span className="text-[var(--mc-text-secondary)]">
-                {entry.username}: {entry.message}
-              </span>
-            </div>
-          ))}
-          {entries.length === 0 && <div className="px-1 py-8 text-center text-[13px] text-[var(--mc-text-muted)]">No activity yet.</div>}
-        </div>
-      </Card>
+      <Panel title="Recent activity" meta={`${entries.length} ENTRIES`} flush>
+        {entries.length === 0 ? (
+          <EmptyState code="NO ACTIVITY" title="No activity yet." />
+        ) : (
+          <Rows>
+            {entries.map((entry, i) => (
+              <Row key={i} status={entry.type} className="grid-cols-[3.5rem_4rem_minmax(0,1fr)] items-center gap-3">
+                <span className="readout text-ink-2">{formatTime(entry.timestamp)}</span>
+                <Phase status={entry.type} compact />
+                <span className="min-w-0 break-words text-[13px] text-ink-2">
+                  <Callsign>{entry.username}</Callsign>: <span className="mono">{entry.message}</span>
+                </span>
+              </Row>
+            ))}
+          </Rows>
+        )}
+      </Panel>
     </DashboardLayout>
   );
 }
