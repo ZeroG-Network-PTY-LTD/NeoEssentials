@@ -26,7 +26,7 @@ import java.util.UUID;
  * Read-only leaderboard/stats live at {@code /api/stats/economy}.
  *
  * <pre>
- * GET  /api/economy/{username}   – current balance
+ * GET  /api/economy/{username}   – current balance (read-only: never creates an account)
  * POST /api/economy/{username}   – adjust balance {action: give|take|set, amount}
  * </pre>
  */
@@ -85,12 +85,18 @@ public class EconomyEndpoint implements HttpHandler {
             return;
         }
 
-        BigDecimal balance = EconomyManager.getInstance().getBalance(uuid);
+        // peekBalance, not getBalance: getBalance creates an account for any UUID it hasn't seen,
+        // so every lookup (including mistyped names) used to leave a new starting-balance
+        // account behind in the economy and on the leaderboard.
+        EconomyManager em = EconomyManager.getInstance();
+        boolean hasAccount = em.hasAccount(uuid);
+        BigDecimal balance = em.peekBalance(uuid);
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);
         obj.addProperty("username", username);
         obj.addProperty("uuid", uuid.toString());
         obj.addProperty("balance", balance.setScale(2, RoundingMode.HALF_UP).toPlainString());
+        obj.addProperty("hasAccount", hasAccount);
         sendJson(exchange, 200, obj);
     }
 
