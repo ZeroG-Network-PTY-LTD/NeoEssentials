@@ -213,6 +213,17 @@ public class EconomyManager {
             uuid -> BigDecimal.valueOf(ConfigManager.getEconomyStartingBalance()));
     }
 
+    /**
+     * Read-only balance lookup: the player's balance if they have an account, otherwise the
+     * starting balance they would get, without creating an account. Use this for lookups of
+     * arbitrary players (dashboard reads) where {@link #getBalance(UUID)}'s create-on-read
+     * would leave an account behind for every name someone looks up.
+     */
+    public BigDecimal peekBalance(UUID player) {
+        BigDecimal balance = balancesCache.get(player);
+        return balance != null ? balance : BigDecimal.valueOf(ConfigManager.getEconomyStartingBalance());
+    }
+
     public void setBalance(UUID player, BigDecimal amount) {
         if (shuttingDown.get()) {
             LOGGER.warn("Attempted to modify balance during shutdown for player {}", player);
