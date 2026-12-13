@@ -76,7 +76,8 @@ public class BalanceCommand {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.balance.player_not_found"));
             return 0;
         }
-        BigDecimal balance = EconomyManager.getInstance().getBalance(uuidOpt.get());
+        // peekBalance: looking someone else up must not create an account for them.
+        BigDecimal balance = EconomyManager.getInstance().peekBalance(uuidOpt.get());
         String currency = EconomyManager.getInstance().getCurrencySymbol();
         ctx.getSource().sendSuccess(() -> MessageUtil.info("commands.neoessentials.balance", balance, currency), false);
         return 1;
