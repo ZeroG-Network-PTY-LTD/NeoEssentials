@@ -2777,6 +2777,7 @@ body {
       padding: 24px 0 32px;
       border-right: 1px solid var(--rule);
       scrollbar-width: thin;
+      scrollbar-color: var(--rule-strong) transparent;
     }
   }
   .console-rail-head {
@@ -2785,7 +2786,7 @@ body {
     border-bottom: 1px solid var(--rule);
   }
 
-  /* Rail navigation: code + name, 3px accent bar on the current page. */
+  /* Rail navigation: icon + name, 3px accent bar on the current page. */
   .navrail-group + .navrail-group {
     margin-top: 16px;
   }
@@ -2801,8 +2802,8 @@ body {
   .navrail-link {
     position: relative;
     display: grid;
-    grid-template-columns: 16px 40px minmax(0, 1fr);
-    column-gap: 10px;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 12px;
     align-items: center;
     min-height: 44px;
     padding: 0 16px 0 19px;
@@ -2835,12 +2836,11 @@ body {
   .navrail-icon {
     color: var(--ink-2);
   }
-  .navrail-link:hover .navrail-icon,
-  .navrail-link[aria-current="page"] .navrail-icon,
-  .row[aria-current="page"] .navrail-icon {
+  .navrail-link:hover .navrail-icon {
     color: var(--ink);
   }
-  .navrail-link[aria-current="page"] .navrail-code {
+  .navrail-link[aria-current="page"] .navrail-icon,
+  .row[aria-current="page"] .navrail-icon {
     color: var(--accent);
   }
   .menu-sheet .navrail-label {
