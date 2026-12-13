@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { blockCoord, dimensionCode, shortUuid, tpsTone, TONE_WORD } from '../../lib/stationCodes';
 import { Lamp } from './status';
 
@@ -131,7 +131,8 @@ export function TpsReadout({ tps, className = '' }: { tps: number | null | undef
 
 /**
  * Framed square player head (mc-heads.net avatar, pixelated). Never round. Falls back to the
- * first letter of `name` in a framed box when there is no UUID.
+ * first letter of `name` in a framed box when there is no UUID, or when the avatar fails to
+ * load (offline-mode UUIDs, mc-heads.net down, no internet on the server's network).
  */
 export function PlayerHead({
   uuid,
@@ -144,7 +145,9 @@ export function PlayerHead({
   size?: number;
   className?: string;
 }) {
-  if (!uuid) {
+  // Remember which UUID failed, so a row that gets reused for a different player tries again.
+  const [failedUuid, setFailedUuid] = useState<string | null>(null);
+  if (!uuid || failedUuid === uuid) {
     return (
       <span
         className={`skin-frame skin-frame--empty ${className}`}
@@ -157,7 +160,13 @@ export function PlayerHead({
   }
   return (
     <span className={`skin-frame ${className}`}>
-      <img src={`https://mc-heads.net/avatar/${uuid}/${Math.max(8, size * 2)}`} alt="" width={size} height={size} />
+      <img
+        src={`https://mc-heads.net/avatar/${uuid}/${Math.max(8, size * 2)}`}
+        alt=""
+        width={size}
+        height={size}
+        onError={() => setFailedUuid(uuid)}
+      />
     </span>
   );
 }
