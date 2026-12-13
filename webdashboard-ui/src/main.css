@@ -1,5 +1,12 @@
+/*
+ * Order matters with Tailwind v3. Tailwind lifts every `@layer base` / `@layer components`
+ * block in theme.css into its own buckets (base after preflight, components before
+ * utilities), so utilities still beat component classes (<button class="btn btn-primary mt-4">).
+ * theme.css is imported LAST so its unlayered blocks (tokens, star chart, and the
+ * forced-colors / prefers-contrast / print overrides) come after everything and keep winning,
+ * as they would with native cascade layers.
+ */
+@import 'tailwindcss/base';
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
 @import './theme.css';
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
