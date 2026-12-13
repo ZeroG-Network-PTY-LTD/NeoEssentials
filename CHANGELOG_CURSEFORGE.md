@@ -11,6 +11,7 @@ migration history) is not carried over.
 ## [1.0.9] — 2026-12-01
 
 ### Fixed
+- **2026-12-13** ([`39227947a`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/39227947a)): Looking up a player's balance (dashboard lookup or `/balance <player>`) no longer creates an economy account for them, so lookups and typos stop adding fake accounts to the totals and leaderboard.
 - **2026-12-12** ([`1611a8fde`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/1611a8fde)): Fixed `[AFK]` sticking to player names in join/leave messages, command output and the console even when nobody was AFK (issue #100). `afk.enabled: false` now actually turns the AFK system off, and leftover tablist scoreboard teams are cleared at server start, so existing worlds lose the stuck tag on the next restart.
 - **2026-12-07** ([`f928105ec`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/f928105ec)): Removed em dashes from in-game messages in every language, starting with `/rtp`'s teleport countdown and the RTP biome picker's "Any Biome" button (about 70 messages, now using normal punctuation or a plain hyphen). Existing servers update automatically on next start; customized messages are kept.
 - **2026-12-05** ([`5bf48f942`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/5bf48f942)): The `/api/logging/*` fix claimed below on 2026-12-03 wasn't actually in that commit; this is the real fix. The dashboard's request/error/performance logging endpoints now actually record real traffic instead of always returning empty.
