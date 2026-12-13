@@ -1,29 +1,38 @@
 name: Build & Release Jar (Forgejo)
 
-# Builds the mod jar for THIS branch and publishes it into a release SHARED by every branch
-# that pushes within the same UTC hour, tagged build-<YYYY-MM-DD>-<HH>h00. Each branch's own
-# jar is uploaded as a separate asset to that one release (filenames already bake in
-# version_label and build number per build.gradle, so assets from different branches never
-# collide). This intentionally reintroduces cross-branch sharing that an earlier design
-# removed - see below for why that's safe to do now when it wasn't before.
+# Builds the mod jar for THIS branch and publishes it into a release SHARED by one round of
+# pushes to the four branches (a "build wave"). Each branch's own jar is uploaded as a separate
+# asset to that one release (filenames bake in version_label and build number per
+# build.gradle, so assets from different branches never collide).
 #
-# github.run_number (per-branch build counter baked into the jar filename/version) is NOT
-# used for the shared tag anymore, by design: an earlier design shared ONE build number per
-# push via a hand-rolled "wave"-matching scheme against a custom BUILD_NUMBER Actions
-# variable, and a later design shared a release per push via github.run_number as the tag -
-# see this file's git history for two separate post-mortems (2026-11-03 and 2026-11-21) where
-# the run_number-sharing scheme split one push's build number across two numbers because of
-# timing races between branches, and a follow-up (2026-11-28) that moved to one-release-per-
-# branch specifically to kill that race. The current design shares a tag again, but keyed by
-# WALL-CLOCK TIME (computed independently by each branch's own run, no shared counter, no
-# cross-run coordination needed to AGREE on the tag) rather than by a counter that needed
-# agreement. The only remaining race is "does the release for this hour's tag already exist",
-# which is handled explicitly below with a get-or-create-with-retry instead of assuming
-# either branch - see the Publish build release step.
+# How a run picks its release (the "Choose build-wave release" step, run AFTER the jar is
+# built, right before publishing):
+#   - Join the newest build-* pre-release if it was created within the last
+#     BUILD_WAVE_WINDOW_MIN minutes (repo variable, default 45) and has no jar for this branch.
+#   - Otherwise create a new release tagged build-YYYY-MM-DD-HHhMM (minute precision), so a
+#     second push to the same branch starts a new release instead of clashing.
+# The window must be longer than the gap between the first and last branch publishing in a
+# round. This replaced a tag computed from the UTC hour at job start, which split a round
+# that ran past the hour into two releases (2026-12-13: 18h00 and 19h00, fixed by hand).
+#
+# Two runs can still both decide "create" a minute or more apart. The "Settle into the
+# oldest build-wave release" step fixes that afterwards: a run that created its release looks
+# for an OLDER build-* release inside the window with no jar for this branch, and if its own
+# release still holds only its own jar, moves the jar and notes line there and deletes its
+# own release and tag on both Forgejo and GitHub. Always moving to the oldest means two runs
+# doing this at once still end up in the same release. Runs that create in the same minute
+# get the same tag and meet in the Publish step's get-or-create instead.
+#
+# History: an earlier design shared ONE build number per push via a hand-rolled
+# "wave"-matching scheme against a custom BUILD_NUMBER Actions variable, and a later design
+# shared a release per push via github.run_number as the tag. See this file's git history for
+# the post-mortems (2026-11-03 and 2026-11-21) where those schemes split one push across two
+# numbers because of timing races between branches, and the follow-up (2026-11-28) that moved
+# to one release per branch, then to UTC-hour tags, then to this join window.
 #
 # Known trade-off: a release's tag (the actual git ref) can only point at ONE commit. Whichever
 # branch's run creates the release first "wins" that target_commitish; later branches in the
-# same hour only attach assets, they don't move the tag. The release body lists every branch
+# same round only attach assets, they don't move the tag. The release body lists every branch
 # included with its own commit SHA, so nothing is lost, but checking out "the tag" only gets
 # you one of the four branches' commits - use the per-branch SHA in the release body instead.
 #
@@ -73,17 +82,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      # Computed independently by every branch's own run, as early as possible after checkout
-      # so it reflects actual push time rather than however long this job sat queued - no
-      # shared state, no API call, nothing for concurrent branches to race over. Branches
-      # pushed within the same UTC hour land on the same TAG; a push near the top of the hour
-      # (e.g. 19:59 vs 20:01) can straddle two buckets and land in separate releases instead -
-      # accepted trade-off of hour-granularity grouping, not a bug.
-      - name: Compute build-wave tag
-        run: |
-          echo "TAG=build-$(date -u +%Y-%m-%d-%Hh00)" >> "$GITHUB_ENV"
-          echo "TITLE=Dev Builds - $(date -u +"%Y-%m-%d %H:00") UTC" >> "$GITHUB_ENV"
 
       # Fails in seconds instead of discovering a bad/missing secret only after a ~20min
       # build, at the Publish step's own API calls (confirmed live: those steps treat a
@@ -178,13 +176,76 @@ jobs:
           echo "path=${jar_path}" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "${jar_path}")" >> "$GITHUB_OUTPUT"
 
-      # Shared tag/release per hour (env.TAG from the "Compute build-wave tag" step above), not
-      # one per branch. Up to 4 branches can hit this within the same hour, so unlike the old
-      # per-branch design there IS an existing-tag case here, and it's a genuine race: two
-      # branches can both see "no release for this tag yet" and both try to create it within
-      # the same few seconds. Handled as get-or-create with retry - whichever branch's POST
-      # wins (201) becomes the release; the other's POST fails (409, tag_name already taken),
-      # so it just GETs the winner's release and attaches its own asset there instead.
+      # Picks the tag right before publishing, not at job start, so how long the build took
+      # doesn't matter (see the top-of-file comment). A release "has a jar for this branch"
+      # when one of its assets contains "-<branch>+build." (version_label is the branch name,
+      # see build.gradle) or its notes already list this branch. TAG and TITLE go to
+      # $GITHUB_ENV so the Publish and GitHub mirror steps use exactly the same values.
+      - name: Choose build-wave release
+        env:
+          FORGEJO_API: ${{ github.server_url }}/api/v1
+          TOKEN: ${{ secrets.CI_RELEASE_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          WINDOW_MIN: ${{ vars.BUILD_WAVE_WINDOW_MIN }}
+        run: |
+          set -e
+          export WINDOW_MIN="${WINDOW_MIN:-45}"
+          choice=""
+          list_code=$(curl -s -o /tmp/wave_releases.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
+            "$FORGEJO_API/repos/$REPO/releases?pre-release=true&limit=20")
+          if [ "$list_code" == "200" ]; then
+            choice=$(node -e "
+              const branch = process.env.BRANCH;
+              const windowMs = Number(process.env.WINDOW_MIN) * 60000;
+              const hasBranchJar = (r) =>
+                (r.assets || []).some((a) => a.name.includes('-' + branch + '+build.')) ||
+                (r.body || '').includes('\`' + branch + '\`:');
+              const rels = JSON.parse(require('fs').readFileSync('/tmp/wave_releases.json', 'utf8'))
+                .filter((r) => !r.draft && r.prerelease && r.tag_name.startsWith('build-'))
+                .sort((a, b) => (Date.parse(b.created_at) - Date.parse(a.created_at)) || (b.id - a.id));
+              const newest = rels[0];
+              if (newest && Date.now() - Date.parse(newest.created_at) <= windowMs && !hasBranchJar(newest)) {
+                console.log(JSON.stringify({ tag: newest.tag_name, title: newest.name }));
+              }
+            ")
+          else
+            echo "::warning::Could not list releases (HTTP $list_code), starting a new build-wave release."
+          fi
+
+          if [ -n "$choice" ]; then
+            TAG=$(CHOICE="$choice" node -e "console.log(JSON.parse(process.env.CHOICE).tag)")
+            TITLE=$(CHOICE="$choice" node -e "console.log(JSON.parse(process.env.CHOICE).title)")
+            echo "Joining build-wave release $TAG (created within the last $WINDOW_MIN min, no $BRANCH jar yet)"
+          else
+            TAG="build-$(date -u +%Y-%m-%d-%Hh%M)"
+            TITLE="Dev Builds - $(date -u +'%Y-%m-%d %H:%M') UTC"
+            # A second push to this branch in the same minute would get the same tag and land
+            # in the first push's release through the Publish step's get-or-create. If a release
+            # with this tag already has a jar for this branch, add the seconds to keep them apart.
+            if [ "$list_code" == "200" ] && TAG="$TAG" node -e "
+              const branch = process.env.BRANCH;
+              const r = JSON.parse(require('fs').readFileSync('/tmp/wave_releases.json', 'utf8'))
+                .find((x) => x.tag_name === process.env.TAG);
+              const mine = r && ((r.assets || []).some((a) => a.name.includes('-' + branch + '+build.')) ||
+                (r.body || '').includes('\`' + branch + '\`:'));
+              process.exit(mine ? 0 : 1);
+            "; then
+              TAG="build-$(date -u +%Y-%m-%d-%Hh%M-%S)"
+              TITLE="Dev Builds - $(date -u +'%Y-%m-%d %H:%M:%S') UTC"
+            fi
+            echo "Starting new build-wave release $TAG"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "TITLE=$TITLE" >> "$GITHUB_ENV"
+
+      # Shared release per build wave (env.TAG from the "Choose build-wave release" step above),
+      # not one per branch. Two runs that both chose to create in the same minute get the same
+      # tag, so this is a genuine race: both can see "no release for this tag yet" and both try
+      # to create it within the same few seconds. Handled as get-or-create with retry: whichever
+      # branch's POST wins (201) becomes the release; the other's POST fails (409, tag_name
+      # already taken), so it just GETs the winner's release and attaches its own asset there.
+      # WAVE_CREATED / WAVE_RELEASE_ID are recorded for the Settle step further down.
       - name: Publish build release
         env:
           FORGEJO_API: ${{ github.server_url }}/api/v1
@@ -202,6 +263,7 @@ jobs:
           LINE="- \`$BRANCH\`: commit $SHA (build $BUILD_NUMBER)"
 
           release_id=""
+          created="no"
           for attempt in 1 2 3 4 5; do
             get_code=$(curl -s -o /tmp/release.json -w "%{http_code}" -H "Authorization: token $TOKEN" \
               "$FORGEJO_API/repos/$REPO/releases/tags/$TAG")
@@ -216,6 +278,7 @@ jobs:
               "$FORGEJO_API/repos/$REPO/releases")
             if [ "$create_code" == "201" ]; then
               release_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/release.json','utf8')).id)")
+              created="yes"
               echo "Created build-wave release $TAG -> id $release_id"
               break
             fi
@@ -229,6 +292,8 @@ jobs:
             cat /tmp/release.json; echo
             exit 1
           fi
+          echo "WAVE_CREATED=$created" >> "$GITHUB_ENV"
+          echo "WAVE_RELEASE_ID=$release_id" >> "$GITHUB_ENV"
 
           # The jar filename contains a literal "+" (e.g. "...+build.70-all.jar") - confirmed
           # live that an un-encoded "+" in the ?name= query param gets interpreted as a space
@@ -304,7 +369,8 @@ jobs:
       # Mirrors the release above onto GitHub too (see the top-of-file comment for why). Uses
       # the same TAG and the same get-or-create-with-retry pattern as the Forgejo release just
       # above, for the same reason: up to 4 branches can race to create the same tagged release
-      # within the same UTC hour. Every failure path here logs a warning and exits 0 rather than
+      # within one round. It always uses the TAG Forgejo chose; the Settle step below keeps the
+      # GitHub side in step if a release gets merged into an older one. Every failure path here logs a warning and exits 0 rather than
       # failing the job - a broken or missing GitHub mirror must never take down the real
       # (Forgejo) release, which already succeeded by the time this step runs.
       - name: Mirror release to GitHub
@@ -416,6 +482,202 @@ jobs:
             sleep $((RANDOM % 5 + 1))
           done
 
+      # Fix-up for two runs that both created a release (a minute or more apart) inside one
+      # round. Only a run that CREATED its release does anything here. If an OLDER build-*
+      # release inside the window has no jar for this branch, and our release still holds only
+      # our jar, this run moves its jar and notes line there and deletes its own release and
+      # tag, on Forgejo first (source of truth), then on GitHub. Always moving to the oldest
+      # means two runs settling at once still converge on one release. Both releases are
+      # re-checked right before anything is deleted: if another branch joined ours meanwhile,
+      # the move is undone and ours is kept; if the target vanished (it moved itself into an
+      # even older release), the next round looks again. Best effort, like the GitHub mirror:
+      # it never fails the job, because the release published above is already valid.
+      - name: Settle into the oldest build-wave release
+        continue-on-error: true
+        env:
+          FORGEJO_API: ${{ github.server_url }}/api/v1
+          TOKEN: ${{ secrets.CI_RELEASE_TOKEN }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          GH_API: https://api.github.com
+          GH_REPO: ZeroG-Network-PTY-LTD/NeoEssentials
+          WINDOW_MIN: ${{ vars.BUILD_WAVE_WINDOW_MIN }}
+          TAG: ${{ env.TAG }}
+          WAVE_CREATED: ${{ env.WAVE_CREATED }}
+          WAVE_RELEASE_ID: ${{ env.WAVE_RELEASE_ID }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          JAR_PATH: ${{ steps.jar.outputs.path }}
+          JAR_NAME: ${{ steps.jar.outputs.name }}
+        run: |
+          if [ "$WAVE_CREATED" != "yes" ]; then
+            echo "This run joined $TAG rather than creating it, nothing to settle."
+            exit 0
+          fi
+          export WINDOW_MIN="${WINDOW_MIN:-45}"
+          export LINE="- \`$BRANCH\`: commit $SHA (build $BUILD_NUMBER)"
+          jar_name_encoded=$(node -e "console.log(encodeURIComponent(process.env.JAR_NAME))")
+          FJ=(-H "Authorization: token $TOKEN")
+          GH=(-H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json")
+
+          # json_get FILE EXPR: print EXPR evaluated against the parsed JSON in FILE (as r).
+          json_get() { node -e "const r = JSON.parse(require('fs').readFileSync('$1','utf8')); console.log($2)"; }
+
+          # count_others FILE: number of assets in the release JSON that are not this branch's jar.
+          count_others() { json_get "$1" "(r.assets || []).filter((a) => !a.name.includes('-' + process.env.BRANCH + '+build.')).length"; }
+
+          # edit_line URL add|remove [curl header args...]: add or remove this branch's notes line.
+          # Neither API has compare-and-swap, so every PATCH is re-checked and retried.
+          edit_line() {
+            local url="$1" mode="$2" want="yes" new_body
+            shift 2
+            [ "$mode" == "remove" ] && want="no"
+            for attempt in 1 2 3 4 5; do
+              if [ "$(curl -s -o /tmp/el_cur.json -w "%{http_code}" "$@" "$url")" == "200" ]; then
+                [ "$(json_get /tmp/el_cur.json "(r.body || '').includes(process.env.LINE) ? 'yes' : 'no'")" == "$want" ] && return 0
+                new_body=$(MODE="$mode" node -e "
+                  const body = JSON.parse(require('fs').readFileSync('/tmp/el_cur.json','utf8')).body || '';
+                  const line = process.env.LINE;
+                  const next = process.env.MODE === 'add'
+                    ? (body ? body + '\n' : '') + line
+                    : body.split('\n').filter((l) => l !== line).join('\n');
+                  console.log(JSON.stringify(next));
+                ")
+                curl -s -o /dev/null -X PATCH "$@" -H "Content-Type: application/json" -d "{\"body\":${new_body}}" "$url"
+              fi
+              sleep $((RANDOM % 5 + 1))
+            done
+            echo "::warning::Could not $mode the notes line on $url after 5 attempts"
+          }
+
+          for round in 1 2 3; do
+            list_code=$(curl -s -o /tmp/settle_list.json -w "%{http_code}" "${FJ[@]}" \
+              "$FORGEJO_API/repos/$REPO/releases?pre-release=true&limit=50")
+            if [ "$list_code" != "200" ]; then
+              echo "::warning::Could not list releases (HTTP $list_code), leaving $TAG as is."
+              exit 0
+            fi
+            node -e "
+              const branch = process.env.BRANCH;
+              const ourId = Number(process.env.WAVE_RELEASE_ID);
+              const windowMs = Number(process.env.WINDOW_MIN) * 60000;
+              const isOurs = (a) => a.name.includes('-' + branch + '+build.');
+              const hasBranchJar = (r) => (r.assets || []).some(isOurs) || (r.body || '').includes('\`' + branch + '\`:');
+              const rels = JSON.parse(require('fs').readFileSync('/tmp/settle_list.json', 'utf8'))
+                .filter((r) => !r.draft && r.prerelease && r.tag_name.startsWith('build-'));
+              const ours = rels.find((r) => r.id === ourId);
+              let plan = { state: 'missing' };
+              if (ours) {
+                const ourTime = Date.parse(ours.created_at);
+                const target = rels
+                  .filter((r) => r.id !== ourId && !hasBranchJar(r))
+                  .filter((r) => {
+                    const t = Date.parse(r.created_at);
+                    return (t < ourTime || (t === ourTime && r.id < ourId)) && ourTime - t <= windowMs;
+                  })
+                  .sort((a, b) => (Date.parse(a.created_at) - Date.parse(b.created_at)) || (a.id - b.id))[0];
+                plan = {
+                  state: target ? 'move' : 'stay',
+                  others: (ours.assets || []).filter((a) => !isOurs(a)).length,
+                  target: target ? { id: target.id, tag: target.tag_name, title: target.name, commitish: target.target_commitish } : null,
+                };
+              }
+              require('fs').writeFileSync('/tmp/settle_plan.json', JSON.stringify(plan));
+            "
+            state=$(json_get /tmp/settle_plan.json "r.state")
+            if [ "$state" == "missing" ]; then
+              echo "::warning::$TAG is no longer listed, nothing to settle."
+              exit 0
+            fi
+            if [ "$state" == "stay" ]; then
+              echo "No older build-wave release inside the last $WINDOW_MIN min without a $BRANCH jar, $TAG stays."
+              exit 0
+            fi
+            if [ "$(json_get /tmp/settle_plan.json "r.others")" != "0" ]; then
+              echo "Another branch already joined $TAG, keeping it."
+              exit 0
+            fi
+            t_id=$(json_get /tmp/settle_plan.json "r.target.id")
+            t_tag=$(json_get /tmp/settle_plan.json "r.target.tag")
+            t_title=$(json_get /tmp/settle_plan.json "r.target.title")
+            t_commitish=$(json_get /tmp/settle_plan.json "r.target.commitish")
+            echo "Round $round: moving $BRANCH from $TAG into the older release $t_tag (id $t_id)"
+
+            up_code=$(curl -s -o /tmp/settle_asset.json -w "%{http_code}" -X POST "${FJ[@]}" \
+              -F "attachment=@${JAR_PATH};filename=${JAR_NAME}" \
+              "$FORGEJO_API/repos/$REPO/releases/$t_id/assets?name=${jar_name_encoded}")
+            if [ "$up_code" != "201" ]; then
+              echo "::warning::Upload into $t_tag failed (HTTP $up_code), keeping $TAG."
+              exit 0
+            fi
+            new_asset_id=$(json_get /tmp/settle_asset.json "r.id")
+            edit_line "$FORGEJO_API/repos/$REPO/releases/$t_id" add "${FJ[@]}"
+
+            # Re-check both releases before deleting anything.
+            if [ "$(curl -s -o /dev/null -w "%{http_code}" "${FJ[@]}" "$FORGEJO_API/repos/$REPO/releases/$t_id")" != "200" ]; then
+              echo "$t_tag disappeared while moving (it settled into an older release), looking again."
+              continue
+            fi
+            if [ "$(curl -s -o /tmp/settle_ours.json -w "%{http_code}" "${FJ[@]}" "$FORGEJO_API/repos/$REPO/releases/$WAVE_RELEASE_ID")" != "200" ] \
+              || [ "$(count_others /tmp/settle_ours.json)" != "0" ]; then
+              echo "Another branch joined $TAG meanwhile (or it could not be re-read), undoing the move and keeping $TAG."
+              curl -s -o /dev/null -X DELETE "${FJ[@]}" "$FORGEJO_API/repos/$REPO/releases/$t_id/assets/$new_asset_id"
+              edit_line "$FORGEJO_API/repos/$REPO/releases/$t_id" remove "${FJ[@]}"
+              exit 0
+            fi
+
+            curl -s -o /dev/null -w "DELETE Forgejo release $TAG -> HTTP %{http_code}\n" -X DELETE "${FJ[@]}" \
+              "$FORGEJO_API/repos/$REPO/releases/$WAVE_RELEASE_ID"
+            curl -s -o /dev/null -w "DELETE Forgejo tag $TAG -> HTTP %{http_code}\n" -X DELETE "${FJ[@]}" \
+              "$FORGEJO_API/repos/$REPO/tags/$TAG"
+            # The Discord step links to the jar in whichever release it ended up in.
+            cp /tmp/settle_asset.json /tmp/asset.json
+            echo "TAG=$t_tag" >> "$GITHUB_ENV"
+            echo "TITLE=$t_title" >> "$GITHUB_ENV"
+            echo "Moved $BRANCH into $t_tag on Forgejo."
+
+            if [ -z "$GH_TOKEN" ]; then
+              echo "GH_RELEASE_TOKEN not set, skipping the GitHub side."
+              exit 0
+            fi
+            gh_target=""
+            for attempt in 1 2 3 4 5; do
+              if [ "$(curl -s -o /tmp/gh_settle.json -w "%{http_code}" "${GH[@]}" "$GH_API/repos/$GH_REPO/releases/tags/$t_tag")" == "200" ]; then
+                gh_target=$(json_get /tmp/gh_settle.json "r.id"); break
+              fi
+              create_body=$(T_TAG="$t_tag" T_TITLE="$t_title" T_COMMITISH="$t_commitish" node -e "
+                console.log(JSON.stringify({ tag_name: process.env.T_TAG, name: process.env.T_TITLE, body: '', target_commitish: process.env.T_COMMITISH, prerelease: true }));
+              ")
+              if [ "$(curl -s -o /tmp/gh_settle.json -w "%{http_code}" -X POST "${GH[@]}" -H "Content-Type: application/json" -d "$create_body" "$GH_API/repos/$GH_REPO/releases")" == "201" ]; then
+                gh_target=$(json_get /tmp/gh_settle.json "r.id"); break
+              fi
+              sleep $((RANDOM % 5 + 1))
+            done
+            if [ -z "$gh_target" ]; then
+              echo "::warning::Could not get or create the GitHub release $t_tag, the GitHub mirror still has $TAG."
+              exit 0
+            fi
+            gh_up=$(curl -s -o /tmp/gh_settle_asset.json -w "%{http_code}" -X POST "${GH[@]}" \
+              -H "Content-Type: application/java-archive" --data-binary "@${JAR_PATH}" \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$gh_target/assets?name=${jar_name_encoded}")
+            if [ "$gh_up" != "201" ]; then
+              echo "::warning::GitHub upload into $t_tag failed (HTTP $gh_up), the GitHub mirror still has $TAG."
+              exit 0
+            fi
+            edit_line "$GH_API/repos/$GH_REPO/releases/$gh_target" add "${GH[@]}"
+            if [ "$(curl -s -o /tmp/gh_settle_ours.json -w "%{http_code}" "${GH[@]}" "$GH_API/repos/$GH_REPO/releases/tags/$TAG")" == "200" ]; then
+              gh_ours=$(json_get /tmp/gh_settle_ours.json "r.id")
+              curl -s -o /dev/null -w "DELETE GitHub release $TAG -> HTTP %{http_code}\n" -X DELETE "${GH[@]}" \
+                "$GH_API/repos/$GH_REPO/releases/$gh_ours"
+            fi
+            curl -s -o /dev/null -w "DELETE GitHub tag $TAG -> HTTP %{http_code}\n" -X DELETE "${GH[@]}" \
+              "$GH_API/repos/$GH_REPO/git/refs/tags/$TAG"
+            echo "Moved $BRANCH into $t_tag on GitHub."
+            exit 0
+          done
+          echo "::warning::Could not settle $TAG after 3 rounds, leaving it as its own release."
+
       # Posts a rich embed to a Discord channel via webhook, linking straight to the Forgejo
       # release asset above.
       # Requires a repo secret DISCORD_BUILDS_WEBHOOK_URL (Discord channel -> Edit Channel ->
@@ -443,7 +705,7 @@ jobs:
 
           payload=$(DOWNLOAD_URL="$DOWNLOAD_URL" SIZE_MB="$SIZE_MB" TIMESTAMP="$TIMESTAMP" node -e "
             const branch = process.env.BRANCH;
-            const releaseTitle = process.env.MOD_VERSION + ' — ' + branch + ' — build ' + process.env.BUILD_NUMBER;
+            const releaseTitle = process.env.MOD_VERSION + ' · ' + branch + ' · build ' + process.env.BUILD_NUMBER;
             const jarName = process.env.JAR_NAME;
             const url = process.env.DOWNLOAD_URL;
             const size = process.env.SIZE_MB + ' MB';
