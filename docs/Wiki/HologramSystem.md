@@ -123,6 +123,8 @@ Controls how the hologram faces the viewer.
 | `/hologram spin <id> off` | Stop rotation. |
 | `/hologram spintrack <id> on\|off` | Toggle player-tracking for Y-axis spin (see below). Enabled automatically when `/hologram spin <id> on` is used with the `Y` axis. |
 
+A spinning hologram turns on its own instead of facing each player. Leave spin off to have the text always face the viewer. Text spinning around `X` or `Y` has a copy on its back, so it reads from both sides (two entities per line while spinning).
+
 **Tip:** `Y`-axis spin with `fixed` billboard = classic record-player spin.  
 `Z`-axis spin with `center` billboard = roll-spin visible to all players.
 
