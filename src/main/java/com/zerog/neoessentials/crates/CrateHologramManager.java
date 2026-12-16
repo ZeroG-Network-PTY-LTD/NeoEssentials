@@ -79,7 +79,7 @@ public final class CrateHologramManager {
             data.y = pos.getY() + DEFAULT_Y_OFFSET;
             data.z = pos.getZ() + 0.5;
             if (existing == null) {
-                data.entityUUIDs = new ArrayList<>();
+                data.entities = new ArrayList<>();
             }
             data.lines = defaultLines(crate);
             HologramManager.getInstance().registerHologram(data);

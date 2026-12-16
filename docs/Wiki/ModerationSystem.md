@@ -101,6 +101,7 @@ A jail location can be either a **sphere** (radius around a point) or a **cuboid
 - `/setjail <name> sphere <radius>` — explicit sphere at your current position.
 - `/setjail <name> cuboid` — cuboid from the current wand/WorldEdit selection.
 - `/jailwand` gives an item (configurable via `moderation.jailSettings.wandItem`) — right-click sets corner 1, left-click sets corner 2, then run `/setjail <name> cuboid`.
+  - Set `moderation.jailSettings.wandEnabled` to `false` to turn the wand off, so the item behaves normally again. A blank `wandItem`, `"none"`, or disabling the `jailwand` command does the same.
 
 ### Jail Enforcement
 

@@ -1,8 +1,8 @@
 package com.zerog.neoessentials.hologram;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Persistent data for one hologram.
@@ -141,18 +141,24 @@ public class HologramData {
 
     // ── Transient state ───────────────────────────────────────────────────────
     public transient long   lastRefreshMs   = 0L;
-    public transient List<UUID> entityUUIDs = new ArrayList<>();
     /**
-     * UUID of this hologram's invisible {@code minecraft:interaction} hitbox entity,
+     * The live display entities, one per line. Direct references rather than UUIDs, because
+     * {@code ServerLevel#getEntity(UUID)} returns null both for an entity that is gone and for
+     * one that merely sits in a chunk nobody has loaded; treating the second case as the first
+     * made every chunk reload spawn another copy of the hologram.
+     */
+    public transient List<Entity> entities = new ArrayList<>();
+    /**
+     * This hologram's invisible {@code minecraft:interaction} hitbox entity,
      * or {@code null} if not spawned. Only created when {@link #interactive} is
      * {@code true} — vanilla {@code Display} entities never override
      * {@code Entity#isPickable()} (defaults to {@code false}), so a {@code Display.TextDisplay}
      * can never be targeted by interaction/attack raycasting on its own; the
      * {@code Interaction} entity is Mojang's own dedicated companion type for exactly
-     * this purpose. Kept separate from {@link #entityUUIDs} (one per line) so line-count
+     * this purpose. Kept separate from {@link #entities} (one per line) so line-count
      * bookkeeping elsewhere doesn't need to account for it. Not persisted.
      */
-    public transient UUID interactionEntityUUID = null;
+    public transient Entity interactionEntity = null;
     /** Current spin angle in degrees (runtime only, not persisted). */
     public transient float  currentSpinAngle = 0f;
     /**
