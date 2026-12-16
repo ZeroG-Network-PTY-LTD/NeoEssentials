@@ -482,15 +482,7 @@ public class NeoEssentials {
 
             // Spawn holograms in their respective levels and start the scheduler.
             //
-            // Delayed by a few ticks: entities (unlike terrain chunks) are loaded from
-            // their own per-region storage on a separate, not-strictly-synchronous path,
-            // so immediately after onServerStarted a chunk we just force-loaded via
-            // level.getChunk() can still be mid-flight loading its saved entities. Running
-            // cleanStaleEntities() at that exact moment can find nothing to remove (the old
-            // hologram entity hasn't finished loading in yet), spawn a fresh entity anyway,
-            // and then have the old one materialize moments later once loading catches up —
-            // producing a visible duplicate that "looks cached" even though our chunk
-            // force-load already ran. A short delay lets that settle first.
+            // Delayed by a few ticks so every dimension and the shop data are ready.
             net.minecraft.server.MinecraftServer mcServer = event.getServer();
             com.zerog.neoessentials.scheduler.DelayedTaskScheduler.schedule(40, () -> {
                 try {

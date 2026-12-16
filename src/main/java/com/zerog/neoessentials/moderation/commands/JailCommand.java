@@ -569,6 +569,10 @@ public class JailCommand {
                 source.sendFailure(MessageUtil.error("neoessentials.moderation.player_only_command"));
                 return 0;
             }
+            if (!com.zerog.neoessentials.config.ConfigManager.isJailWandEnabled()) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.jail.wand.disabled"));
+                return 0;
+            }
             String wandItemId = com.zerog.neoessentials.config.ConfigManager.getJailWandItem();
             var itemId = com.zerog.neoessentials.util.ResourceLocationHelper.parse(wandItemId);
             var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);

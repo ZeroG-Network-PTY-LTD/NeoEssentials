@@ -237,7 +237,7 @@
     "neoessentials.moderation.setjail_failed":  "§cFailed to set jail location: {0}",
     "neoessentials.moderation.setjail_success":  "§aJail \u0027\u0027{0}\u0027\u0027 has been set at your current location.",
     "commands.neoessentials.jail.setjail_created": "§aJail '{0}' has been set.",
-    "commands.neoessentials.jail.wand.no_permission": "§cYou don't have permission to use the jail wand.",
+    "commands.neoessentials.jail.wand.disabled": "§cThe jail wand is turned off in config.json (moderation.jailSettings.wandEnabled, or the jailwand command).",
     "commands.neoessentials.jail.wand.pos1_set": "§aJail wand: position 1 set to §f({0}, {1}, {2})",
     "commands.neoessentials.jail.wand.pos2_set": "§aJail wand: position 2 set to §f({0}, {1}, {2})",
     "commands.neoessentials.jail.wand.no_selection": "§cNo cuboid selection found. Use the jail wand (§f/jailwand§c) to select two corners, or make a WorldEdit selection first.",

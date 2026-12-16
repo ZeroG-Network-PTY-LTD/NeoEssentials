@@ -20,7 +20,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * Handles the configurable jail-region selection wand: right-click a block = corner 1,
  * left-click a block = corner 2 (WorldEdit-style), used by {@code /setjail} to create a cuboid
  * jail cell. Which item acts as the wand is configurable via
- * {@code moderation.jailSettings.wandItem} (default {@code minecraft:stick}).
+ * {@code moderation.jailSettings.wandItem} (default {@code minecraft:stick}),
+ * and {@code wandEnabled: false} there turns it off. Players without {@code neoessentials.jail.wand}
+ * are ignored, since the wand item is normally an everyday item for them.
  *
  * <p>The wand only records a selection — it never places/breaks blocks, and the left-click is
  * always canceled while holding it so it can't accidentally break the selected block.</p>
@@ -29,7 +31,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 public class JailWandHandler {
 
     private static boolean isWandItem(ItemStack stack) {
-        if (stack.isEmpty()) return false;
+        if (stack.isEmpty() || !ConfigManager.isJailWandEnabled()) return false;
         var key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return key != null && key.toString().equals(ConfigManager.getJailWandItem());
     }
@@ -40,10 +42,7 @@ public class JailWandHandler {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         if (!isWandItem(player.getItemInHand(InteractionHand.MAIN_HAND))) return;
 
-        if (!PermissionAPI.hasPermission(player.getUUID(), "neoessentials.jail.wand")) {
-            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.jail.wand.no_permission"));
-            return;
-        }
+        if (!PermissionAPI.hasPermission(player.getUUID(), "neoessentials.jail.wand")) return;
 
         event.setCanceled(true);
         ServerLevel level = com.zerog.neoessentials.util.LevelCompat.of(player);
@@ -59,14 +58,13 @@ public class JailWandHandler {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (!isWandItem(player.getItemInHand(InteractionHand.MAIN_HAND))) return;
 
-        if (!PermissionAPI.hasPermission(player.getUUID(), "neoessentials.jail.wand")) {
-            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.jail.wand.no_permission"));
-            return;
-        }
+        if (!PermissionAPI.hasPermission(player.getUUID(), "neoessentials.jail.wand")) return;
 
         // Always cancel while holding the wand so left-click never actually breaks the block —
         // the wand is purely a selection tool, not a real tool.
         event.setCanceled(true);
+        // The event fires again when the button is released; only the press counts.
+        if (event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
         ServerLevel level = com.zerog.neoessentials.util.LevelCompat.of(player);
         BlockPos pos = event.getPos();
         String dimension = level.dimension().identifier().toString();
