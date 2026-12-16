@@ -125,7 +125,7 @@ public class HologramEndpoint implements HttpHandler {
             sendJson(ex, 400, "{\"success\":false,\"error\":\"id cannot be 'list', 'stats', 'create', or contain '/'\"}");
             return;
         }
-        if (data.entityUUIDs == null) data.entityUUIDs = new java.util.ArrayList<>();
+        if (data.entities == null) data.entities = new java.util.ArrayList<>();
         // registerHologram() is an unconditional overwrite — if an entity is already spawned
         // under this id, despawn it first (same as handleUpdate below), or its armor-stand/
         // text-display becomes orphaned: still physically present and rendering, but no longer
@@ -148,7 +148,7 @@ public class HologramEndpoint implements HttpHandler {
         HologramData updated = GSON.fromJson(body, HologramData.class);
         if (updated == null) { sendJson(ex, 400, "{\"success\":false,\"error\":\"Invalid body\"}"); return; }
         updated.id = existing.id; // keep original id
-        if (updated.entityUUIDs == null) updated.entityUUIDs = new java.util.ArrayList<>();
+        if (updated.entities == null) updated.entities = new java.util.ArrayList<>();
         ServerLevel level = findLevel(existing.world);
         if (level != null) executeOnMain(() -> HologramRenderer.despawn(existing, level));
         HologramManager.getInstance().registerHologram(updated);

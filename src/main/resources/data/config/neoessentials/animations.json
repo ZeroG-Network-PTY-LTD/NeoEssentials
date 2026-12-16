@@ -26,16 +26,15 @@
       // Classic rainbow letter-cycling effect
       "name": "Rainbow",
       "frames": [
-        "&cR&6a&eo&6b&cn&6w",
-        "&6R&ca&eo&cb&cn&6w",
-        "&eR&6a&co&cb&cn&6w",
-        "&6R&ca&eo&cn&6w",
-        "&cR&eao&cbn&w",
-        "&6Ra&eocn&w",
-        "&eRacn&w",
-        "&6Racn&w"
+        "&cR&6a&ei&an&bb&9o&dw",
+        "&dR&ca&6i&en&ab&bo&9w",
+        "&9R&da&ci&6n&eb&ao&bw",
+        "&bR&9a&di&cn&6b&eo&aw",
+        "&aR&ba&9i&dn&cb&6o&ew",
+        "&eR&aa&bi&9n&db&co&6w",
+        "&6R&ea&ai&bn&9b&do&cw"
       ],
-      "frameDuration": 500
+      "frameDuration": 150
     },
 
     {

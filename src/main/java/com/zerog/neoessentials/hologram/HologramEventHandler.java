@@ -4,6 +4,7 @@ import com.zerog.neoessentials.logging.NeoLog;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -28,6 +29,18 @@ public class HologramEventHandler {
                 com.zerog.neoessentials.hologram.HologramManager.getInstance().getAllHolograms().size());
         } catch (Exception e) {
             LOGGER.error("[Hologram] Failed to start hologram scheduler.", e);
+        }
+    }
+    /**
+     * Drops hologram entities coming from the world save. Only versions before this fix ever saved
+     * them, and the live ones are spawned from the DataStore, so every such copy is a leftover.
+     * Cancelling also removes it from the save the next time the chunk is written.
+     */
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && event.getLevel() instanceof ServerLevel
+                && HologramRenderer.isHologramEntity(event.getEntity())) {
+            event.setCanceled(true);
         }
     }
     @SubscribeEvent

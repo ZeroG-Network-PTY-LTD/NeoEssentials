@@ -376,7 +376,7 @@ public class HologramCommand {
         com.google.gson.Gson gson = new com.google.gson.Gson();
         HologramData copy = gson.fromJson(gson.toJson(src2), HologramData.class);
         copy.id = newId.toLowerCase();
-        copy.entityUUIDs = new ArrayList<>();
+        copy.entities = new ArrayList<>();
         HologramManager.getInstance().registerHologram(copy);
         ServerLevel level = getLevel(src, copy.world);
         if (level != null) HologramRenderer.spawn(copy, level);
