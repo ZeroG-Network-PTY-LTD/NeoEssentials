@@ -492,8 +492,24 @@ public class ConfigManager {
             return "You cannot leave jail!";
         }
         /**
+         * Whether the jail-region wand works at all. Off when moderation.jailSettings.wandEnabled
+         * is false, wandItem is blank or "none", the jailwand command is disabled, or the jail
+         * system or moderation module is off.
+         */
+        public static boolean isJailWandEnabled() {
+            JsonObject config = getInstance().getConfig(MAIN_CONFIG);
+            if (config.has("moderation") && config.getAsJsonObject("moderation").has("jailSettings")) {
+                JsonObject jailSettings = config.getAsJsonObject("moderation").getAsJsonObject("jailSettings");
+                if (jailSettings.has("wandEnabled") && !jailSettings.get("wandEnabled").getAsBoolean()) return false;
+            }
+            String item = getJailWandItem();
+            return !item.isEmpty() && !item.equalsIgnoreCase("none")
+                && getInstance().isCommandEnabled("jailwand")
+                && isModerationEnabled() && isJailSystemEnabled();
+        }
+        /**
          * Returns the configured jail wand item id from moderation.jailSettings.wandItem.
-         * Defaults to "minecraft:stick" if not set.
+         * Defaults to "minecraft:stick" if not set; a blank value is returned as "" (wand off).
          */
         public static String getJailWandItem() {
             JsonObject config = getInstance().getConfig(MAIN_CONFIG);
@@ -502,8 +518,7 @@ public class ConfigManager {
                 if (moderation.has("jailSettings")) {
                     JsonObject jailSettings = moderation.getAsJsonObject("jailSettings");
                     if (jailSettings.has("wandItem")) {
-                        String val = jailSettings.get("wandItem").getAsString();
-                        if (val != null && !val.trim().isEmpty()) return val;
+                        return jailSettings.get("wandItem").getAsString().trim();
                     }
                 }
             }
@@ -1483,7 +1498,8 @@ public class ConfigManager {
 
     // Expected versions for each config file (must match the version in JAR resources)
     private static final java.util.Map<String, Integer> EXPECTED_CONFIG_VERSIONS = new java.util.HashMap<>() {{
-        put(MAIN_CONFIG, 61);          // v61 — added pvp.toggleCombatTagSeconds (blocks
+        put(MAIN_CONFIG, 62);          // v62: added moderation.jailSettings.wandEnabled (issue #121)
+                                        // v61 — added pvp.toggleCombatTagSeconds (blocks
                                         //       /pvp toggle opt-out for N seconds after a
                                         //       player last dealt/took PvP damage)
                                         // v60 — added shop.confirmAbove (second-click confirmation

@@ -1,7 +1,7 @@
 {
   // DO NOT MODIFY: Used by NeoEssentials for automatic config updates.
   // Changing this may cause config corruption.
-  "_configVersion": 61,
+  "_configVersion": 62,
 
   /* ================================================================
      NeoEssentials — Main Configuration  (config.json)
@@ -1007,6 +1007,9 @@
       "preventJailEscape": true,
       // Log all jail / unjail actions
       "logJailActions": true,
+      // Set to false to turn the jail-region selection wand off completely: the item below goes
+      // back to being a normal item and /jailwand stops handing it out.
+      "wandEnabled": true,
       // Item used as the jail-region selection wand (/jailwand) — right-click sets corner 1,
       // left-click sets corner 2. Any valid item id works.
       "wandItem": "minecraft:stick",
