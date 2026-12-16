@@ -69,7 +69,7 @@ public class ShopHologramManager {
             String id = shopHologramId(shop);
 
             // ── BUG FIX: reuse existing HologramData so despawn() can locate its entities ──
-            // If we created a brand-new HologramData every time, its entityUUIDs would be empty
+            // If we created a brand-new HologramData every time, its entities would be empty
             // and HologramRenderer.spawn() → despawn() would find nothing to remove.  The old
             // TextDisplay entities would remain in the world as orphans while new ones get
             // spawned on top — causing entities to accumulate on every registerShop() call
@@ -81,7 +81,7 @@ public class ShopHologramManager {
                 HologramManager.getInstance().registerHologram(existing);
                 ServerLevel level = findLevel(existing.world);
                 if (level != null) {
-                    // spawn() calls despawn() first — uses existing.entityUUIDs, so old
+                    // spawn() calls despawn() first — uses existing.entities, so old
                     // entities ARE removed before new ones are created.
                     HologramRenderer.spawn(existing, level);
                     tagEntitiesWithShopKey(existing, shop);
@@ -101,7 +101,7 @@ public class ShopHologramManager {
             data.refreshInterval = 10;
             data.visible = true;
             data.interactive = true;   // shop holograms are always interactive
-            data.entityUUIDs = new ArrayList<>();
+            data.entities = new ArrayList<>();
             data.lines = buildShopLines(shop);
             HologramManager.getInstance().registerHologram(data);
             spawnInLevel(data);
@@ -585,32 +585,16 @@ public class ShopHologramManager {
     }
 
     private static void tagEntitiesWithShopKey(HologramData data, ShopData shop) {
-        ServerLevel level = findLevel(data.world);
-        if (level == null) return;
         String shopKey = shop.toKey();
-        if (data.entityUUIDs != null) {
-            for (java.util.UUID uuid : data.entityUUIDs) {
-                try {
-                    net.minecraft.world.entity.Entity entity = level.getEntity(uuid);
-                    if (entity != null) {
-                        entity.getPersistentData().putString(NBT_SHOP_KEY, shopKey);
-                    }
-                } catch (Exception e) {
-                    NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to tag entity {} with shop key '{}'", uuid, shopKey, e);
-                }
+        if (data.entities != null) {
+            for (net.minecraft.world.entity.Entity entity : data.entities) {
+                entity.getPersistentData().putString(NBT_SHOP_KEY, shopKey);
             }
         }
         // The clickable hitbox is the entity that actually receives interact/attack
-        // events (see HologramData#interactionEntityUUID) — it needs the shop key too.
-        if (data.interactionEntityUUID != null) {
-            try {
-                net.minecraft.world.entity.Entity entity = level.getEntity(data.interactionEntityUUID);
-                if (entity != null) {
-                    entity.getPersistentData().putString(NBT_SHOP_KEY, shopKey);
-                }
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to tag interaction entity with shop key '{}'", shopKey, e);
-            }
+        // events (see HologramData#interactionEntity), so it needs the shop key too.
+        if (data.interactionEntity != null) {
+            data.interactionEntity.getPersistentData().putString(NBT_SHOP_KEY, shopKey);
         }
     }
     private static java.util.List<HologramLine> buildShopLines(ShopData shop) {
