@@ -15,7 +15,6 @@ import javax.annotation.Nullable;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 /**
  * Handles spawning, despawning, and updating {@link Display.TextDisplay} entities
  * for holographic displays.
@@ -89,31 +88,46 @@ public final class HologramRenderer {
         return level.dimension().identifier().toString();
     }
     /**
-     * Respawns a hologram only if its chunk is <em>currently loaded</em> — never forces a load.
-     *
-     * <p>Called from the periodic refresh/animation tick (and from {@code updateLineText}) when
-     * a tracked entity can't be resolved via {@code level.getEntity(uuid)}. The overwhelmingly
-     * common reason for that is simply that nobody is near the hologram, so its chunk — and the
-     * entity along with it — unloaded; vanilla already saved that entity into the chunk's NBT
-     * with the same UUID, so it reappears on its own, no action needed, whenever a player walks
-     * back into range and the chunk loads naturally.
-     *
-     * <p>Calling {@link #spawn} unconditionally here instead (as this used to do) force-loads the
-     * chunk via {@link #despawn}'s own force-load guard, discards the "missing" entity, and
-     * creates a brand-new one — for every animated/refreshing hologram, every scheduler tick,
-     * for as long as nobody is nearby. On a world with several (or orphaned/leftover) holograms
-     * this is a constant stream of chunk loads plus entity churn purely to animate something no
-     * one can see, which compounds into severe tick lag and can leave duplicate/stale entities
-     * behind in that chunk if a respawn ever raced with the chunk unloading again right after.
-     * Gating on {@link ServerLevel#isLoaded} keeps the one-time, deliberate force-load paths —
-     * {@link #spawnAllForWorld}, {@code /hologram} commands — intact, since those aren't called
-     * every tick.
+     * A hologram line. Never written to the world save: holograms live in the DataStore and are
+     * spawned from there, so a saved copy could only ever come back as a duplicate. Saved entities
+     * load asynchronously, after their chunk already counts as loaded, so no cleanup pass at spawn
+     * time can reliably see them. Unsaved entities are also not removed when their chunk unloads;
+     * they stay in memory, hidden, and show again when it reloads.
      */
-    private static void respawnIfLoaded(HologramData data, ServerLevel level) {
-        net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(data.x, data.y, data.z);
-        if (level.isLoaded(pos)) {
-            spawn(data, level);
-        }
+    private static final class LineEntity extends Display.TextDisplay {
+        /**
+         * Second copy of the text, back to back with this one, or null if not needed. The client
+         * only draws text from its front, so a line spinning around X or Y would otherwise be
+         * invisible for half of every turn.
+         */
+        @Nullable private LineEntity back;
+        /** True if this is itself such a back copy. */
+        private boolean isBack;
+        LineEntity(ServerLevel level) { super(EntityType.TEXT_DISPLAY, level); }
+        @Override public boolean shouldBeSaved() { return false; }
+    }
+    /** The clickable hitbox. Never saved, for the same reason as {@link LineEntity}. */
+    private static final class HitboxEntity extends net.minecraft.world.entity.Interaction {
+        HitboxEntity(ServerLevel level) { super(EntityType.INTERACTION, level); }
+        @Override public boolean shouldBeSaved() { return false; }
+    }
+    /** True for any entity tagged as part of a hologram, including copies saved by older versions. */
+    static boolean isHologramEntity(net.minecraft.world.entity.Entity entity) {
+        return (entity instanceof Display.TextDisplay || entity instanceof net.minecraft.world.entity.Interaction)
+            && entity.getPersistentData().contains(TAG_MARKER);
+    }
+    /** False once the entity was really removed (e.g. {@code /kill}); an unloaded chunk doesn't count. */
+    private static boolean isAlive(@Nullable net.minecraft.world.entity.Entity entity, ServerLevel level) {
+        return entity != null && !entity.isRemoved() && entity.level() == level
+            && (!(entity instanceof LineEntity line) || line.back == null || isAlive(line.back, level));
+    }
+    /** Whether the spin ever turns the text's back to the viewer. A Z spin only rolls it. */
+    private static boolean needsBackSide(HologramData data) {
+        return data.spinEnabled && !"Z".equalsIgnoreCase(data.spinAxis);
+    }
+    /** Whether the hologram's chunk is loaded. Periodic updates skip it otherwise, and never force a load. */
+    private static boolean isChunkLoaded(HologramData data, ServerLevel level) {
+        return level.isLoaded(net.minecraft.core.BlockPos.containing(data.x, data.y, data.z));
     }
 
     /**
@@ -123,7 +137,7 @@ public final class HologramRenderer {
     public static void spawn(HologramData data, ServerLevel level) {
         despawn(data, level);
         if (!data.visible || data.lines.isEmpty()) return;
-        if (data.entityUUIDs == null) data.entityUUIDs = new ArrayList<>();
+        if (data.entities == null) data.entities = new ArrayList<>();
         // Seed the player-facing yaw before the first spawn so the text has a
         // sensible orientation immediately (defaults to 0 if no players are present).
         refreshPlayerFacingYaw(data, level);
@@ -133,18 +147,10 @@ public final class HologramRenderer {
             double lineY = data.lineYWithHover(i);
             Component text = HologramTextProcessor.process(line.currentText(), nearestPlayer);
             try {
-                Display.TextDisplay entity = com.zerog.neoessentials.util.EntityTypeCompat.create(EntityType.TEXT_DISPLAY, level);
-                if (entity == null) continue;
-                entity.setPos(data.x, lineY, data.z);
-                entity.setNoGravity(true);
-                entity.setInvulnerable(true);
-                entity.setSilent(true);
-                entity.getPersistentData().putBoolean(TAG_MARKER, true);
-                entity.getPersistentData().putString(TAG_ID, data.id);
-                applyText(entity, text, data);
-                applyBillboardAndRotation(entity, data);
-                level.addFreshEntity(entity);
-                data.entityUUIDs.add(entity.getUUID());
+                LineEntity entity = spawnLine(data, level, lineY, text, false);
+                // Tracked before its back copy exists, so despawn() finds it whatever happens next.
+                data.entities.add(entity);
+                if (needsBackSide(data)) entity.back = spawnLine(data, level, lineY, text, true);
             } catch (Throwable e) {
                 // Catches Errors too (e.g. a version-drifted vanilla API elsewhere in this loop)
                 // so a single bad hologram line can't crash the whole server-started event.
@@ -155,19 +161,31 @@ public final class HologramRenderer {
             spawnInteractionEntity(data, level);
         }
         data.lastRefreshMs = System.currentTimeMillis();
-        NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] Spawned {} line entity(ies) for '{}'.", data.entityUUIDs.size(), data.id);
+        NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] Spawned {} line entity(ies) for '{}'.", data.entities.size(), data.id);
+    }
+    private static LineEntity spawnLine(HologramData data, ServerLevel level, double y, Component text, boolean isBack) {
+        LineEntity entity = new LineEntity(level);
+        entity.isBack = isBack;
+        entity.setPos(data.x, y, data.z);
+        entity.setNoGravity(true);
+        entity.setInvulnerable(true);
+        entity.setSilent(true);
+        entity.getPersistentData().putBoolean(TAG_MARKER, true);
+        entity.getPersistentData().putString(TAG_ID, data.id);
+        applyText(entity, text, data);
+        applyBillboardAndRotation(entity, data);
+        level.addFreshEntity(entity);
+        return entity;
     }
     /**
      * Spawns (or re-spawns) the invisible {@code minecraft:interaction} hitbox that makes
-     * this hologram clickable — see {@link HologramData#interactionEntityUUID} for why this
+     * this hologram clickable — see {@link HologramData#interactionEntity} for why this
      * is necessary at all (a {@code Display.TextDisplay} can never be targeted directly).
      * Sized to cover the full vertical span of the hologram's lines, centred horizontally.
      */
     private static void spawnInteractionEntity(HologramData data, ServerLevel level) {
         try {
-            net.minecraft.world.entity.Interaction entity =
-                com.zerog.neoessentials.util.EntityTypeCompat.create(net.minecraft.world.entity.EntityType.INTERACTION, level);
-            if (entity == null) return;
+            net.minecraft.world.entity.Interaction entity = new HitboxEntity(level);
 
             double topY = data.lineY(data.lines.size() - 1);
             double bottomY = data.lineY(0);
@@ -186,7 +204,7 @@ public final class HologramRenderer {
             entity.getPersistentData().putBoolean(TAG_MARKER, true);
             entity.getPersistentData().putString(TAG_ID, data.id);
             level.addFreshEntity(entity);
-            data.interactionEntityUUID = entity.getUUID();
+            data.interactionEntity = entity;
         } catch (Throwable e) {
             LOGGER.error("[Hologram] Failed to spawn interaction hitbox for '{}': {}", data.id, e.getMessage(), e);
         }
@@ -200,9 +218,9 @@ public final class HologramRenderer {
      * This is safe because it is always invoked on the Minecraft server thread.
      */
     public static void updateRotationsAndPositions(HologramData data, ServerLevel level) {
-        if (data.entityUUIDs == null || data.entityUUIDs.isEmpty()) return;
-        if (data.entityUUIDs.size() != data.lines.size()) {
-            respawnIfLoaded(data, level);
+        if (data.entities == null || data.entities.isEmpty() || !isChunkLoaded(data, level)) return;
+        if (data.entities.size() != data.lines.size()) {
+            spawn(data, level);
             return;
         }
         // For Y-axis spin with player tracking: refresh the heading angle so the
@@ -212,19 +230,19 @@ public final class HologramRenderer {
         }
         for (int i = 0; i < data.lines.size(); i++) {
             try {
-                UUID uuid = data.entityUUIDs.get(i);
-                net.minecraft.world.entity.Entity raw = level.getEntity(uuid);
-                if (!(raw instanceof Display.TextDisplay entity)) {
-                    respawnIfLoaded(data, level);
+                if (!(data.entities.get(i) instanceof LineEntity entity) || !isAlive(entity, level)) {
+                    spawn(data, level);
                     return;
                 }
                 // Hover: update entity Y position
                 if (data.hoverEnabled) {
                     entity.setPos(data.x, data.lineYWithHover(i), data.z);
+                    if (entity.back != null) entity.back.setPos(data.x, data.lineYWithHover(i), data.z);
                 }
                 // Spin: update rotation quaternion
                 if (data.spinEnabled && DATA_LEFT_ROTATION != null) {
                     applySpinRotation(entity, data);
+                    if (entity.back != null) applySpinRotation(entity.back, data);
                 }
             } catch (Exception e) {
                 NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] updateRotationsAndPositions error for '{}' line {}: {}",
@@ -233,58 +251,30 @@ public final class HologramRenderer {
         }
     }
     /**
-     * Discard all TextDisplay entities for this hologram and reset the UUID list.
-     *
-     * <p>Removes both the tracked UUIDs (fast path) and, as a fallback, any
-     * {@code Display.TextDisplay} in the level whose persistent data tags it as
-     * belonging to this hologram's id — this catches orphaned/duplicate entities
-     * left behind by a previous crash, an unloaded-chunk race, or manual world
-     * edits, which the tracked-UUID list alone would silently miss (leaving a
-     * "deleted" hologram still visibly rendering in the world).</p>
+     * Discard all entities of this hologram. Works for entities in unloaded chunks too, so it
+     * never has to load one. As a fallback it also sweeps loaded entities tagged with this
+     * hologram's id that it has no reference to.
      */
     public static void despawn(HologramData data, ServerLevel level) {
-        // Force-load the chunk so entities there (tracked or orphaned) are actually
-        // visible to level.getEntity()/getAllEntities() below, same reasoning as the
-        // startup cleanup in spawnAllForWorld().
-        try {
-            net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(data.x, data.y, data.z);
-            if (!level.isLoaded(pos)) {
-                net.minecraft.world.level.ChunkPos cp = net.minecraft.world.level.ChunkPos.containing(pos);
-                level.getChunk(cp.x(), cp.z());
-            }
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to force-load chunk for despawn of '{}'", data.id, e);
-        }
-
-        if (data.entityUUIDs == null) {
-            data.entityUUIDs = new ArrayList<>();
+        if (data.entities == null) {
+            data.entities = new ArrayList<>();
         } else {
-            for (UUID uuid : new ArrayList<>(data.entityUUIDs)) {
-                try {
-                    net.minecraft.world.entity.Entity e = level.getEntity(uuid);
-                    if (e != null) e.discard();
-                } catch (Exception e) {
-                    NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to discard entity {} for '{}'", uuid, data.id, e);
-                }
+            for (net.minecraft.world.entity.Entity e : data.entities) {
+                e.discard();
+                if (e instanceof LineEntity line && line.back != null) line.back.discard();
             }
-            data.entityUUIDs.clear();
+            data.entities.clear();
         }
-        if (data.interactionEntityUUID != null) {
-            try {
-                net.minecraft.world.entity.Entity e = level.getEntity(data.interactionEntityUUID);
-                if (e != null) e.discard();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to discard interaction entity for '{}'", data.id, e);
-            }
-            data.interactionEntityUUID = null;
+        if (data.interactionEntity != null) {
+            data.interactionEntity.discard();
+            data.interactionEntity = null;
         }
 
         try {
             List<net.minecraft.world.entity.Entity> orphans = new ArrayList<>();
             level.getAllEntities().forEach(entity -> {
-                if ((entity instanceof Display.TextDisplay || entity instanceof net.minecraft.world.entity.Interaction)
-                        && entity.getPersistentData().contains(TAG_MARKER)
-                        && data.id.equals(entity.getPersistentData().getString(TAG_ID))) {
+                if (isHologramEntity(entity) && data.id.equals(
+                        com.zerog.neoessentials.util.CompoundTagCompat.getString(entity.getPersistentData(), TAG_ID))) {
                     orphans.add(entity);
                 }
             });
@@ -298,30 +288,12 @@ public final class HologramRenderer {
         }
     }
     /**
-     * Spawn all holograms in the given dimension.
-     * Orphaned entities saved to world NBT are cleaned up first.
+     * Spawn all holograms in the given dimension, replacing any already spawned. Copies saved into
+     * the world by older versions are dropped as their chunks load, see
+     * {@link HologramEventHandler#onEntityJoin}.
      */
     public static void spawnAllForWorld(ServerLevel level, String dimKey) {
-        List<HologramData> holograms = HologramManager.getInstance().getHologramsForWorld(dimKey);
-        // cleanStaleEntities()/despawn() only see currently-loaded entities. At server
-        // startup a hologram's chunk is usually NOT loaded yet (no players nearby), so any
-        // stale entity saved in that chunk's NBT would be missed by cleanup here and then
-        // reappear alongside the freshly-spawned one once a player later loads the chunk —
-        // producing visible duplicates. Force-load each hologram's chunk first so cleanup
-        // and spawn both see the real, current state of that chunk.
-        for (HologramData d : holograms) {
-            try {
-                net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(d.x, d.y, d.z);
-                if (!level.isLoaded(pos)) {
-                    net.minecraft.world.level.ChunkPos cp = net.minecraft.world.level.ChunkPos.containing(pos);
-                    level.getChunk(cp.x(), cp.z());
-                }
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] Failed to preload chunk for '{}': {}", d.id, e.getMessage());
-            }
-        }
-        cleanStaleEntities(level);
-        for (HologramData d : holograms) {
+        for (HologramData d : HologramManager.getInstance().getHologramsForWorld(dimKey)) {
             spawn(d, level);
         }
     }
@@ -341,8 +313,9 @@ public final class HologramRenderer {
      *               falls back to the nearest online player — see {@link #findNearestPlayer}
      */
     public static void refreshAllLines(HologramData data, ServerLevel level, @Nullable ServerPlayer player) {
-        if (data.entityUUIDs == null || data.entityUUIDs.size() != data.lines.size()) {
-            respawnIfLoaded(data, level);
+        if (!isChunkLoaded(data, level)) return;
+        if (data.entities == null || data.entities.size() != data.lines.size()) {
+            spawn(data, level);
             return;
         }
         ServerPlayer effectivePlayer = player != null ? player : findNearestPlayer(data, level);
@@ -356,17 +329,17 @@ public final class HologramRenderer {
      * Update a single line's text. Performs a full respawn if the entity is missing.
      */
     public static void updateLineText(HologramData data, int lineIndex, Component text, ServerLevel level) {
-        if (data.entityUUIDs == null || lineIndex >= data.entityUUIDs.size()) {
-            respawnIfLoaded(data, level);
+        if (!isChunkLoaded(data, level)) return;
+        if (data.entities == null || lineIndex >= data.entities.size()) {
+            spawn(data, level);
             return;
         }
         try {
-            UUID uuid = data.entityUUIDs.get(lineIndex);
-            net.minecraft.world.entity.Entity entity = level.getEntity(uuid);
-            if (entity instanceof Display.TextDisplay td) {
-                applyText(td, text, data);
+            if (data.entities.get(lineIndex) instanceof LineEntity line && isAlive(line, level)) {
+                applyText(line, text, data);
+                if (line.back != null) applyText(line.back, text, data);
             } else {
-                respawnIfLoaded(data, level);
+                spawn(data, level);
             }
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] updateLineText failed for '{}'[{}]: {}", data.id, lineIndex, e.getMessage());
@@ -409,7 +382,7 @@ public final class HologramRenderer {
      * Using FIXED + LEFT_ROTATION(yaw_to_nearest_player + spin_offset) produces a
      * correct 360-degree rotation whose front face always follows the viewer.
      */
-    private static void applyBillboardAndRotation(Display.TextDisplay entity, HologramData data) {
+    private static void applyBillboardAndRotation(LineEntity entity, HologramData data) {
         try {
             if (DATA_BILLBOARD != null) {
                 byte mode;
@@ -431,20 +404,25 @@ public final class HologramRenderer {
             if (data.spinEnabled && DATA_LEFT_ROTATION != null) {
                 if (DATA_INTERP_DURATION    != null) entity.getEntityData().set(DATA_INTERP_DURATION, 1);
                 if (DATA_INTERP_START_DELTA != null) entity.getEntityData().set(DATA_INTERP_START_DELTA, 0);
-                entity.getEntityData().set(DATA_LEFT_ROTATION, buildRotationQuat(data));
+                entity.getEntityData().set(DATA_LEFT_ROTATION, rotationFor(entity, data));
             }
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] applyBillboardAndRotation error for '{}': {}", data.id, e.getMessage());
         }
     }
+    /** The hologram's current rotation, turned half a circle around the text's own Y for a back copy. */
+    private static Quaternionf rotationFor(LineEntity entity, HologramData data) {
+        Quaternionf rotation = buildRotationQuat(data);
+        return entity.isBack ? rotation.rotateY((float) Math.PI) : rotation;
+    }
     /**
      * Update LEFT_ROTATION for a live entity based on the hologram's current spin state.
      */
-    private static void applySpinRotation(Display.TextDisplay entity, HologramData data) {
+    private static void applySpinRotation(LineEntity entity, HologramData data) {
         try {
             if (DATA_LEFT_ROTATION != null) {
                 if (DATA_INTERP_START_DELTA != null) entity.getEntityData().set(DATA_INTERP_START_DELTA, 0);
-                entity.getEntityData().set(DATA_LEFT_ROTATION, buildRotationQuat(data));
+                entity.getEntityData().set(DATA_LEFT_ROTATION, rotationFor(entity, data));
             }
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] applySpinRotation error: {}", e.getMessage());
@@ -528,28 +506,6 @@ public final class HologramRenderer {
         return data.spinEnabled
                 && "Y".equalsIgnoreCase(data.spinAxis != null ? data.spinAxis : "Y")
                 && data.spinTrackPlayer;
-    }
-    /**
-     * Remove orphaned TextDisplay entities (tagged by us) that survived a crash/restart.
-     * Called once per level load before spawning fresh entities.
-     */
-    private static void cleanStaleEntities(ServerLevel level) {
-        try {
-            List<net.minecraft.world.entity.Entity> stale = new ArrayList<>();
-            level.getAllEntities().forEach(entity -> {
-                if ((entity instanceof Display.TextDisplay || entity instanceof net.minecraft.world.entity.Interaction)
-                        && entity.getPersistentData().contains(TAG_MARKER)) {
-                    stale.add(entity);
-                }
-            });
-            for (var e : stale) e.discard();
-            if (!stale.isEmpty()) {
-                NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] Cleaned {} stale entity(ies) from '{}'.",
-                        stale.size(), dimensionKey(level));
-            }
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "[Hologram] cleanStaleEntities error: {}", e.getMessage());
-        }
     }
     // -- Reflection -------------------------------------------------------------
     @SuppressWarnings("unchecked")
