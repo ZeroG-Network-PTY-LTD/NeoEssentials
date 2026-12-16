@@ -119,7 +119,7 @@ public class HologramManager {
         for (JsonObject obj : store.getAll(COLLECTION).values()) {
             HologramData d = fromJson(obj);
             // Init transient / collection fields that JSON leaves null when absent.
-            if (d.entityUUIDs == null) d.entityUUIDs = new ArrayList<>();
+            if (d.entities == null) d.entities = new ArrayList<>();
             if (d.lines == null)       d.lines       = new CopyOnWriteArrayList<>();
             for (HologramLine line : d.lines) {
                 if (line.frames == null) line.frames = new CopyOnWriteArrayList<>();
