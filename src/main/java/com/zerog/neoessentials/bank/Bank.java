@@ -13,10 +13,12 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -52,6 +54,8 @@ public final class Bank implements AutoCloseable {
     private final ConcurrentHashMap<Holding, Long> balances;
     private final List<BankListener> listeners = new CopyOnWriteArrayList<>();
     private final ScheduledExecutorService syncer;
+    /** Transactions undone since this bank started, so {@link #reverse} can check under the lock without reading the ledger. */
+    private final Set<Long> reversed = new HashSet<>();
     private long lastSeq;
     /** A transaction the ledger may or may not have saved. No payments until that's known. */
     private Transaction inDoubt;
@@ -99,6 +103,9 @@ public final class Bank implements AutoCloseable {
     public List<Transaction> history(AccountId account, int limit) throws IOException {
         return limit > 0 ? ledger.history(account, limit) : List.of();
     }
+
+    /** The newest transaction this bank knows. */
+    public synchronized long lastSeq() { return lastSeq; }
 
     /** The balances and the transaction they are current to, as of one moment. */
     public synchronized Ledger.State snapshot() {
@@ -159,31 +166,31 @@ public final class Bank implements AutoCloseable {
     /**
      * Undoes a transaction by paying everything back. It follows the normal rules, so it is rejected
      * if someone has already spent the money. Reads storage, so keep it off the server thread.
+     *
+     * <p>The ledger is read without holding the bank's lock, so payments go on meanwhile. An undo
+     * that lands after that read is caught by {@link #reversed}: every transaction reaches
+     * {@link #apply} before this bank can append after it.
      */
-    public synchronized PaymentResult reverse(long seq, String by) throws IOException {
+    public PaymentResult reverse(long seq, String by) throws IOException {
+        long known;
+        synchronized (this) { known = lastSeq; }
         Transaction[] original = new Transaction[1];
-        if (seq >= 1 && seq <= lastSeq) {
+        boolean[] undoneBefore = {false};
+        if (seq >= 1 && seq <= known) {
             ledger.scan(tx -> {
+                if (tx.reverses() == seq) undoneBefore[0] = true;
                 if (tx.seq() == seq) original[0] = tx;
-                return tx.seq() > seq;
+                return !undoneBefore[0] && tx.seq() > seq;
             });
         }
+        if (undoneBefore[0]) return new Rejected(Reason.ALREADY_REVERSED, null);
         if (original[0] == null) return new Rejected(Reason.NO_SUCH_TRANSACTION, null);
         Map<Holding, Long> changes = new LinkedHashMap<>();
         for (Posting p : original[0].postings()) changes.put(p.holding(), Math.negateExact(p.change()));
-        return commit(() -> {
-            boolean[] already = {false};
-            try {
-                ledger.scan(tx -> {
-                    if (tx.reverses() == seq) already[0] = true;
-                    return !already[0] && tx.seq() > seq;
-                });
-            } catch (IOException e) {
-                LOGGER.error("Could not read the ledger to check for an earlier undo of #{}", seq, e);
-                return new Rejected(Reason.STORAGE_FAILED, null);
-            }
-            return already[0] ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes);
-        }, "reversal", by, "Undo of #" + seq, seq, changes);
+        synchronized (this) {
+            return commit(() -> reversed.contains(seq) ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes),
+                "reversal", by, "Undo of #" + seq, seq, changes);
+        }
     }
 
     /**
@@ -288,6 +295,7 @@ public final class Bank implements AutoCloseable {
 
     private void apply(Transaction tx) {
         lastSeq = tx.seq();
+        if (tx.reverses() != 0) reversed.add(tx.reverses());
         for (Posting p : tx.postings()) balances.merge(p.holding(), p.change(), Math::addExact);
         tell(l -> l.committed(tx));
     }

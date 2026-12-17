@@ -19,9 +19,11 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -139,6 +141,72 @@ class BankTest {
             long second = ((Completed) bank.pay(pay(ALICE, BOB, 100))).transaction().seq();
             assertTrue(bank.pay(pay(BOB, AccountId.SERVER, 60)).ok());
             rejected(Reason.INSUFFICIENT_FUNDS, BOB, bank.reverse(second, "admin"));
+        }
+    }
+
+    /**
+     * A file ledger whose newest-first reading takes what is there, then waits for the test to let
+     * it go before handing it over, like a long read of a big ledger.
+     */
+    static final class SlowScans implements Ledger {
+        final FileLedger real;
+        final CountDownLatch scanning;
+        final CountDownLatch goOn = new CountDownLatch(1);
+        SlowScans(FileLedger real, int scans) { this.real = real; this.scanning = new CountDownLatch(scans); }
+        @Override public State load() throws IOException { return real.load(); }
+        @Override public void append(Transaction tx) throws IOException { real.append(tx); }
+        @Override public boolean checkpointDue() { return real.checkpointDue(); }
+        @Override public void checkpoint(State state) throws IOException { real.checkpoint(state); }
+        @Override public void readAfter(long seq, Predicate<Transaction> visitor) throws IOException { real.readAfter(seq, visitor); }
+        @Override public void close() throws IOException { real.close(); }
+        @Override public void scan(Predicate<Transaction> visitor) throws IOException {
+            List<Transaction> read = new ArrayList<>();
+            real.scan(read::add);
+            scanning.countDown();
+            try {
+                if (!goOn.await(30, TimeUnit.SECONDS)) throw new IOException("the test never let the scan go on");
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+            for (Transaction tx : read) if (!visitor.test(tx)) return;
+        }
+    }
+
+    @Test void paymentsDoNotWaitWhileAnUndoReadsTheLedger() throws Exception {
+        SlowScans ledger = new SlowScans(new FileLedger(dir), 1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (Bank bank = withAliceAndBob(bank(ledger))) {
+            long first = ((Completed) bank.pay(pay(ALICE, BOB, 100))).transaction().seq();
+            Future<PaymentResult> undo = pool.submit(() -> bank.reverse(first, "admin"));
+            assertTrue(ledger.scanning.await(10, TimeUnit.SECONDS));
+            // The undo is reading the ledger. A payment on another thread must not wait for it.
+            Future<PaymentResult> payment = pool.submit(() -> bank.pay(pay(ALICE, BOB, 5)));
+            assertTrue(payment.get(5, TimeUnit.SECONDS).ok());
+            ledger.goOn.countDown();
+            assertTrue(undo.get(10, TimeUnit.SECONDS).ok());
+            assertEquals(10_000 - 5, balance(bank, ALICE));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void twoUndosOfOneTransactionReadingTheLedgerTogetherPayBackOnce() throws Exception {
+        SlowScans ledger = new SlowScans(new FileLedger(dir), 2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (Bank bank = withAliceAndBob(bank(ledger))) {
+            long first = ((Completed) bank.pay(pay(ALICE, BOB, 100))).transaction().seq();
+            Future<PaymentResult> one = pool.submit(() -> bank.reverse(first, "admin"));
+            Future<PaymentResult> two = pool.submit(() -> bank.reverse(first, "admin"));
+            // Both have read a ledger without an undo in it.
+            assertTrue(ledger.scanning.await(10, TimeUnit.SECONDS));
+            ledger.goOn.countDown();
+            List<PaymentResult> results = List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS));
+            assertEquals(1, results.stream().filter(PaymentResult::ok).count(), results.toString());
+            assertTrue(results.contains(new Rejected(Reason.ALREADY_REVERSED, null)), results.toString());
+            assertEquals(10_000, balance(bank, ALICE));
+            assertEquals(0, balance(bank, BOB));
+        } finally {
+            pool.shutdownNow();
         }
     }
 
