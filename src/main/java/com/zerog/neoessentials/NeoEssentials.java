@@ -298,9 +298,9 @@ public class NeoEssentials {
             // Initialize Auction House system
             try {
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "⚙ Initializing Auction House system...");
-                com.zerog.neoessentials.auctionhouse.AuctionHouseManager.getInstance()
-                        .initialize(event.getServer());
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Auction House initialized successfully");
+                com.zerog.neoessentials.auctionhouse.AuctionHouse.start(event.getServer());
+                NeoLog.info(LOGGER, LogCategory.GENERAL, com.zerog.neoessentials.auctionhouse.AuctionHouse.get() != null
+                    ? "✓ Auction House initialized successfully" : "✗ Auction House is off: see the line above");
             } catch (Exception e) {
                 LOGGER.error("✗ Auction House failed to initialize: {}", e.getMessage(), e);
             }
@@ -386,13 +386,8 @@ public class NeoEssentials {
         public static void onServerStarted(ServerStartedEvent event) {
             NeoLog.info(LOGGER, LogCategory.GENERAL, "Server started - initializing chat system...");
 
-            // Set server reference for Auction House component serialiser (registry ops)
-            try {
-                com.zerog.neoessentials.auctionhouse.AuctionHouseManager.getInstance()
-                        .setServer(event.getServer());
-            } catch (Exception e) {
-                LOGGER.error("Failed to set AuctionHouse server reference", e);
-            }
+            // Kits, crates and shops read saved item components through this (registry ops).
+            com.zerog.neoessentials.auctionhouse.AuctionComponentSerializer.setServer(event.getServer());
 
             // KitManager.initialize() ran during RegisterCommandsEvent, before the component
             // serializer's server reference above was set — any kit item with saved
@@ -548,7 +543,7 @@ public class NeoEssentials {
             // Shutdown Auction House system
             try {
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Auction House system...");
-                com.zerog.neoessentials.auctionhouse.AuctionHouseManager.getInstance().shutdown();
+                com.zerog.neoessentials.auctionhouse.AuctionHouse.stop();
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Auction House system shutdown.");
             } catch (Exception e) {
                 LOGGER.error("Failed to shutdown Auction House system", e);
