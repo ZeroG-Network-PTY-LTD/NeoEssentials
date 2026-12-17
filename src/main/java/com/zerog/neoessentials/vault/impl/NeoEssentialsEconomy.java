@@ -22,11 +22,8 @@ public class NeoEssentialsEconomy extends VaultEconomy {
     @Override public String format(double amount) {
         Economy e = Economy.get();
         if (e == null) return Economy.symbol() + String.format(java.util.Locale.ROOT, "%,.2f", amount);
-        try {
-            return e.format(Amounts.fromApi(amount, e.currency()));
-        } catch (ArithmeticException tooLarge) {
-            return e.currency().symbol() + amount;
-        }
+        java.util.OptionalLong units = Amounts.fromApi(amount, e.currency());
+        return units.isPresent() ? e.format(units.getAsLong()) : e.currency().symbol() + amount;
     }
 
     @Override public String currencyNameSingular() {
@@ -63,7 +60,7 @@ public class NeoEssentialsEconomy extends VaultEconomy {
         if (e == null) return fail(amount, playerId, "The economy is off");
         if (amount < 0) return fail(amount, playerId, "Cannot withdraw a negative amount");
         long units = units(e, amount);
-        if (units < 0) return fail(amount, playerId, "Amount too large");
+        if (units < 0) return fail(amount, playerId, "Not a number or too large");
         if (units == 0) return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
         return answer(e.charge(playerId, units, "vault.withdraw", BY, ""), amount, playerId);
     }
@@ -73,7 +70,7 @@ public class NeoEssentialsEconomy extends VaultEconomy {
         if (e == null) return fail(amount, playerId, "The economy is off");
         if (amount < 0) return fail(amount, playerId, "Cannot deposit a negative amount");
         long units = units(e, amount);
-        if (units < 0) return fail(amount, playerId, "Amount too large");
+        if (units < 0) return fail(amount, playerId, "Not a number or too large");
         if (!e.ensureAccount(playerId, BY)) return fail(amount, playerId, "Could not open an account");
         if (units == 0) return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
         return answer(e.payOut(playerId, units, "vault.deposit", BY, ""), amount, playerId);
@@ -87,12 +84,9 @@ public class NeoEssentialsEconomy extends VaultEconomy {
         return fail(amount, playerId, ((PaymentResult.Rejected) result).why().name().toLowerCase().replace('_', ' '));
     }
 
+    /** The amount in units, or -1 if it is not a number or too large. */
     private static long units(Economy e, double amount) {
-        try {
-            return Amounts.fromApi(amount, e.currency());
-        } catch (ArithmeticException tooLarge) {
-            return -1;
-        }
+        return Amounts.fromApi(amount, e.currency()).orElse(-1);
     }
 
     private EconomyResponse fail(double amount, UUID playerId, String message) {

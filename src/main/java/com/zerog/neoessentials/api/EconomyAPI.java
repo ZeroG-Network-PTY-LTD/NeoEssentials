@@ -64,8 +64,17 @@ public class EconomyAPI {
     }
 
     /**
-     * A player's newest transactions as text, newest first, then what the old economy kept.
-     * Reads storage, so don't call it on the server thread.
+     * A player's newest transactions (up to 50) as text, newest first, then what the old economy
+     * kept.
+     *
+     * <p>Since the bank rewrite this reads the ledger (files or MySQL), where before it was a list
+     * in memory. For a player with few transactions it can read the whole ledger, so call it off
+     * the server thread and come back with the result, for example:
+     * <pre>{@code
+     * CompletableFuture.supplyAsync(() -> EconomyAPI.getTransactionHistory(uuid))
+     *     .thenAcceptAsync(lines -> showTheGui(player, lines), server);
+     * }</pre>
+     * Safe to call from any thread. Returns an empty list while the economy is off.
      */
     public static List<String> getTransactionHistory(UUID player) {
         Economy e = Economy.get();

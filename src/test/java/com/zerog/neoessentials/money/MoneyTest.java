@@ -49,8 +49,17 @@ class MoneyTest {
     }
 
     @Test void apiAmountsRoundHalfUp() {
-        assertEquals(1001, Amounts.fromApi(10.005, COINS));
-        assertEquals(1000, Amounts.fromApi(10.004, COINS));
+        assertEquals(OptionalLong.of(1001), Amounts.fromApi(10.005, COINS));
+        assertEquals(OptionalLong.of(1000), Amounts.fromApi(10.004, COINS));
+        assertEquals(OptionalLong.of(0), Amounts.fromApi(0, COINS));
+    }
+
+    /** Before, an amount too large for the bank became 0, and setting a balance to it wiped the money. */
+    @Test void apiAmountsThatCanNotBeUsedAreRefusedNotZero() {
+        assertTrue(Amounts.fromApi(1e20, COINS).isEmpty(), "too large for a long in cents");
+        assertTrue(Amounts.fromApi(-1e20, COINS).isEmpty());
+        assertTrue(Amounts.fromApi(Double.NaN, COINS).isEmpty());
+        assertTrue(Amounts.fromApi(Double.POSITIVE_INFINITY, COINS).isEmpty());
     }
 
     @Test void onlyOfflinePlayersWithKnownOldActivityAndMoneyAreClosed() {

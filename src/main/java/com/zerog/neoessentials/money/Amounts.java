@@ -46,8 +46,17 @@ public final class Amounts {
         return currency.toUnits(total.setScale(currency.decimals(), RoundingMode.DOWN));
     }
 
-    /** A double from an outside API, rounded half up to the currency (as the old economy did). */
-    public static long fromApi(double amount, Currency currency) {
-        return currency.toUnits(BigDecimal.valueOf(amount).setScale(currency.decimals(), RoundingMode.HALF_UP));
+    /**
+     * A double from an outside API, rounded half up to the currency (as the old economy did).
+     * Empty if it is not a number, infinite or too large, so a caller refuses it instead of
+     * using some other amount.
+     */
+    public static OptionalLong fromApi(double amount, Currency currency) {
+        if (Double.isNaN(amount) || Double.isInfinite(amount)) return OptionalLong.empty();
+        try {
+            return OptionalLong.of(currency.toUnits(BigDecimal.valueOf(amount).setScale(currency.decimals(), RoundingMode.HALF_UP)));
+        } catch (ArithmeticException tooLarge) {
+            return OptionalLong.empty();
+        }
     }
 }

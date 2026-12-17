@@ -26,20 +26,25 @@ public final class BankEconomyService implements EconomyService {
 
     @Override public boolean deposit(UUID playerId, double amount) {
         Economy e = Economy.get();
-        if (e == null || amount <= 0) return false;
-        return units(e, amount) > 0 && e.ensureAccount(playerId, BY) && e.payOut(playerId, units(e, amount), "api.deposit", BY, "").ok();
+        if (e == null) return false;
+        long units = units(e, amount);
+        return units > 0 && e.ensureAccount(playerId, BY) && e.payOut(playerId, units, "api.deposit", BY, "").ok();
     }
 
     @Override public boolean withdraw(UUID playerId, double amount) {
         Economy e = Economy.get();
-        if (e == null || amount <= 0 || units(e, amount) <= 0) return false;
-        return e.charge(playerId, units(e, amount), "api.withdraw", BY, "").ok();
+        if (e == null) return false;
+        long units = units(e, amount);
+        return units > 0 && e.charge(playerId, units, "api.withdraw", BY, "").ok();
     }
 
+    /** Refused (false, nothing changed) for an amount below zero, not a number, or too large. */
     @Override public boolean setBalance(UUID playerId, double amount) {
         Economy e = Economy.get();
-        if (e == null || amount < 0 || !e.ensureAccount(playerId, BY)) return false;
-        return e.setBalance(playerId, units(e, amount), "api.set", BY, "").map(PaymentResult::ok).orElse(true);
+        if (e == null || amount < 0) return false;
+        long units = units(e, amount);
+        if (units < 0 || !e.ensureAccount(playerId, BY)) return false;
+        return e.setBalance(playerId, units, "api.set", BY, "").map(PaymentResult::ok).orElse(true);
     }
 
     @Override public boolean resetBalance(UUID playerId) {
@@ -75,21 +80,16 @@ public final class BankEconomyService implements EconomyService {
     @Override public String format(double amount) {
         Economy e = Economy.get();
         if (e == null) return String.format("%s%.2f", Economy.symbol(), amount);
-        try {
-            return e.format(Amounts.fromApi(amount, e.currency()));
-        } catch (ArithmeticException tooLarge) {
-            return e.currency().symbol() + amount;
-        }
+        OptionalLong units = Amounts.fromApi(amount, e.currency());
+        return units.isPresent() ? e.format(units.getAsLong()) : e.currency().symbol() + amount;
     }
 
     @Override public String getCurrencySymbol() { return Economy.symbol(); }
 
+    /** The amount in units, or -1 if it can't be used: below zero, not a number, or too large. */
     private static long units(Economy e, double amount) {
-        try {
-            return Amounts.fromApi(amount, e.currency());
-        } catch (ArithmeticException tooLarge) {
-            LOGGER.warn("Economy API amount {} is too large", amount);
-            return 0;
-        }
+        OptionalLong units = Amounts.fromApi(amount, e.currency());
+        if (units.isEmpty()) LOGGER.warn("Economy API amount {} is not a number or too large, refused", amount);
+        return units.orElse(-1);
     }
 }
