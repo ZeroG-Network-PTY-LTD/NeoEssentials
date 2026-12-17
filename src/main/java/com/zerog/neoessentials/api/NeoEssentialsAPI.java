@@ -35,6 +35,7 @@ import com.zerog.neoessentials.api.permissions.PermissionsServiceImpl;
  * PlaceholderAPI.registerExpansion(new MyModExpansion());
  * }</pre>
  */
+@SuppressWarnings("deprecation") // EconomyService, kept for mods that still use it
 public class NeoEssentialsAPI {
     public static final String API_VERSION = "1.2.0";
 
@@ -56,7 +57,9 @@ public class NeoEssentialsAPI {
      * EconomyService eco = NeoEssentialsAPI.getEconomyService();
      * </pre>
      * @return the singleton EconomyService instance
+     * @deprecated Use {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}. This keeps working.
      */
+    @Deprecated(since = "economy API 1.0.0")
     public static EconomyService getEconomyService() {
         return NeoEssentialsManager.getInstance().getEconomyService();
     }

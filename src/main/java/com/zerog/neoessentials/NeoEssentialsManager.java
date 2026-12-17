@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Thread-safe singleton manager for NeoEssentials services and player data.
  */
+@SuppressWarnings("deprecation") // EconomyService, kept for mods that still use it
 public class NeoEssentialsManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeoEssentialsManager.class);
 

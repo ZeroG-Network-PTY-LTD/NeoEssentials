@@ -20,7 +20,11 @@ import java.util.UUID;
  *     if (event.getTransactionType() == ShopTransactionEvent.Type.BUY) { ... }
  * }
  * }</pre>
+ *
+ * @deprecated Listen to {@link com.zerog.neoessentials.api.economy.shop.ShopTradeEvent.Post}, which
+ * also has the item, the shop's kind and the bank transaction. This still fires.
  */
+@Deprecated(since = "economy API 1.0.0")
 public class ShopTransactionEvent extends Event {
 
     public enum Type { BUY, SELL }

@@ -205,6 +205,20 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - Closing the opening screen early hands the reward over at once.
 - New: an optional `money` field on rewards, paid through the bank.
 
+### API for other mods
+
+- New: a public economy API in `com.zerog.neoessentials.api.economy` with its own jar
+  (`./gradlew publishApiPublicationToMavenLocal`), events before and after payments, shop, auction
+  and crate events, item price sources and crate reward types. See `docs/economy-api.md`.
+- The old `EconomyAPI`, `EconomyService` and economy and shop events still work and are deprecated.
+- A mod's payment reason is `modid:path`; the records file it under `reasons/mod-<modid>/`.
+- A cancelled payment (by the new or an old event) is written to the records as refused, with the
+  listener's message in the note.
+- The leaderboard refresh after a payment now runs after the payment on the server thread instead of
+  inside it.
+- New translation keys for trades cancelled by another mod: `commands.neoessentials.shop.trade_cancelled`,
+  `commands.neoessentials.ah.cancelled_by_mod`, `commands.neoessentials.crate.open_cancelled`.
+
 ### Languages
 
 New translation keys are only in `en_us.json`. Other languages show the English text for them.
@@ -218,3 +232,5 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
 - Hoppers can still move items into and out of shop chests.
+- The economy API events in a running game: they are unit tested on a separate event bus, not with
+  real players, shops, lots or crates.

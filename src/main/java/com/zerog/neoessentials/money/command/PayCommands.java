@@ -23,6 +23,7 @@ import java.util.OptionalLong;
  * {@code /pay} ({@code /p}) and {@code /paytoggle}. {@code /pt} belongs to {@code /powertool}: both
  * used to claim it, which left it running the powertool with the paytoggle permission check.
  */
+@SuppressWarnings("deprecation") // EconomyTransactionEvent still fires for old listeners
 final class PayCommands {
     private PayCommands() {}
 

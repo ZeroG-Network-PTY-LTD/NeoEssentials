@@ -18,17 +18,25 @@ import java.util.UUID;
  * Public API for other mods to use the NeoEssentials economy. Every change is a payment in the
  * bank, to or from the server account, so it shows in the records. Call the changing methods on
  * the server thread. While the economy is off, balances read as zero and changes return false.
+ *
+ * @deprecated Use {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}, which
+ * says why a payment was refused and records the mod's own reason. Each method here names its
+ * replacement. This class keeps working; see {@code docs/economy-api.md} for how long.
  */
+@Deprecated(since = "economy API 1.0.0")
 public class EconomyAPI {
     private static final Logger LOGGER = LoggerFactory.getLogger(EconomyAPI.class);
     private static final String BY = "api";
 
-    /** A player's balance; zero if they have no account. Never creates one. */
+    /**
+     * A player's balance; zero if they have no account. Never creates one.
+     * New: {@code NeoEssentialsEconomy.api().balance(uuid).orElse(BigDecimal.ZERO)}.
+     */
     public static BigDecimal getBalance(UUID player) {
         return Economy.balanceOrZero(player);
     }
 
-    /** Sets a player's balance with one payment to or from the server. Ignored if not possible. */
+    /** Sets a player's balance with one payment to or from the server. Ignored if not possible. No new equivalent: features never set balances. */
     public static void setBalance(UUID player, BigDecimal amount) {
         Economy e = Economy.get();
         long units = units(e, amount);
@@ -38,21 +46,21 @@ public class EconomyAPI {
         });
     }
 
-    /** Pays money from the server to a player, opening their account if needed. */
+    /** Pays money from the server to a player, opening their account if needed. New: {@code payNow(PaymentRequest.give(...))}. */
     public static boolean deposit(UUID player, BigDecimal amount) {
         Economy e = Economy.get();
         long units = units(e, amount);
         return e != null && units > 0 && e.ensureAccount(player, BY) && e.payOut(player, units, "api.deposit", BY, "").ok();
     }
 
-    /** Takes money from a player to the server. False if they don't have enough. */
+    /** Takes money from a player to the server. False if they don't have enough. New: {@code payNow(PaymentRequest.charge(...))}. */
     public static boolean withdraw(UUID player, BigDecimal amount) {
         Economy e = Economy.get();
         long units = units(e, amount);
         return e != null && units > 0 && e.charge(player, units, "api.withdraw", BY, "").ok();
     }
 
-    /** Whether a player accepts payments from other players ({@code /paytoggle}). */
+    /** Whether a player accepts payments from other players ({@code /paytoggle}). New: {@code acceptsPayments(uuid)}. */
     public static boolean isPayToggled(UUID player) {
         Economy e = Economy.get();
         return e == null || e.payToggles().accepts(player);
@@ -75,6 +83,7 @@ public class EconomyAPI {
      *     .thenAcceptAsync(lines -> showTheGui(player, lines), server);
      * }</pre>
      * Safe to call from any thread. Returns an empty list while the economy is off.
+     * New: {@code history(uuid, 50)}, which reads off the server thread by itself.
      */
     public static List<String> getTransactionHistory(UUID player) {
         Economy e = Economy.get();
@@ -89,7 +98,10 @@ public class EconomyAPI {
         return lines;
     }
 
-    /** Pays another player, with the configured pay tax going to the tax account. */
+    /**
+     * Pays another player, with the configured pay tax going to the tax account. New: {@code
+     * PaymentRequest.transfer(...)} without tax, or a builder with a second move to {@code AccountRef.tax()}.
+     */
     public static boolean payPlayer(UUID sender, UUID receiver, BigDecimal amount) {
         Economy e = Economy.get();
         return e != null && payPlayer(sender, receiver, amount, e.settings().pay().taxPercent());

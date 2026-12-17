@@ -541,6 +541,60 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
 
+// The public economy API as its own jar, for other mods to compile against (compileOnly; the
+// classes themselves ship inside the mod jar). Only com.zerog.neoessentials.api.economy, at its own
+// version economy_api_version. Publish it locally with ./gradlew publishApiPublicationToMavenLocal.
+// JitPack can't build Minecraft code, so jitpack.yml stays vault-api only.
+def apiIncludes = ['com/zerog/neoessentials/api/economy/**']
+def economyApiVersion = project.property('economy_api_version')
+
+def apiJar = tasks.register('apiJar', Jar) {
+    group = 'build'
+    description = 'The public economy API classes, for other mods to compile against'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    from(sourceSets.main.output.classesDirs) { include apiIncludes }
+}
+
+def apiSourcesJar = tasks.register('apiSourcesJar', Jar) {
+    group = 'build'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    archiveClassifier = 'sources'
+    from(sourceSets.main.allJava) { include apiIncludes }
+}
+
+def apiJavadoc = tasks.register('apiJavadoc', Javadoc) {
+    group = 'documentation'
+    description = 'Javadoc of the public economy API'
+    source = sourceSets.main.allJava.matching { include apiIncludes }
+    // The entry point names the internal class that implements the API, so the mod's own classes are on the path.
+    classpath = sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+    destinationDir = layout.buildDirectory.dir('docs/api-javadoc').get().asFile
+    title = "NeoEssentials economy API ${economyApiVersion}"
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:all,-missing', '-quiet')
+}
+
+def apiJavadocJar = tasks.register('apiJavadocJar', Jar) {
+    group = 'build'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    archiveClassifier = 'javadoc'
+    from(apiJavadoc)
+}
+
+tasks.named('assemble') { dependsOn apiJar, apiSourcesJar, apiJavadocJar }
+
+publishing.publications.register('api', MavenPublication) {
+    groupId = mod_group_id
+    artifactId = 'neoessentials-api'
+    version = economyApiVersion
+    artifact apiJar
+    artifact apiSourcesJar
+    artifact apiJavadocJar
+}
+
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
 idea {
     module {

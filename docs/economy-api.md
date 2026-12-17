@@ -1,0 +1,151 @@
+# NeoEssentials economy API
+
+For mods that read balances, take or give money, react to trades, or add item prices and crate
+rewards. Version 1.0.0, in the package `com.zerog.neoessentials.api.economy`. The Javadoc of that
+package has the same guide; every class has its own Javadoc.
+
+## Getting the jar
+
+The API has its own jar, `com.zerog.neoessentials:neoessentials-api`, with its own version (1.0.0).
+It is not on a public Maven repository yet. Build it from this repository:
+
+```
+./gradlew publishApiPublicationToMavenLocal
+```
+
+and use it from your mod's `build.gradle`:
+
+```groovy
+repositories { mavenLocal() }
+dependencies {
+    compileOnly "com.zerog.neoessentials:neoessentials-api:1.0.0"
+}
+```
+
+`compileOnly`: the classes come with the NeoEssentials mod jar at run time. Sources and Javadoc jars
+are published next to it.
+
+In `neoforge.mods.toml`, make NeoEssentials optional:
+
+```toml
+[[dependencies.mymod]]
+    modId = "neoessentials"
+    type = "optional"
+    versionRange = "[1.0.9,)"
+    ordering = "AFTER"
+    side = "BOTH"
+```
+
+Keep every use of the API in one class of your own (for example `NeoEssentialsCompat`) and only call
+it after `ModList.get().isLoaded("neoessentials")`. Then the JVM never loads the API classes when
+NeoEssentials is missing.
+
+## Versions
+
+`NeoEssentialsEconomy.API_VERSION` is the version you compiled against; `runtimeApiVersion()` is the
+installed one. Minor versions only add things. Before using something added after 1.0, check
+`NeoEssentialsEconomy.isAtLeast(1, minor)`. A new major version may break things and will be
+announced.
+
+## Reading
+
+```java
+EconomyApi economy = NeoEssentialsEconomy.api();   // never null, the same object for the whole game
+if (!economy.isAvailable()) { /* economy.unavailableReason() says why */ }
+Optional<BigDecimal> balance = economy.balance(player.getUUID());   // empty without an account
+String text = economy.format(new BigDecimal("12.5"));               // "$12.50"
+```
+
+Balances and currencies are read from memory and work on any thread. Reading never opens an
+account. `history(uuid, limit)` and `transaction(number)` read storage on a NeoEssentials thread and
+return a `CompletableFuture`; come back to the server thread with `thenAcceptAsync(x, server)`.
+
+## Paying
+
+```java
+PaymentReason reward = PaymentReason.of("mymod", "quest.reward");
+PaymentResult result = economy.payNow(PaymentRequest.give(reward, player.getUUID(), new BigDecimal("25")));
+switch (result) {
+    case PaymentResult.Completed done -> giveTheQuestItem();
+    case PaymentResult.Refused no -> player.sendSystemMessage(Component.literal(no.message()));
+    case PaymentResult.Unconfirmed unsure -> { }   // hand over nothing; the bank sorts it out
+}
+```
+
+- `payNow` is for the server thread. `pay` works from any thread and completes on the server thread.
+- `give` pays from the server account and opens the player's account if needed. `charge` pays to
+  the server account. `transfer` pays between players. `PaymentRequest.builder` makes a payment of
+  up to 32 moves, such as a price with tax: all moves happen or none.
+- The reason is `yourmodid:some.path`. The namespace `neoessentials` is NeoEssentials' own. The
+  reason shows in the readable records, which file your payments under `reasons/mod-yourmodid/`.
+- `causedBy(uuid)` records the player who caused the payment; without it, your mod id is recorded.
+- Amounts are never rounded. Too many decimals is refused with `INVALID_AMOUNT`.
+- A refused payment changed nothing. `Refused.refusal()` says why (`INSUFFICIENT_FUNDS`,
+  `NO_ACCOUNT`, `ABOVE_MAXIMUM`, `CANCELLED`, `ECONOMY_OFF`, ...), `account()` which account if
+  one is to blame, and `message()` is text you may show.
+- Order for a sale: check your goods, pay, and only after `Completed` hand them over. To undo,
+  pay the other way with a note.
+- Don't pay from inside a `PaymentAttemptEvent` listener: that throws.
+
+## Events
+
+All on `NeoForge.EVENT_BUS`, on the server thread.
+
+| Event | When | Can cancel |
+| --- | --- | --- |
+| `event.PaymentAttemptEvent` | Before every payment made on the server thread | Yes; nothing changes, the refusal is recorded |
+| `event.TransactionCommittedEvent` | After every transaction, once, in ledger order, also from other servers on a shared MySQL ledger (`origin()`) | No |
+| `event.EconomyStateEvent.Started` / `.Stopping` | The economy started or reloaded / is stopping | No |
+| `event.RegisterEconomyExtensionsEvent` | Once per server start | No |
+| `shop.ShopTradeEvent.Pre` / `.Post` | Before / after a sign shop, admin shop or NPC trade | `Pre` |
+| `auction.AuctionEvent.Listing` / `.Listed` | Before / after a lot is listed | `Listing` |
+| `auction.AuctionEvent.Buying` / `.Sold` | Before / after a lot is bought | `Buying` |
+| `auction.AuctionEvent.Cancelled` / `.Expired` | A lot was taken off sale | No |
+| `crate.CrateEvent.Open` / `.KeyUsed` / `.RewardGiven` | Before opening / key spent / reward handed over | `Open` |
+
+A listener that throws in a cancellable event cancels it. A listener that throws in an after-event
+is logged; the change stands. After-events never undo anything: to make up for something, make a
+new payment. A payment inside a `TransactionCommittedEvent` listener is told after the current one,
+not in the middle of it.
+
+Payments made off the server thread (Vault, the old API) don't fire `PaymentAttemptEvent`, as
+listeners expect the server thread. They still fire the old deposit and withdraw events.
+
+## Item prices and crate rewards
+
+```java
+@SubscribeEvent
+static void register(RegisterEconomyExtensionsEvent event) {
+    event.registerPriceSource("mymod:market", 10, (one, seller) -> Optional.ofNullable(market.price(one)));
+    event.registerCrateRewardType("mymod:xp_levels", (player, config, context) -> {
+        player.giveExperienceLevels(config.get("levels").getAsInt());
+        return new GiveResult.Given(config.get("levels").getAsInt() + " levels");
+    });
+}
+```
+
+- Price sources are asked from the highest priority down; the first price above zero wins. The worth
+  table is at priority 0 and comes before other sources at 0. A source that throws is skipped.
+- A crate reward type is used in `crates.json` as `"custom": [ { "type": "mymod:xp_levels", "levels": 5 } ]`.
+  Crates with an unknown type or a part `validate` refuses are left out at load, with the reason in
+  the log. `Later` is owed and given at the next join; `Failed` is not tried again and shows in the
+  crate journal.
+
+## From the old API
+
+The old classes keep working and are deprecated:
+
+| Old | New |
+| --- | --- |
+| `EconomyAPI.getBalance(uuid)`, `EconomyService.getBalance` | `api().balance(uuid)` |
+| `EconomyAPI.addBalance`, `EconomyService.deposit` | `payNow(PaymentRequest.give(...))` |
+| `EconomyAPI.removeBalance`, `EconomyService.withdraw` | `payNow(PaymentRequest.charge(...))` |
+| `EconomyAPI.pay`, `EconomyService.transfer` | `payNow(PaymentRequest.transfer(...))` |
+| `EconomyAPI.getTransactions` | `history(uuid, limit)` |
+| `setBalance`, `resetBalance`, `deleteAccount` | none: features don't set balances |
+| `EconomyDepositEvent`, `EconomyWithdrawEvent` | `PaymentAttemptEvent` |
+| `EconomyTransactionEvent` | `TransactionCommittedEvent` with reason `neoessentials:pay` |
+| `ShopTransactionEvent` | `ShopTradeEvent.Post` |
+
+The old API's payments are recorded with the reasons `api.*` as before. The Vault-style API
+(`vault-api`) and the shop economy adapters are unchanged.

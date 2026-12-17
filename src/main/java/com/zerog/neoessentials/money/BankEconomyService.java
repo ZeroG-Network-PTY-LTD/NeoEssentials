@@ -15,6 +15,7 @@ import java.util.UUID;
  * bank. Deposits and withdrawals are payments from and to the server account, recorded with the
  * reason {@code api.*}. Everything answers false or zero while the economy is off.
  */
+@SuppressWarnings("deprecation") // the old interface, kept working for mods that still use it
 public final class BankEconomyService implements EconomyService {
     private static final Logger LOGGER = LoggerFactory.getLogger(BankEconomyService.class);
     private static final String BY = "api";
