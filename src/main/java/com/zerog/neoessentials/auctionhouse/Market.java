@@ -30,6 +30,11 @@ public final class Market {
     private final TreeMap<Long, Lot> lots = new TreeMap<>();
     /** The {@link #generation} of each lot's last change made here. */
     private final Map<Long, Long> changedHere = new HashMap<>();
+    /**
+     * When this server first saw each claim, by token. Claims are timed by this server's own clock,
+     * as another server's clock may be off.
+     */
+    private final Map<String, Instant> claimsSeen = new HashMap<>();
     private long generation;
 
     /** What a change came to. */
@@ -57,6 +62,7 @@ public final class Market {
         this.store = store;
         this.clock = clock;
         for (Lot lot : store.loadAll()) lots.put(lot.id(), lot);
+        noteClaims();
     }
 
     public Instant now() { return clock.instant(); }
@@ -93,9 +99,14 @@ public final class Market {
             .sorted(Comparator.comparing(Lot::ends)).toList();
     }
 
-    /** Lots that have been being bought since before {@code cutoff}: the buyer's payment needs settling from the ledger. */
+    /**
+     * Lots that this server has seen being bought since before {@code cutoff}: the buyer's payment
+     * needs settling from the ledger.
+     */
     public List<Lot> claimedBefore(Instant cutoff) {
-        return lots.values().stream().filter(l -> l.state() == State.BUYING && l.claim().time().isBefore(cutoff)).toList();
+        return lots.values().stream()
+            .filter(l -> l.state() == State.BUYING && claimsSeen.getOrDefault(l.claim().token(), Instant.MAX).isBefore(cutoff))
+            .toList();
     }
 
     public Optional<Problem> checkListing(UUID seller, long price, long minimum, long maximum, int maxListings) {
@@ -114,23 +125,28 @@ public final class Market {
         return stored;
     }
 
-    /** Reserves a lot for a buyer while they pay. */
-    public Change claim(long id, UUID buyer, String buyerName, String token) {
+    /**
+     * Reserves a lot for a buyer while they pay.
+     *
+     * @param afterSeq the newest bank transaction this server knows, see {@link Lot.Claim}
+     */
+    public Change claim(long id, UUID buyer, String buyerName, String token, long afterSeq) {
         Lot lot = lots.get(id);
         if (lot == null) return new Change.Refused(Why.NOT_FOUND);
         if (!lot.onSaleAt(now())) return new Change.Refused(Why.NOT_FOR_SALE);
         if (lot.seller().equals(buyer)) return new Change.Refused(Why.OWN_LISTING);
-        return save(lot, lot.claimedBy(new Lot.Claim(buyer, buyerName, token, now())));
+        return save(lot, lot.claimedBy(new Lot.Claim(buyer, buyerName, token, now(), afterSeq)));
     }
 
     /**
-     * After the buyer paid: the lot is handed out ({@code delivered}) or goes to the buyer's
-     * collection box. Only for the claim with this token.
+     * After the buyer paid: the lot goes to the buyer's collection box, from where {@link #collect}
+     * hands it out. Only for the claim with this token. Always the box first, so a change the
+     * database may or may not have saved leaves the item where the buyer can still get it.
      */
-    public Change sold(Lot claimed, boolean delivered) {
+    public Change sold(Lot claimed) {
         Lot lot = sameClaim(claimed);
         if (lot == null) return new Change.Refused(Why.CHANGED);
-        return save(lot, delivered ? lot.done() : lot.waitingFor(lot.claim().buyer(), "bought"));
+        return save(lot, lot.waitingFor(lot.claim().buyer(), "bought"));
     }
 
     /** The buyer did not pay: back on sale, or to the seller's box if its time ran out meanwhile. */
@@ -143,7 +159,7 @@ public final class Market {
 
     /** Settles a claim whose answer was lost, from whether its token is in the bank's ledger. */
     public Change settle(Lot claimed, boolean paid) {
-        return paid ? sold(claimed, false) : release(claimed);
+        return paid ? sold(claimed) : release(claimed);
     }
 
     /** The seller takes a listing back: handed out ({@code delivered}) or into their box. */
@@ -194,6 +210,18 @@ public final class Market {
         if (lot.state() == State.DONE) lots.remove(lot.id());
         else lots.put(lot.id(), lot);
         changedHere.put(lot.id(), ++generation);
+        noteClaims();
+    }
+
+    /** Starts the clock on claims seen for the first time, and forgets claims that are over. */
+    private void noteClaims() {
+        Set<String> current = new HashSet<>();
+        for (Lot lot : lots.values()) {
+            if (lot.state() != State.BUYING) continue;
+            current.add(lot.claim().token());
+            claimsSeen.putIfAbsent(lot.claim().token(), now());
+        }
+        claimsSeen.keySet().retainAll(current);
     }
 
     // Other servers
@@ -218,6 +246,7 @@ public final class Market {
             else if (mine == null || theirs.version() >= mine.version()) lots.put(id, theirs);
         }
         changedHere.values().removeIf(g -> g <= since);
+        noteClaims();
     }
 
     /** All lots this server knows, for tests and admin checks. */

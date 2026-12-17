@@ -78,7 +78,7 @@ class MarketTest {
     }
 
     Purchase buy(long id, UUID buyer, boolean fits) {
-        return Trades.buy(market, id, buyer, "buyer", COINS, settings, bank::pay, lot -> fits);
+        return Trades.buy(market, id, buyer, "buyer", COINS, settings, bank.lastSeq(), bank::pay, lot -> fits);
     }
 
     long balance(UUID player) { return bank.balance(AccountId.player(player), COINS).orElseThrow(); }
@@ -184,7 +184,7 @@ class MarketTest {
 
     @Test void aPaymentRefusedAfterTheEndSendsTheLotToTheSeller() throws IOException {
         Lot lot = list(ALICE, 500_000);
-        Change claim = market.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString());
+        Change claim = market.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString(), 0);
         Lot claimed = ((Change.Done) claim).after();
         clock.pass(Duration.ofDays(8));
         assertTrue(market.due().isEmpty(), "a lot being bought does not expire under the buyer");
@@ -198,7 +198,7 @@ class MarketTest {
     @Test void cancellingHandsBackOnlyToTheSellerAndNotWhileBeingBought() throws IOException {
         Lot lot = list(ALICE, 100);
         assertEquals(new Change.Refused(Why.NOT_YOURS), market.cancel(lot.id(), BOB, true));
-        market.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString());
+        market.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString(), 0);
         assertEquals(new Change.Refused(Why.NOT_FOR_SALE), market.cancel(lot.id(), ALICE, true));
         Lot other = list(ALICE, 100);
         assertInstanceOf(Change.Done.class, market.cancel(other.id(), ALICE, false));
@@ -216,7 +216,7 @@ class MarketTest {
         Lot second = list(ALICE, 10);
         assertEquals(Market.Problem.TOO_MANY_LISTINGS, market.checkListing(ALICE, 10, 1, 1000, 2).orElseThrow());
         assertTrue(market.checkListing(BOB, 10, 1, 1000, 2).isEmpty());
-        market.claim(second.id(), BOB, "bob", UUID.randomUUID().toString());
+        market.claim(second.id(), BOB, "bob", UUID.randomUUID().toString(), 0);
         assertEquals(2, market.listedBy(ALICE), "a lot being bought still counts");
         market.cancel(1, ALICE, false);
         assertTrue(market.checkListing(ALICE, 10, 1, 1000, 2).isEmpty(), "a lot in the box does not count");
@@ -228,7 +228,7 @@ class MarketTest {
 
     @Test void aCrashAfterThePaymentIsSettledFromTheLedgerIntoTheBuyersBox() throws IOException {
         Lot lot = list(ALICE, 3_000);
-        assertThrows(Crash.class, () -> Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, p -> {
+        assertThrows(Crash.class, () -> Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), p -> {
             bank.pay(p);
             throw new Crash();
         }, l -> true));
@@ -241,7 +241,7 @@ class MarketTest {
         clock.pass(Duration.ofMinutes(11));
         List<Lot> old = market.claimedBefore(clock.instant().minus(Duration.ofMinutes(10)));
         assertEquals(1, old.size());
-        Set<String> paid = Trades.paidTokens(bank::transactionsNewestFirst, claimed.claim().time().minus(Duration.ofMinutes(10)));
+        Set<String> paid = Trades.paidTokens(bank::transactionsNewestFirst, claimed.claim().afterSeq());
         assertEquals(Set.of(claimed.claim().token()), paid);
         Trades.settle(market, old, paid);
         Lot settled = market.waitingFor(BOB).get(0);
@@ -255,11 +255,11 @@ class MarketTest {
 
     @Test void aCrashBeforeThePaymentPutsTheLotBackOnSale() throws IOException {
         Lot lot = list(ALICE, 3_000);
-        assertThrows(Crash.class, () -> Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, p -> { throw new Crash(); }, l -> true));
+        assertThrows(Crash.class, () -> Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), p -> { throw new Crash(); }, l -> true));
         reopen();
         Lot claimed = market.lot(lot.id()).orElseThrow();
         clock.pass(Duration.ofMinutes(11));
-        Set<String> paid = Trades.paidTokens(bank::transactionsNewestFirst, claimed.claim().time().minus(Duration.ofMinutes(10)));
+        Set<String> paid = Trades.paidTokens(bank::transactionsNewestFirst, claimed.claim().afterSeq());
         assertTrue(paid.isEmpty());
         Trades.settle(market, List.of(claimed), paid);
         assertEquals(Lot.State.ACTIVE, market.lot(lot.id()).orElseThrow().state());
@@ -271,7 +271,7 @@ class MarketTest {
     @Test void anUnconfirmedPaymentKeepsTheLotReserved() throws IOException {
         Lot lot = list(ALICE, 3_000);
         Transaction pending = new Transaction(99, clock.instant(), "auction.buy", BOB.toString(), "", 0, List.of());
-        Purchase p = Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, x -> new PaymentResult.Unconfirmed(pending), l -> true);
+        Purchase p = Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), x -> new PaymentResult.Unconfirmed(pending), l -> true);
         assertEquals(Outcome.UNCONFIRMED, p.outcome());
         assertEquals(Lot.State.BUYING, market.lot(lot.id()).orElseThrow().state());
         assertEquals(Outcome.REFUSED, buy(lot.id(), CAROL, true).outcome());
@@ -298,17 +298,27 @@ class MarketTest {
 
     // Two servers sharing one store.
 
-    /** A store held in memory that two markets share, like two servers on one MySQL database. */
+    /**
+     * A store held in memory that two markets share, like two servers on one MySQL database. It can
+     * lose the answer to one change, as a database that stops answering while committing does.
+     */
     static final class SharedStore implements LotStore {
         final java.util.Map<Long, Lot> lots = new java.util.TreeMap<>();
         long nextId = 1;
+        /** The next change to this state gets no answer: {@link LotStore.InDoubt}. */
+        Lot.State loseAnswerTo;
+        /** Whether that change is saved all the same. */
+        boolean savedAnyway;
         @Override public synchronized List<Lot> loadAll() { return new ArrayList<>(lots.values().stream().filter(l -> l.state() != Lot.State.DONE).toList()); }
         @Override public synchronized Lot add(Lot lot) { Lot s = lot.withId(nextId++).withVersion(1); lots.put(s.id(), s); return s; }
-        @Override public synchronized java.util.Optional<Lot> change(Lot current, Lot next) {
+        @Override public synchronized java.util.Optional<Lot> change(Lot current, Lot next) throws IOException {
             Lot stored = lots.get(current.id());
             if (stored == null || stored.version() != current.version()) return java.util.Optional.empty();
             Lot changed = next.withVersion(current.version() + 1);
-            lots.put(changed.id(), changed);
+            boolean lost = next.state() == loseAnswerTo;
+            if (lost) loseAnswerTo = null;
+            if (!lost || savedAnyway) lots.put(changed.id(), changed);
+            if (lost) throw new LotStore.InDoubt("the database stopped answering", null);
             return java.util.Optional.of(changed);
         }
         @Override public boolean importOnce(String marker, List<Lot> l) { return false; }
@@ -322,8 +332,8 @@ class MarketTest {
         Lot lot = one.list(Lot.listing(ALICE, "a", DIAMONDS, "minecraft:diamond", 16, "Diamond", "coins", 1_000, clock.instant(), clock.instant().plusSeconds(600)));
         two.merge(shared.loadAll(), two.generation());
         assertEquals(1, two.forSale().size());
-        Purchase first = Trades.buy(one, lot.id(), BOB, "bob", COINS, settings, bank::pay, l -> true);
-        Purchase second = Trades.buy(two, lot.id(), CAROL, "carol", COINS, settings, bank::pay, l -> true);
+        Purchase first = Trades.buy(one, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), bank::pay, l -> true);
+        Purchase second = Trades.buy(two, lot.id(), CAROL, "carol", COINS, settings, bank.lastSeq(), bank::pay, l -> true);
         assertEquals(Outcome.PAID_DELIVER, first.outcome());
         assertEquals(Outcome.REFUSED, second.outcome());
         assertEquals(Why.CHANGED, second.why());
@@ -353,7 +363,7 @@ class MarketTest {
             UUID b = buyers.get(i);
             results.add(pool.submit(() -> {
                 start.await();
-                return Trades.buy(m, lot.id(), b, "b", COINS, settings, bank::pay, l -> true);
+                return Trades.buy(m, lot.id(), b, "b", COINS, settings, bank.lastSeq(), bank::pay, l -> true);
             }));
         }
         start.countDown();
@@ -366,13 +376,88 @@ class MarketTest {
         assertEquals(100, spent);
     }
 
+    /** The sale is saved, but its answer is lost. The buyer paid, so the item must not be lost with it. */
+    @Test void aSaleSavedWithoutAnAnswerWaitsInTheBuyersBox() throws IOException {
+        SharedStore shared = new SharedStore();
+        Market one = new Market(shared, clock);
+        Lot lot = one.list(Lot.listing(ALICE, "a", DIAMONDS, "minecraft:diamond", 16, "Diamond", "coins", 1_000, clock.instant(), clock.instant().plusSeconds(600)));
+        shared.loseAnswerTo = Lot.State.WAITING;
+        shared.savedAnyway = true;
+        Purchase p = Trades.buy(one, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), bank::pay, l -> true);
+        assertEquals(Outcome.PAID_UNSETTLED, p.outcome());
+        assertEquals(99_000, balance(BOB));
+        Lot stored = shared.lots.get(lot.id());
+        assertEquals(Lot.State.WAITING, stored.state(), "in the box, where the buyer can still get it");
+        assertEquals(BOB, stored.holder());
+        one.merge(shared.loadAll(), one.generation());
+        assertEquals(1, one.waitingFor(BOB).size());
+        assertInstanceOf(Change.Done.class, one.collect(lot.id(), BOB));
+        assertEquals(new Change.Refused(Why.NOT_FOUND), one.collect(lot.id(), BOB), "collected once");
+    }
+
+    @Test void aHandOutWithoutAnAnswerIsReportedAndNeverGivenTwice() throws IOException {
+        for (boolean saved : new boolean[]{true, false}) {
+            SharedStore shared = new SharedStore();
+            Market one = new Market(shared, clock);
+            Lot lot = one.list(Lot.listing(ALICE, "a", DIAMONDS, "minecraft:diamond", 16, "Diamond", "coins", 1_000, clock.instant(), clock.instant().plusSeconds(600)));
+            shared.loseAnswerTo = Lot.State.DONE;
+            shared.savedAnyway = saved;
+            Purchase p = Trades.buy(one, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), bank::pay, l -> true);
+            assertEquals(Outcome.PAID_HANDOUT_UNKNOWN, p.outcome(), "saved: " + saved);
+            one.merge(shared.loadAll(), one.generation());
+            if (saved) {
+                assertTrue(one.waitingFor(BOB).isEmpty(), "the database handed it out: an admin gives it, as the log says");
+            } else {
+                assertInstanceOf(Change.Done.class, one.collect(lot.id(), BOB), "still in the box");
+            }
+            assertTrue(one.waitingFor(BOB).isEmpty());
+        }
+        assertEquals(100_000 - 2_000, balance(BOB), "paid once per purchase");
+    }
+
+    /** Servers sharing a ledger stamp times with their own clocks, so times in the ledger can go backwards. */
+    @Test void aPaymentIsFoundEvenAfterANewerTransactionWithAnOlderTime() throws IOException {
+        Lot lot = list(ALICE, 3_000);
+        assertThrows(Crash.class, () -> Trades.buy(market, lot.id(), BOB, "bob", COINS, settings, bank.lastSeq(), p -> {
+            bank.pay(p);
+            throw new Crash();
+        }, l -> true));
+        // Another server, its clock 25 minutes behind, makes a payment after the buyer's.
+        clock.pass(Duration.ofMinutes(-25));
+        assertTrue(bank.pay(com.zerog.neoessentials.bank.Payment.of("pay", "other").move(AccountId.player(CAROL), AccountId.player(ALICE), COINS, 1)).ok());
+        clock.pass(Duration.ofMinutes(25));
+        reopen();
+        clock.pass(Duration.ofMinutes(11));
+        List<Lot> old = market.claimedBefore(clock.instant().minus(Duration.ofMinutes(10)));
+        assertEquals(1, old.size());
+        Set<String> paid = Trades.paidTokens(bank::transactionsNewestFirst, Trades.oldestAfterSeq(old));
+        assertEquals(Set.of(old.get(0).claim().token()), paid);
+        Trades.settle(market, old, paid);
+        assertEquals(1, market.waitingFor(BOB).size(), "the buyer paid and gets the item");
+        assertTrue(market.forSale().isEmpty(), "not back on sale");
+    }
+
+    @Test void aClaimIsTimedByThisServersClock() throws IOException {
+        SharedStore shared = new SharedStore();
+        TestClock behind = new TestClock();
+        behind.pass(Duration.ofHours(-1));
+        Market slow = new Market(shared, behind), here = new Market(shared, clock);
+        Lot lot = slow.list(Lot.listing(ALICE, "a", DIAMONDS, "minecraft:diamond", 16, "Diamond", "coins", 1_000, behind.instant(), behind.instant().plusSeconds(7_200)));
+        assertInstanceOf(Change.Done.class, slow.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString(), bank.lastSeq()));
+        here.merge(shared.loadAll(), here.generation());
+        assertTrue(here.claimedBefore(clock.instant().minus(Duration.ofMinutes(10))).isEmpty(),
+            "the claim says it is an hour old, but this server has only just seen it");
+        clock.pass(Duration.ofMinutes(11));
+        assertEquals(1, here.claimedBefore(clock.instant().minus(Duration.ofMinutes(10))).size());
+    }
+
     @Test void mergeKeepsWhatThisServerChangedAfterTheReadStarted() throws IOException {
         SharedStore shared = new SharedStore();
         Market one = new Market(shared, clock);
         Lot lot = one.list(Lot.listing(ALICE, "a", DIAMONDS, "minecraft:diamond", 16, "Diamond", "coins", 1_000, clock.instant(), clock.instant().plusSeconds(600)));
         long since = one.generation();
         List<Lot> staleRead = shared.loadAll();
-        one.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString());
+        one.claim(lot.id(), BOB, "bob", UUID.randomUUID().toString(), 0);
         one.merge(staleRead, since);
         assertEquals(Lot.State.BUYING, one.lot(lot.id()).orElseThrow().state(), "the older read does not undo the claim");
         one.merge(shared.loadAll(), one.generation());

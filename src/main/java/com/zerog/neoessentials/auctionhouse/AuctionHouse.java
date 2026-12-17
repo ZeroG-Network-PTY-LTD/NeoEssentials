@@ -53,8 +53,9 @@ public final class AuctionHouse {
     static final Path OLD_SETTINGS = Paths.get("config", "auctionhouse.json");
     static final Path FOLDER = ResourceUtil.getDataPath("auction");
     /**
-     * A claim is settled from the ledger only once it is this old. By then a payment for it has
-     * either reached the ledger or never will: the bank gives up waiting for a database after seconds.
+     * A claim is settled from the ledger only once this server has seen it for this long. By then a
+     * payment for it has either reached the ledger or never will: the bank gives up waiting for a
+     * database after seconds.
      */
     static final Duration SETTLE_AFTER = Duration.ofMinutes(10);
 
@@ -255,9 +256,9 @@ public final class AuctionHouse {
         Instant cutoff = market.now().minus(SETTLE_AFTER);
         List<Lot> old = market.claimedBefore(cutoff);
         if (old.isEmpty()) return;
-        Instant from = old.stream().map(l -> l.claim().time()).min(Instant::compareTo).orElse(cutoff).minus(SETTLE_AFTER);
+        long afterSeq = Trades.oldestAfterSeq(old);
         settling = true;
-        economy.read(() -> Trades.paidTokens(economy::transactionsNewestFirst, from), paid -> {
+        economy.read(() -> Trades.paidTokens(economy::transactionsNewestFirst, afterSeq), paid -> {
             settling = false;
             if (running != this) return;
             for (Lot lot : old) {
@@ -372,7 +373,7 @@ public final class AuctionHouse {
         }
         economy.ensureAccount(seen.seller(), buyer.getUUID().toString());
         Trades.Purchase p = Trades.buy(market, id, buyer.getUUID(), buyer.getGameProfile().getName(), currency, settings,
-            economy::pay, lot -> Goods.fits(buyer.getInventory(), stack));
+            economy.lastTransaction(), economy::pay, lot -> Goods.fits(buyer.getInventory(), stack));
         Lot lot = p.lot() != null ? p.lot() : seen;
         String what = AuctionLog.describe(lot, currency);
         String buyerText = AuctionLog.who(buyer.getGameProfile().getName(), buyer.getUUID());
@@ -409,9 +410,18 @@ public final class AuctionHouse {
                 tellSeller(lot, buyer, currency, p.tax());
             }
             case PAID_UNSETTLED -> {
-                log.write("problem", what + ": " + buyerText + " paid" + tx + " but the sale could not be saved. It is settled from the ledger into the buyer's box within "
-                    + SETTLE_AFTER.toMinutes() + " minutes", lot.seller(), buyer.getUUID());
+                log.write("problem", what + ": " + buyerText + " paid" + tx + " but the sale could not be saved. The item reaches the buyer's box"
+                    + " by itself, at the latest when the claim is settled from the ledger " + SETTLE_AFTER.toMinutes() + " minutes from now",
+                    lot.seller(), buyer.getUUID());
                 buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.paid_unsettled"));
+            }
+            case PAID_HANDOUT_UNKNOWN -> {
+                log.write("problem", what + ": " + sellerText + " to " + buyerText + tax + tx + ", recorded in the buyer's box, but the database did not"
+                    + " answer when it was taken out, so nothing was handed over. If it is not in the buyer's box (/ah expired) after a restart,"
+                    + " the database saved the hand-out: give the item by hand", lot.seller(), buyer.getUUID());
+                buyer.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.purchased", stack.getHoverName().getString(), currency.format(lot.price())));
+                buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.waiting_in_box"));
+                tellSeller(lot, buyer, currency, p.tax());
             }
         }
     }

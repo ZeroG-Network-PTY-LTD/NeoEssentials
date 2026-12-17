@@ -276,6 +276,9 @@ public final class Economy {
         return lines;
     }
 
+    /** The newest transaction the bank knows. A payment made after this call gets a higher number. */
+    public long lastTransaction() { return bank.lastSeq(); }
+
     /** All transactions, newest first, until the visitor returns false. For features that settle their own records. */
     public void transactionsNewestFirst(java.util.function.Predicate<Transaction> visitor) throws IOException {
         bank.transactionsNewestFirst(visitor);

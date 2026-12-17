@@ -37,8 +37,14 @@ public record Lot(long id, long version, State state, UUID seller, String seller
         DONE
     }
 
-    /** @param token random, put in the payment note so the bank's ledger shows whether this buyer paid */
-    public record Claim(UUID buyer, String buyerName, String token, Instant time) {}
+    /**
+     * @param token    random, put in the payment note so the bank's ledger shows whether this buyer paid
+     * @param afterSeq the newest bank transaction the claiming server knew when the claim was made,
+     *                 so the payment, if any, comes after it; 0 if unknown, then the whole ledger is read
+     */
+    public record Claim(UUID buyer, String buyerName, String token, Instant time, long afterSeq) {
+        public Claim(UUID buyer, String buyerName, String token, Instant time) { this(buyer, buyerName, token, time, 0); }
+    }
 
     public Lot {
         Objects.requireNonNull(state);
@@ -90,6 +96,7 @@ public record Lot(long id, long version, State state, UUID seller, String seller
             c.addProperty("buyerName", claim.buyerName());
             c.addProperty("token", claim.token());
             c.addProperty("time", claim.time().toString());
+            c.addProperty("afterSeq", claim.afterSeq());
             o.add("claim", c);
         }
         if (oldKey != null) o.addProperty("oldKey", oldKey);
@@ -101,7 +108,8 @@ public record Lot(long id, long version, State state, UUID seller, String seller
         if (o.has("claim")) {
             JsonObject c = o.getAsJsonObject("claim");
             claim = new Claim(UUID.fromString(c.get("buyer").getAsString()), c.get("buyerName").getAsString(),
-                c.get("token").getAsString(), Instant.parse(c.get("time").getAsString()));
+                c.get("token").getAsString(), Instant.parse(c.get("time").getAsString()),
+                c.has("afterSeq") ? c.get("afterSeq").getAsLong() : 0);
         }
         return new Lot(o.get("id").getAsLong(), o.get("version").getAsLong(), State.valueOf(o.get("state").getAsString()),
             UUID.fromString(o.get("seller").getAsString()), o.get("sellerName").getAsString(),

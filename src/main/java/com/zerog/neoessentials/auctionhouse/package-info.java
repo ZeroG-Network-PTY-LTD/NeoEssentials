@@ -20,17 +20,19 @@
  *
  * <h2>Order of a hand-over</h2>
  * All on the server thread, in one go: check, save the change of the lot, then move the item and
- * save the player's file right away ({@code PlayerListSaver}), so a crash can't roll the
+ * save the player's file right away ({@code util.SaveNow}), so a crash can't roll the
  * inventory back behind the lot records. Listing: save the lot, then take the item. Handing out:
  * save the lot, then give the item.
  *
  * <h2>Buying</h2>
  * {@link com.zerog.neoessentials.auctionhouse.Trades#buy}: reserve the lot (a claim with a random
- * token), one bank payment with every move (price less tax to the seller, tax to the tax account,
- * reason {@code auction.buy}, the token at the start of the note), then record the sale. If the
- * server stops in between or the bank can't confirm the payment, the lot stays reserved; ten
- * minutes after the claim, whichever server sees it reads the bank's ledger for the token and
- * either gives the lot to the buyer's box or puts it back on sale.
+ * token and the bank's newest transaction number), one bank payment with every move (price less
+ * tax to the seller, tax to the tax account, reason {@code auction.buy}, the token at the start of
+ * the note), then record the sale into the buyer's box, and take it out of the box for the buyer
+ * if it fits. If the server stops in between or the bank can't confirm the payment, the lot stays
+ * reserved; once a server has seen the claim for ten minutes, it reads the bank's ledger after
+ * that transaction number for the token and either gives the lot to the buyer's box or puts it
+ * back on sale.
  *
  * <h2>Old data</h2>
  * At the first start with the economy on, the old {@code auction_listings} and
