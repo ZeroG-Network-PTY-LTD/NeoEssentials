@@ -9,6 +9,7 @@
     "commands.neoessentials.balance.player_not_found":  "Игрок не найден.",
     "commands.neoessentials.baltop.header":  "§6══════ §eТоп балансов §7(Стр. §f{0}§7/§f{1}§7, обновлено §f{2}§7 сек. назад) §6══════",
     "commands.neoessentials.baltop.empty":  "§eДанные экономики пока отсутствуют.",
+    "commands.neoessentials.baltop.refreshing":  "§7(Таблица лидеров пересчитывается...)",
     "commands.neoessentials.eco.disabled":  "§cЭкономическая система в данный момент отключена.",
     "commands.neoessentials.eco.give":  "§aВыдано §f{0}§a игроку §f{1}§a.",
     "commands.neoessentials.eco.give_failed":  "§cНе удалось выдать §f{0}§c игроку §f{1}§c (достигнут максимальный баланс?).",

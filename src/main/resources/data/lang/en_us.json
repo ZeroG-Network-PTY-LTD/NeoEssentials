@@ -6,6 +6,8 @@
     "commands.neoessentials.balance.player_not_found":  "Player not found.",
     "commands.neoessentials.baltop.header":  "§6══════ §eTop Balances §7(Page §f{0}§7/§f{1}§7, updated §f{2}s§7 ago) §6══════",
     "commands.neoessentials.baltop.empty":  "§eNo economy data available yet.",
+    "commands.neoessentials.baltop.building":  "§7Building the balance leaderboard for the first time, try again in a moment.",
+    "commands.neoessentials.baltop.refreshing":  "§7(Leaderboard is being recalculated...)",
     "commands.neoessentials.eco.disabled":  "§cThe economy system is currently disabled.",
     "commands.neoessentials.eco.give":  "§aGave §f{0}{2}§a to §f{1}§a.",
     "commands.neoessentials.eco.give_failed":  "§cFailed to give §f{0}§f money to §f{1}§c (max balance reached?).",

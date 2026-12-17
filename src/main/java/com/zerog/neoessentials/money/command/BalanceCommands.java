@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** {@code /balance} ({@code /bal}, {@code /money}) and {@code /baltop} ({@code /balancetop}, {@code /btop}). */
 final class BalanceCommands {
@@ -24,6 +26,7 @@ final class BalanceCommands {
     private record Entry(UUID player, String name, long units) {}
     private record Ranking(List<Entry> entries, long total, long madeAt, Economy economy, long changes) {}
     private static volatile Ranking ranking;
+    private static final AtomicBoolean building = new AtomicBoolean();
 
     private BalanceCommands() {}
 
@@ -86,7 +89,14 @@ final class BalanceCommands {
     private static int baltop(CommandSourceStack source, int page) {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
-        Ranking r = ranking(economy);
+        Ranking r = ranking;
+        if (r == null || r.economy() != economy) {
+            rebuild(economy);
+            source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.building"), false);
+            return 1;
+        }
+        boolean current = r.changes() == economy.changes() && System.currentTimeMillis() - r.madeAt() < CACHE_MILLIS;
+        if (!current) rebuild(economy);
         if (r.entries().isEmpty()) {
             source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.empty"), false);
             return 1;
@@ -103,18 +113,33 @@ final class BalanceCommands {
                 Talk.plain(economy, e.units()), symbol), false);
         }
         source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.total", Talk.plain(economy, r.total()), symbol), false);
+        if (!current) source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.refreshing"), false);
         return 1;
     }
 
     /**
-     * Made again after any transaction, or after a minute for permission changes. Players with
-     * {@code neoessentials.economy.baltop.exempt} are left out.
+     * Makes the ranking again off the server thread, at most one at a time: the exempt check can
+     * load every offline player from the permission plugin (LuckPerms reads its storage for each).
+     * The list shown meanwhile is the last one, with its age in the header.
+     */
+    private static void rebuild(Economy economy) {
+        if (!building.compareAndSet(false, true)) return;
+        try {
+            economy.read(() -> ranking(economy), made -> {
+                ranking = made;
+                building.set(false);
+            }, failed -> building.set(false));
+        } catch (RejectedExecutionException stopped) {
+            building.set(false);
+        }
+    }
+
+    /**
+     * Players with {@code neoessentials.economy.baltop.exempt} are left out. Made again after any
+     * transaction, or after a minute for permission changes.
      */
     private static Ranking ranking(Economy economy) {
-        Ranking r = ranking;
-        long now = System.currentTimeMillis();
         long changes = economy.changes();
-        if (r != null && r.economy() == economy && r.changes() == changes && now - r.madeAt() < CACHE_MILLIS) return r;
         List<Entry> entries = new ArrayList<>();
         long total = 0;
         for (Map.Entry<UUID, Long> e : economy.playerBalances().entrySet()) {
@@ -123,7 +148,6 @@ final class BalanceCommands {
             total += e.getValue();
         }
         entries.sort((a, b) -> Long.compare(b.units(), a.units()));
-        ranking = r = new Ranking(List.copyOf(entries), total, now, economy, changes);
-        return r;
+        return new Ranking(List.copyOf(entries), total, System.currentTimeMillis(), economy, changes);
     }
 }
