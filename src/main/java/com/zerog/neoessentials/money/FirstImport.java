@@ -128,7 +128,8 @@ final class FirstImport {
         String totals = "Economy import: the old balances of " + old.units().size() + " players add up to " + oldTotal.toPlainString()
             + "; the bank " + (imported ? "received " + currency.toAmount(newTotal).toPlainString()
             + " (difference " + oldTotal.subtract(currency.toAmount(newTotal)).toPlainString() + " from rounding to "
-            + currency.decimals() + " decimals)" : "already had transactions, so nothing was imported")
+            + currency.decimals() + " decimals)"
+            : old.units().isEmpty() ? "had nothing to import" : "already had transactions, so nothing was imported")
             + ". " + problems.size() + " records could not be read.";
         LOGGER.info(totals);
         records.admin(totals);
