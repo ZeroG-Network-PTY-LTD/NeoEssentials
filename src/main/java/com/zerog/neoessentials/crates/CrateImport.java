@@ -28,9 +28,11 @@ import java.util.UUID;
  * and only reads: the old records stay as they are, as the backup.
  *
  * <p>Keys and blocks are each one journal line, so a crash can't import half of them. A part
- * counts as done once its {@code import} line is in the journal. Servers that share a MySQL
- * DataStore also share a marker in {@code crate_imports}: only the first one imports, so keys are
- * not handed out once per server.
+ * counts as done once its {@code import} line is in the journal. Every server has its own journal,
+ * so on servers that share a MySQL DataStore each one imports the blocks and the history, which
+ * the old code read from the shared store on every server. The keys are the exception: they are
+ * goods, so only the first server imports them, and a marker in {@code crate_imports} tells the
+ * others. Otherwise each server would hand the same keys out again.
  *
  * <p>Each part writes a report to {@code imports/}, listing what was brought over and every
  * record that could not be read.
@@ -58,7 +60,7 @@ public final class CrateImport {
     public static void run(DataStore store, CrateBook book, Journal journal, Path reports, Clock clock) throws IOException {
         CrateImport i = new CrateImport(store, book, journal, reports, clock);
         String source = "the DataStore (" + store.getClass().getSimpleName() + ")";
-        if (i.due("keys")) {
+        if (i.due("keys", true)) {
             Found<Map<UUID, Map<String, Integer>>> keys = OldCrateData.keys(store.getAll(OldCrateData.KEYS));
             JsonObject data = new JsonObject();
             keys.values().forEach((player, crates) -> {
@@ -66,9 +68,9 @@ public final class CrateImport {
                 crates.forEach(mine::addProperty);
                 data.add(player.toString(), mine);
             });
-            i.done("keys", source + ", " + OldCrateData.KEYS, keys, data);
+            i.done("keys", source + ", " + OldCrateData.KEYS, keys, data, true);
         }
-        if (i.due("blocks")) {
+        if (i.due("blocks", false)) {
             Found<Map<String, Placement>> blocks = OldCrateData.blocks(store.getAll(OldCrateData.BLOCKS), store.getAll(OldCrateData.HOLOGRAMS));
             JsonObject data = new JsonObject();
             blocks.values().forEach((pos, p) -> {
@@ -77,9 +79,9 @@ public final class CrateImport {
                 o.addProperty("hologram", p.hologram());
                 data.add(pos, o);
             });
-            i.done("blocks", source + ", " + OldCrateData.BLOCKS + " and " + OldCrateData.HOLOGRAMS, blocks, data);
+            i.done("blocks", source + ", " + OldCrateData.BLOCKS + " and " + OldCrateData.HOLOGRAMS, blocks, data, false);
         }
-        if (i.due("history")) {
+        if (i.due("history", false)) {
             Found<List<OldOpening>> history = OldCrateData.history(store.getAll(OldCrateData.HISTORY));
             for (OldOpening o : history.values()) {
                 if (book.state().hasOldHistory(o.key())) continue;
@@ -91,13 +93,14 @@ public final class CrateImport {
                 f.put("at", o.time().toString());
                 journal.write("history.old", f);
             }
-            i.done("history", source + ", " + OldCrateData.HISTORY, history, null);
+            i.done("history", source + ", " + OldCrateData.HISTORY, history, null, false);
         }
     }
 
-    /** Not done here, and not done by another server sharing the DataStore. */
-    private boolean due(String part) throws IOException {
+    /** Not done here and, for a {@code shared} part, not done by another server sharing the DataStore. */
+    private boolean due(String part, boolean shared) throws IOException {
         if (book.state().imported(part)) return false;
+        if (!shared) return true;
         JsonObject marker = store.get(MARKERS, part);
         if (marker == null) return true;
         Map<String, String> f = new LinkedHashMap<>();
@@ -108,7 +111,7 @@ public final class CrateImport {
         return false;
     }
 
-    private void done(String part, String source, Found<?> found, JsonObject data) throws IOException {
+    private void done(String part, String source, Found<?> found, JsonObject data, boolean shared) throws IOException {
         Path report = report(part, source, found);
         Map<String, String> f = new LinkedHashMap<>();
         f.put("part", part);
@@ -118,10 +121,12 @@ public final class CrateImport {
         f.put("report", report == null ? "could not be written" : reports.getParent().relativize(report).toString().replace('\\', '/'));
         if (data != null) f.put("data", data.toString());
         journal.write("import", f);
-        JsonObject marker = new JsonObject();
-        marker.addProperty("time", clock.instant().toString());
-        marker.addProperty("records", found.lines().size());
-        if (!store.put(MARKERS, part, marker)) LOGGER.error("Could not save the shared crate import marker for {}", part);
+        if (shared) {
+            JsonObject marker = new JsonObject();
+            marker.addProperty("time", clock.instant().toString());
+            marker.addProperty("records", found.lines().size());
+            if (!store.put(MARKERS, part, marker)) LOGGER.error("Could not save the shared crate import marker for {}", part);
+        }
         LOGGER.info("Crate import of {}: {} brought over, {} could not be read{}", part, found.lines().size(), found.problems().size(),
             found.problems().isEmpty() ? "" : " (listed in " + report + ")");
     }

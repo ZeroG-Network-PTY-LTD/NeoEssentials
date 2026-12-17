@@ -155,13 +155,21 @@ class CrateImportTest {
         assertTrue(history.contains("Could not be read, NOT brought over: 1"), history);
     }
 
-    @Test void serversSharingADataStoreImportTheKeysOnlyOnce() throws IOException {
+    @Test void serversSharingADataStoreImportTheKeysOnlyOnceButEachGetsTheBlocks() throws IOException {
         writeOldData();
         start(dir.resolve("server1/crates"));
         CrateState second = start(dir.resolve("server2/crates"));
         assertEquals(0, second.keys(ALICE, "vote"), "the second server must not hand the same keys out again");
         assertTrue(second.imported("keys"));
         assertTrue(journalLines(dir.resolve("server2/crates")).stream().anyMatch(l -> l.contains("already imported by a server sharing this DataStore")));
+        // Each server keeps its crate blocks in its own journal, as the old code read them from the shared store on each.
+        assertEquals(new CrateState.Block("common", "crate_common"), second.block("minecraft:overworld@10,64,-3"));
+        assertEquals(2, second.blocks().size());
+        assertEquals(2, journalLines(dir.resolve("server2/crates")).stream().filter(l -> l.contains("history.old")).count());
+        // And a third start of the second server brings nothing in twice.
+        CrateState again = start(dir.resolve("server2/crates"));
+        assertEquals(2, again.blocks().size());
+        assertEquals(2, journalLines(dir.resolve("server2/crates")).stream().filter(l -> l.contains("history.old")).count());
     }
 
     @Test void aServerWithoutOldDataStartsEmpty() throws IOException {
