@@ -1,77 +1,161 @@
 package com.zerog.neoessentials.crates;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.world.item.ItemStack;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.random.RandomGenerator;
 
-/** A crate's full definition — display name, key item, animation style, and reward pool. */
-public class CrateDefinition {
-    public String id;
-    /** The crate's visual identity — hologram line and GUI titles, which can render
-     *  {@code {animation:NAME}}/gradients/rainbow live or per-render. Not used directly for
-     *  chat messages or the key item's name; see {@link #getChatDisplayName()} and
-     *  {@link #getCrateKeyDisplayName()}. */
-    public String displayName;
-    /** Optional plain/static name for chat and command-feedback messages (no_keys,
-     *  reward-added, the "won a rare reward" broadcast, etc.) — chat can't animate, so reusing
-     *  an animated {@link #displayName} there just flashes whatever single frame happened to be
-     *  current, on every message. Falls back to {@link #displayName} if not set. */
-    public String chatDisplayName;
-    /** Optional override for the physical key item's display name. Falls back to
-     *  {@code "&6" + displayName + " Key"} if not set. */
-    public String crateKeyDisplayName;
-    /** Cosmetic only — which vanilla block type a physical instance of this crate uses. */
-    public String block = "minecraft:chest";
-    public CrateAnimation animation = CrateAnimation.SEQUENTIAL;
-    /** The item shown/given as this crate's key (see {@link CrateManager#buildKeyItem}). */
-    public ItemStack keyItem = new ItemStack(net.minecraft.world.item.Items.TRIPWIRE_HOOK);
-    public List<CrateReward> rewards = new ArrayList<>();
+/**
+ * One crate from {@code crates.json}. Items stay JSON here ({@code {item, count, components}},
+ * the format the old code wrote), and become item stacks only where the game needs them, so this
+ * class works without Minecraft and saves back what it read.
+ *
+ * @param json the crate's own object in crates.json; admin commands change a copy and save it
+ *             back, so fields this class doesn't know are kept
+ */
+public record CrateDefinition(String id, String displayName, String chatDisplayName, String crateKeyDisplayName, String block,
+                              Animation animation, JsonObject keyItem, List<Reward> rewards, JsonObject json) {
 
-    /** @return {@link #chatDisplayName} if set, otherwise {@link #displayName}. */
-    public String getChatDisplayName() {
-        return (chatDisplayName != null && !chatDisplayName.isEmpty()) ? chatDisplayName : displayName;
-    }
+    /** How the opening screen reveals the reward. It never changes which reward is won. */
+    public enum Animation {
+        /** A strip of rewards that scrolls and slows down onto the won one. */
+        ROULETTE,
+        /** A few quick flickers before settling. */
+        SEQUENTIAL,
+        /** No animation. */
+        INSTANT;
 
-    /** @return {@link #crateKeyDisplayName} if set, otherwise {@code "&6" + displayName + " Key"}. */
-    public String getCrateKeyDisplayName() {
-        return (crateKeyDisplayName != null && !crateKeyDisplayName.isEmpty())
-            ? crateKeyDisplayName : "&6" + displayName + " Key";
-    }
-
-    public JsonObject toJson() {
-        JsonObject json = new JsonObject();
-        json.addProperty("displayName", displayName);
-        if (chatDisplayName != null) json.addProperty("chatDisplayName", chatDisplayName);
-        if (crateKeyDisplayName != null) json.addProperty("crateKeyDisplayName", crateKeyDisplayName);
-        json.addProperty("block", block);
-        json.addProperty("animation", animation.name().toLowerCase());
-        json.add("keyItem", CrateItemSerializer.serialize(keyItem));
-        JsonArray rewardsArray = new JsonArray();
-        for (CrateReward reward : rewards) rewardsArray.add(reward.toJson());
-        json.add("rewards", rewardsArray);
-        return json;
-    }
-
-    public static CrateDefinition fromJson(String id, JsonObject json) {
-        CrateDefinition def = new CrateDefinition();
-        def.id = id;
-        def.displayName = json.has("displayName") ? json.get("displayName").getAsString() : id;
-        def.chatDisplayName = json.has("chatDisplayName") ? json.get("chatDisplayName").getAsString() : null;
-        def.crateKeyDisplayName = json.has("crateKeyDisplayName") ? json.get("crateKeyDisplayName").getAsString() : null;
-        def.block = json.has("block") ? json.get("block").getAsString() : "minecraft:chest";
-        def.animation = CrateAnimation.parse(json.has("animation") ? json.get("animation").getAsString() : null);
-        if (json.has("keyItem")) {
-            ItemStack key = CrateItemSerializer.deserialize(json.getAsJsonObject("keyItem"));
-            if (!key.isEmpty()) def.keyItem = key;
-        }
-        if (json.has("rewards")) {
-            for (var el : json.getAsJsonArray("rewards")) {
-                def.rewards.add(CrateReward.fromJson(el.getAsJsonObject()));
+        /** Unknown or missing values mean {@code SEQUENTIAL}, as before. */
+        public static Animation parse(String value) {
+            if (value == null) return SEQUENTIAL;
+            try {
+                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                return SEQUENTIAL;
             }
         }
-        return def;
+    }
+
+    /**
+     * One possible reward. Weights are relative; a weight of zero or less is never won.
+     *
+     * @param item  the item JSON, empty for none
+     * @param money an amount of the main currency, paid through the bank, or null for none. New:
+     *              the old crates could only pay money through a command
+     */
+    public record Reward(String id, double weight, JsonObject item, BigDecimal money, List<String> commands,
+                         boolean broadcastRare, String broadcastMessage, JsonObject json) {
+        public boolean hasItem() { return item.has("item"); }
+
+        /** @param fallbackId the id when the reward has none */
+        public static Reward fromJson(JsonObject json, String fallbackId) {
+            String id = json.has("id") ? json.get("id").getAsString() : fallbackId;
+            BigDecimal money = null;
+            if (json.has("money")) {
+                money = json.get("money").getAsBigDecimal();
+                if (money.signum() <= 0) throw new IllegalArgumentException("reward " + id + ": money must be above zero");
+            }
+            List<String> commands = new ArrayList<>();
+            if (json.has("commands")) for (JsonElement c : json.getAsJsonArray("commands")) commands.add(c.getAsString());
+            return new Reward(id, json.has("weight") ? json.get("weight").getAsDouble() : 1.0,
+                json.has("item") && json.get("item").isJsonObject() ? json.getAsJsonObject("item").deepCopy() : new JsonObject(),
+                money, List.copyOf(commands),
+                json.has("broadcastRare") && json.get("broadcastRare").getAsBoolean(),
+                json.has("broadcastMessage") ? json.get("broadcastMessage").getAsString() : "",
+                json.deepCopy());
+        }
+
+        /** The reward as configured, with its id, so a won reward is handed over exactly as it was won. */
+        public JsonObject toJson() {
+            JsonObject copy = json.deepCopy();
+            copy.addProperty("id", id);
+            return copy;
+        }
+    }
+
+    public CrateDefinition {
+        rewards = List.copyOf(rewards);
+    }
+
+    /**
+     * Reads one crate. Rewards without an id get one from their position ({@code reward1}, ...),
+     * so the same file always gives the same ids; the old code made up a random one at every load.
+     *
+     * @throws RuntimeException if the crate can't be used; the message says why
+     */
+    public static CrateDefinition fromJson(String id, JsonObject json) {
+        List<Reward> rewards = new ArrayList<>();
+        if (json.has("rewards")) {
+            JsonArray array = json.getAsJsonArray("rewards");
+            for (int i = 0; i < array.size(); i++) rewards.add(Reward.fromJson(array.get(i).getAsJsonObject(), "reward" + (i + 1)));
+        }
+        JsonObject key = json.has("keyItem") && json.get("keyItem").isJsonObject() && json.getAsJsonObject("keyItem").has("item")
+            ? json.getAsJsonObject("keyItem").deepCopy() : defaultKey();
+        return new CrateDefinition(CrateState.id(id), text(json, "displayName", id), text(json, "chatDisplayName", null),
+            text(json, "crateKeyDisplayName", null), text(json, "block", "minecraft:chest"),
+            Animation.parse(text(json, "animation", null)), key, rewards, json.deepCopy());
+    }
+
+    /** All crates in a crates.json, by lowercase id. A crate that can't be read is left out and listed in {@code problems}. */
+    public static Map<String, CrateDefinition> all(JsonObject root, List<String> problems) {
+        Map<String, CrateDefinition> crates = new LinkedHashMap<>();
+        if (!root.has("crates")) return crates;
+        for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("crates").entrySet()) {
+            try {
+                crates.put(CrateState.id(e.getKey()), fromJson(e.getKey(), e.getValue().getAsJsonObject()));
+            } catch (RuntimeException ex) {
+                problems.add("crate '" + e.getKey() + "': " + ex.getMessage());
+            }
+        }
+        return crates;
+    }
+
+    private static JsonObject defaultKey() {
+        JsonObject key = new JsonObject();
+        key.addProperty("item", "minecraft:tripwire_hook");
+        key.addProperty("count", 1);
+        return key;
+    }
+
+    private static String text(JsonObject json, String key, String fallback) {
+        return json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsString() : fallback;
+    }
+
+    /** The name for chat, which can't animate. */
+    public String chatName() { return chatDisplayName != null && !chatDisplayName.isEmpty() ? chatDisplayName : displayName; }
+
+    /** The name of the physical key item. */
+    public String keyName() { return crateKeyDisplayName != null && !crateKeyDisplayName.isEmpty() ? crateKeyDisplayName : "&6" + displayName + " Key"; }
+
+    public boolean canBeWon() { return rewards.stream().anyMatch(r -> r.weight() > 0); }
+
+    /** Picks a reward by weight, or null if none can be won. */
+    public Reward pick(RandomGenerator random) {
+        double total = 0;
+        for (Reward r : rewards) if (r.weight() > 0) total += r.weight();
+        if (total <= 0) return null;
+        double roll = random.nextDouble() * total;
+        Reward last = null;
+        for (Reward r : rewards) {
+            if (r.weight() <= 0) continue;
+            last = r;
+            roll -= r.weight();
+            if (roll < 0) return r;
+        }
+        return last;
+    }
+
+    /** A reward's chance in percent, for the preview. */
+    public double chance(Reward reward) {
+        double total = 0;
+        for (Reward r : rewards) if (r.weight() > 0) total += r.weight();
+        return total <= 0 || reward.weight() <= 0 ? 0 : reward.weight() * 100 / total;
     }
 }

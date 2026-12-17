@@ -1,0 +1,460 @@
+package com.zerog.neoessentials.crates;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.chat.RichTextFormatter;
+import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.crates.CrateBook.Key;
+import com.zerog.neoessentials.crates.CrateBook.Opening;
+import com.zerog.neoessentials.crates.CrateDefinition.Reward;
+import com.zerog.neoessentials.crates.CrateState.Pending;
+import com.zerog.neoessentials.crates.gui.OpeningMenu;
+import com.zerog.neoessentials.items.ItemSpawnHelper;
+import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.storage.StorageManager;
+import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.ResourceUtil;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The crates as the game sees them: definitions from {@code crates.json}, the {@link Journal}
+ * with keys and pending rewards, and the steps that move items. {@link #get()} is null while
+ * crates are off, and {@link #offReason()} says why. Everything here runs on the server thread.
+ *
+ * <p>How an opening goes: {@link #open} spends the key and records the won reward (one journal
+ * line), then the opening screen plays. When it ends, or the player closes it, leaves, or the
+ * server stops, {@link #handOver} records the hand-over and then gives the reward. A reward that
+ * could not be handed over (the server crashed during the animation) is given at the next join.
+ */
+public final class Crates {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Crates.class);
+    static final Path FOLDER = ResourceUtil.getDataPath("crates");
+
+    private static volatile Crates running;
+    private static volatile String offReason = "Crates have not started yet.";
+
+    final MinecraftServer server;
+    private final Journal journal;
+    final CrateBook book;
+    private volatile Map<String, CrateDefinition> crates = Map.of();
+    /** Openings whose screen is still playing, by player. */
+    private final Map<UUID, OpeningMenu> playing = new HashMap<>();
+    private boolean stopping;
+
+    private Crates(MinecraftServer server, Journal journal, CrateBook book) {
+        this.server = server;
+        this.journal = journal;
+        this.book = book;
+    }
+
+    public static Crates get() { return running; }
+    public static String offReason() { return offReason; }
+
+    // Starting and stopping
+
+    static void start(MinecraftServer server) {
+        if (running != null) return;
+        if (!ConfigManager.isCratesModuleEnabled()) {
+            offReason = "The crates module is turned off in config.json (modules.cratesEnabled).";
+            LOGGER.info("Crates are turned off in config");
+            return;
+        }
+        Journal journal = null;
+        try {
+            journal = new Journal(FOLDER.resolve("journal"), Clock.systemDefaultZone());
+            CrateBook book = new CrateBook(journal, new SecureRandom());
+            CrateImport.run(StorageManager.getInstance().getStore(), book, journal, FOLDER.resolve("imports"), Clock.systemDefaultZone());
+            Crates crates = new Crates(server, journal, book);
+            crates.loadDefinitions();
+            running = crates;
+            offReason = "";
+            LOGGER.info("Crates started: {} crates, {} rewards waiting to be handed over, journal in {}",
+                crates.crates.size(), journal.state().pending.size(), journal.folder());
+        } catch (IOException | RuntimeException e) {
+            offReason = "The crate journal could not be opened: " + e.getMessage();
+            LOGGER.error("Crates stay off. {}", offReason, e);
+            if (journal != null) {
+                try {
+                    journal.close();
+                } catch (IOException again) {
+                    LOGGER.error("Could not close the crate journal", again);
+                }
+            }
+        }
+    }
+
+    /** Hands over what is still playing while the players are still here, and takes no new openings. */
+    static void stopping() {
+        Crates c = running;
+        if (c == null) return;
+        c.stopping = true;
+        for (OpeningMenu menu : List.copyOf(c.playing.values())) c.finish(menu.viewer());
+    }
+
+    /** After the players are gone. */
+    static void stop() {
+        Crates c = running;
+        running = null;
+        offReason = "The server is stopping.";
+        if (c == null) return;
+        try {
+            c.journal.close();
+        } catch (IOException e) {
+            LOGGER.error("Could not close the crate journal", e);
+        }
+    }
+
+    // Definitions
+
+    /** Reads crates.json again. @return the crates that could not be read, and why */
+    public List<String> loadDefinitions() {
+        List<String> problems = new ArrayList<>();
+        crates = Map.copyOf(CrateDefinition.all(ConfigManager.getInstance().getConfig(ConfigManager.CRATES_CONFIG), problems));
+        for (String p : problems) LOGGER.error("Crate left out: {}", p);
+        return problems;
+    }
+
+    public CrateDefinition crate(String id) { return id == null ? null : crates.get(CrateState.id(id)); }
+
+    public Map<String, CrateDefinition> crates() {
+        return new LinkedHashMap<>(crates);
+    }
+
+    /**
+     * Saves a crate to crates.json, keeping the file's own spelling of the id and the rest of the
+     * file. @return false if it could not be saved; nothing changed then
+     */
+    public boolean save(String id, JsonObject crateJson) {
+        CrateDefinition parsed = CrateDefinition.fromJson(id, crateJson);
+        JsonObject root = ConfigManager.getInstance().getConfig(ConfigManager.CRATES_CONFIG).deepCopy();
+        JsonObject all = root.has("crates") ? root.getAsJsonObject("crates") : new JsonObject();
+        String key = id;
+        for (String existing : all.keySet()) if (existing.equalsIgnoreCase(id)) key = existing;
+        all.add(key, crateJson);
+        root.add("crates", all);
+        if (!ConfigManager.getInstance().saveConfig(ConfigManager.CRATES_CONFIG, root)) return false;
+        Map<String, CrateDefinition> next = new LinkedHashMap<>(crates);
+        next.put(parsed.id(), parsed);
+        crates = Map.copyOf(next);
+        return true;
+    }
+
+    /** @return false if there was no such crate or it could not be saved */
+    public boolean delete(String id) {
+        JsonObject root = ConfigManager.getInstance().getConfig(ConfigManager.CRATES_CONFIG).deepCopy();
+        if (crate(id) == null || !root.has("crates")) return false;
+        JsonObject kept = new JsonObject();
+        for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("crates").entrySet()) {
+            if (!e.getKey().equalsIgnoreCase(id)) kept.add(e.getKey(), e.getValue());
+        }
+        root.add("crates", kept);
+        if (!ConfigManager.getInstance().saveConfig(ConfigManager.CRATES_CONFIG, root)) return false;
+        Map<String, CrateDefinition> next = new LinkedHashMap<>(crates);
+        next.remove(CrateState.id(id));
+        crates = Map.copyOf(next);
+        return true;
+    }
+
+    // Keys
+
+    public int keys(UUID player, String crate) { return book.state().keys(player, crate); }
+
+    /**
+     * Gives virtual keys. Works for a crate id that is not configured (yet), as before.
+     *
+     * @param by   who gave them, for the journal: a player's UUID, "console", "vote"
+     * @param note free text, may be empty
+     * @return false if it could not be recorded; then nothing was given
+     */
+    public boolean giveKeys(UUID player, String name, String crate, int amount, String by, String note) {
+        try {
+            book.giveKeys(player, name, crate, amount, by, note);
+            return true;
+        } catch (IOException e) {
+            LOGGER.error("Could not give {} {} keys to {}", amount, crate, name, e);
+            return false;
+        }
+    }
+
+    /** @return how many keys were taken (up to {@code amount}), or -1 if it could not be recorded */
+    public int takeKeys(UUID player, String name, String crate, int amount, String by) {
+        try {
+            return book.takeKeys(player, name, crate, amount, by);
+        } catch (IOException e) {
+            LOGGER.error("Could not take {} {} keys from {}", amount, crate, name, e);
+            return -1;
+        }
+    }
+
+    /** Makes key items and gives them. @return false if it could not be recorded; then nothing was given */
+    public boolean giveKeyItems(ServerPlayer player, CrateDefinition crate, int amount, String by) {
+        String serial;
+        try {
+            serial = book.mintKeyItems(player.getUUID(), player.getGameProfile().getName(), crate.id(), amount, by);
+        } catch (IOException e) {
+            LOGGER.error("Could not record {} {} key items for {}", amount, crate.id(), player.getGameProfile().getName(), e);
+            return false;
+        }
+        CrateItems.give(player, CrateItems.keyItem(crate, amount, serial, server.registryAccess()));
+        return true;
+    }
+
+    // Opening
+
+    /**
+     * Opens a crate for a player: with the key item in their main hand if it is one for this
+     * crate, else with a virtual key. Tells the player when it can't.
+     *
+     * @return whether it opened
+     */
+    public boolean open(ServerPlayer player, CrateDefinition crate, boolean mayUseHeldKey) {
+        if (stopping) return false;
+        if (playing.containsKey(player.getUUID())) {
+            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.already_opening"));
+            return false;
+        }
+        ItemStack held = player.getMainHandItem();
+        boolean useItem = mayUseHeldKey && crate.id().equals(CrateItems.keyCrate(held));
+        Key key = useItem ? new Key.Item(CrateItems.keySerial(held)) : new Key.Virtual();
+        Opening opening;
+        try {
+            opening = book.open(player.getUUID(), player.getGameProfile().getName(), crate, key);
+        } catch (IOException e) {
+            LOGGER.error("Could not record the opening of {} by {}", crate.id(), player.getGameProfile().getName(), e);
+            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.storage_failed"));
+            return false;
+        }
+        if (opening.refusal() != null) {
+            player.sendSystemMessage(switch (opening.refusal()) {
+                case NO_REWARDS -> MessageUtil.error("commands.neoessentials.crate.no_rewards", crate.chatName());
+                case NO_KEYS -> MessageUtil.error("commands.neoessentials.crate.no_keys", crate.chatName());
+                case KEY_USED_UP -> MessageUtil.error("commands.neoessentials.crate.key_used_up");
+                case KEY_UNKNOWN -> MessageUtil.error("commands.neoessentials.crate.key_unknown", crate.chatName());
+            });
+            return false;
+        }
+        // The key is spent in the journal now, so the item goes in the same tick.
+        if (useItem) held.shrink(1);
+        OpeningMenu menu;
+        try {
+            menu = OpeningMenu.open(player, crate, opening.opened(), this);
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not show the opening screen of {} to {}", crate.id(), player.getGameProfile().getName(), e);
+            menu = null;
+        }
+        if (menu == null) handOver(player, opening.opened(), false);
+        else playing.put(player.getUUID(), menu);
+        return true;
+    }
+
+    /** The opening screen ended, was closed, or the player left: hand the reward over now. */
+    public void finish(ServerPlayer player) {
+        OpeningMenu menu = playing.remove(player.getUUID());
+        if (menu == null) return;
+        menu.stopAnimation();
+        // After a disconnect the player's data is already saved: leave the reward for the next join.
+        if (player.hasDisconnected()) return;
+        handOver(player, menu.pending(), false);
+    }
+
+    void tick() {
+        for (OpeningMenu menu : List.copyOf(playing.values())) menu.tick();
+    }
+
+    void joined(ServerPlayer player) {
+        List<Pending> waiting = book.state().pending(player.getUUID());
+        if (waiting.isEmpty()) return;
+        player.sendSystemMessage(MessageUtil.success("commands.neoessentials.crate.pending_delivered", waiting.size()));
+        for (Pending p : waiting) handOver(player, p, true);
+    }
+
+    void left(ServerPlayer player) {
+        // Fired before the player's data is saved, so items given here are kept.
+        OpeningMenu menu = playing.remove(player.getUUID());
+        if (menu == null) return;
+        menu.stopAnimation();
+        handOver(player, menu.pending(), false);
+    }
+
+    /**
+     * Records the hand-over, then gives the reward. Money that can't be paid now is recorded as
+     * owed and paid at the next join.
+     */
+    void handOver(ServerPlayer player, Pending p, boolean earlier) {
+        String name = player.getGameProfile().getName();
+        try {
+            if (book.deliver(p.id(), name, "crates") == null) return;
+        } catch (IOException e) {
+            LOGGER.error("Could not record the hand-over of crate reward #{} to {}; it stays waiting for the next join", p.id(), name, e);
+            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.reward_later", chatName(p.crate())));
+            return;
+        }
+        Reward reward = Reward.fromJson(p.reward(), p.rewardId());
+        List<String> what = new ArrayList<>();
+        String shown = reward.id();
+
+        if (reward.hasItem()) {
+            ItemStack stack = CrateItems.stack(reward.item(), server.registryAccess());
+            ItemSpawnHelper.SpawnResult allowed = stack.isEmpty() ? null : ItemSpawnHelper.canSpawnItem(player, stack);
+            if (allowed == null) {
+                what.add("item " + reward.item().get("item").getAsString() + " NOT given: not a known item");
+            } else if (!allowed.isSuccess()) {
+                player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.reward_item_denied", allowed.getErrorMessage()));
+                what.add(stack.getCount() + "x " + stack.getHoverName().getString() + " withheld: " + allowed.getErrorMessage());
+            } else {
+                shown = stack.getHoverName().getString();
+                int dropped = CrateItems.give(player, stack);
+                what.add(stack.getCount() + "x " + shown + (dropped > 0 ? " (" + dropped + " dropped, inventory full)" : ""));
+            }
+        }
+        if (reward.money() != null) {
+            String paid = payMoney(player, p, reward.money());
+            what.add(paid);
+            if (shown.equals(reward.id()) && !reward.hasItem()) shown = paid;
+        }
+        for (String command : reward.commands()) {
+            String line = (command.startsWith("/") ? command.substring(1) : command).replace("{player}", name);
+            try {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), line);
+                what.add("ran /" + line);
+            } catch (RuntimeException e) {
+                LOGGER.error("Crate reward command failed: /{}", line, e);
+                what.add("FAILED /" + line);
+            }
+        }
+        if (reward.broadcastRare()) {
+            String template = !reward.broadcastMessage().isEmpty() ? reward.broadcastMessage()
+                : "&6{player} &7won a rare reward from &6" + chatName(p.crate()) + "&7!";
+            Component message = RichTextFormatter.processTablistText(template.replace("{player}", name));
+            for (ServerPlayer other : server.getPlayerList().getPlayers()) other.sendSystemMessage(message);
+        }
+        CrateDefinition crate = crate(p.crate());
+        player.sendSystemMessage(MessageUtil.success("commands.neoessentials.crate.opened", crate != null ? crate.displayName() : p.crate(), shown));
+        try {
+            book.given(p, name, what.isEmpty() ? "nothing" : String.join("; ", what));
+        } catch (IOException e) {
+            LOGGER.error("Could not write what crate reward #{} gave: {}", p.id(), what, e);
+        }
+        LOGGER.info("{} received crate reward #{} ({} / {}){}: {}", name, p.id(), p.crate(), p.rewardId(), earlier ? " won earlier" : "", what);
+    }
+
+    /** @return what happened, for the journal */
+    private String payMoney(ServerPlayer player, Pending p, BigDecimal money) {
+        Economy economy = Economy.get();
+        String problem;
+        if (economy == null) {
+            problem = "economy off: " + Economy.offReason();
+        } else {
+            long units = economy.currency().toUnitsRounded(money);
+            economy.ensureAccount(player.getUUID(), "crates");
+            PaymentResult result = units <= 0 ? null : economy.payOut(player.getUUID(), units, "crate.reward", "crates",
+                "Crate " + p.crate() + ", reward " + p.rewardId() + ", opening #" + p.id());
+            if (result == null) return "money " + money.toPlainString() + " rounds to nothing, not paid";
+            if (result.ok()) return economy.format(units);
+            if (result instanceof PaymentResult.Unconfirmed u) {
+                // The bank settles it and tells the admins; paying again could pay twice.
+                Economy.adminNotice("Crate reward #" + p.id() + " for " + player.getGameProfile().getName() + ": payment #"
+                    + u.transaction().seq() + " of " + economy.format(units) + " was not confirmed by the database");
+                return economy.format(units) + " (payment #" + u.transaction().seq() + " not confirmed yet)";
+            }
+            problem = "refused: " + result;
+        }
+        JsonObject rest = new JsonObject();
+        rest.addProperty("id", p.rewardId());
+        rest.addProperty("money", money.toPlainString());
+        try {
+            book.owe(p, rest, problem);
+            player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.money_owed", money.toPlainString()));
+            return "money " + money.toPlainString() + " NOT paid (" + problem + "), owed until the next join";
+        } catch (IOException e) {
+            LOGGER.error("Could not record crate money {} owed to {} for reward #{}", money, player.getGameProfile().getName(), p.id(), e);
+            Economy.adminNotice("Crate reward #" + p.id() + " still owes " + player.getGameProfile().getName() + " " + money.toPlainString()
+                + " (" + problem + "); recording it failed: " + e.getMessage());
+            return "money " + money.toPlainString() + " NOT paid (" + problem + ") and could not be recorded as owed";
+        }
+    }
+
+    private String chatName(String crateId) {
+        CrateDefinition crate = crate(crateId);
+        return crate != null ? crate.chatName() : crateId;
+    }
+
+    // Crate blocks
+
+    static Place place(ServerLevel level, BlockPos pos) {
+        return new Place(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** The crate a block is, or null. */
+    public CrateDefinition crateAt(ServerLevel level, BlockPos pos) {
+        CrateState.Block block = book.state().block(place(level, pos).toString());
+        return block == null ? null : crate(block.crate());
+    }
+
+    /** @return false if it could not be recorded */
+    public boolean setBlock(ServerLevel level, BlockPos pos, CrateDefinition crate, String by) {
+        Place place = place(level, pos);
+        CrateState.Block old = book.state().block(place.toString());
+        String hologram = CrateHolograms.show(crate, level, pos, old == null ? "" : old.hologram());
+        try {
+            book.setBlock(place, crate.id(), hologram, by);
+            return true;
+        } catch (IOException e) {
+            LOGGER.error("Could not record crate block {} at {}", crate.id(), place, e);
+            return false;
+        }
+    }
+
+    /** @return false if there was no crate block there or it could not be recorded */
+    public boolean removeBlock(ServerLevel level, BlockPos pos, String by) {
+        Place place = place(level, pos);
+        CrateState.Block old = book.state().block(place.toString());
+        try {
+            if (!book.removeBlock(place, by)) return false;
+        } catch (IOException e) {
+            LOGGER.error("Could not record the removal of the crate block at {}", place, e);
+            return false;
+        }
+        CrateHolograms.remove(server, old.hologram());
+        return true;
+    }
+
+    /**
+     * Removes the holograms of crate blocks whose crate is gone. The blocks themselves stay, and
+     * work again if the crate comes back, as before.
+     */
+    public void removeOrphanHolograms(String by) {
+        for (Map.Entry<String, CrateState.Block> e : book.state().blocks().entrySet()) {
+            CrateState.Block b = e.getValue();
+            if (b.hologram().isEmpty() || crate(b.crate()) != null) continue;
+            CrateHolograms.remove(server, b.hologram());
+            try {
+                book.setBlock(Place.parse(e.getKey()), b.crate(), "", by);
+            } catch (IOException ex) {
+                LOGGER.error("Could not record that the hologram of the crate block at {} was removed", e.getKey(), ex);
+            }
+        }
+    }
+
+    public Path journalFolder() { return journal.folder(); }
+}
