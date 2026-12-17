@@ -38,6 +38,17 @@ Crate keys, rewards and crate blocks are always in the local journal `neoessenti
 also with MySQL. Prices, pay toggles, last activity and shops are DataStore collections
 (`bank_item_prices`, `bank_pay_toggles`, `bank_last_active`, `shop_signs`, `shop_npcs`).
 
+### After a crash
+
+The ledger and the trade records are written the moment a trade happens. The world is normally only
+saved by the autosave, so right after items move (`/sell`, sign and NPC shop trades, auction
+hand-overs, crate rewards and key items) the player's file is saved at once, and for a player shop
+also the chunk of its chest (both halves of a double chest). Saving a single chunk uses an optional
+mixin (`neoessentials.optional.mixins.json`); on a Minecraft version without that method the game
+still starts and the chest is saved by the autosave only, with one warning in the log. Chunks are not
+saved while saving is off (`/save-off`, for a backup). Items dropped on the ground because an
+inventory or chest was full are not covered.
+
 ## bank.json
 
 Made at the first start from the old `economy.json`, which is left as it was.
@@ -50,6 +61,8 @@ Made at the first start from the old `economy.json`, which is left as it was.
 - `pay.acceptByDefault`: whether players accept payments before using `/paytoggle`.
 - `inactiveAccounts.remove` and `afterDays`: close accounts of players who have not joined for that
   long. The money goes back to the server account. First check 5 minutes after start, then hourly.
+  Each check first reads `bank_last_active` again and counts players online on this server as active,
+  so on servers sharing MySQL a player who plays on another server is not closed here.
 
 `/neoe reload` reads it again. A different currency needs a restart. If the file is broken, the
 economy stays off and commands say why.
@@ -129,11 +142,21 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   `transactions.log`, and registering an external `EconomyModifierProvider`.
 - `worth.json` is imported once. After that, prices change with `/setworth`, not by editing the file.
 - `/vault convert` adds each balance to the target economy. Before, it set the target to the source.
-- `/bank undo` and history lookups run off the server thread. Undo moves only money.
+- `/bank undo` and history lookups run off the server thread for players. Payments go on while undo
+  reads the ledger. From the console and RCON they read on the server thread, so the answer can be
+  shown; the game waits for that read. Undo moves only money.
+- `EconomyAPI.getTransactionHistory` keeps its signature but now reads the ledger instead of a list in
+  memory, and can read all of it for a player with few transactions. Mods should call it off the
+  server thread (its javadoc shows how). It returns up to 50 transactions, then the old history.
+- `EconomyService` and Vault refuse an amount that is not a number or too large for the bank (false,
+  or a failure response) and change nothing. `EconomyAPI` with a `BigDecimal` did this already.
+- `/baltop` builds its list off the server thread, as before. While it is being built for the first
+  time it says so; after that it shows the last list with its age and makes a new one in the
+  background.
 - `/pt` is only the powertool command now. Both used it before; `/paytoggle` stays.
 - `/paytoggle` accepts `neoessentials.economy.pay.toggle` (the node the default groups have) as well
   as `neoessentials.economy.paytoggle`. Before, ordinary players got "unknown command".
-- 27 translation keys that nothing used any more were removed from the language files.
+- 25 translation keys that nothing used any more were removed from the language files.
 
 ### Shops
 
@@ -160,11 +183,19 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   All off by default. The old `config/auctionhouse.json` is only read once.
 - Old lot ids are kept; new ids continue above them.
 - Listing and buying need the economy to be on.
+- A bought lot is always recorded in the buyer's collection box first and then taken out for the
+  buyer if it fits: two saves instead of one. If the database does not answer the first, the item
+  still ends up in the box. If it does not answer the second, nothing is handed over and the auction
+  log says what an admin should check.
+- A claim cut off by a crash is settled once the server has seen it for 10 minutes by its own clock,
+  and the ledger is searched by transaction number, not by time, so servers with clocks that differ
+  can't settle it wrong.
 
 ### Crates
 
 - Keys and crate blocks are in the local journal. On servers sharing MySQL, keys are per server, and
-  only the first server imports the old keys.
+  only the first server imports the old keys. Every server imports the old crate blocks, holograms
+  and history into its own journal, as the old code read those from the shared store on every server.
 - New key items carry a serial, so copied key items open nothing. Old key items still work.
 - `/crate key take` takes as many as the player has, up to the amount, and says how many.
 - `crateSettings.permission-based-crate-open` also applies to right-clicking a crate block.
@@ -180,8 +211,9 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 
 ## Not tested
 
-- Two real game servers sharing one MySQL database (only the ledger and lot store were tested that
-  way, in unit tests).
+- Two real game servers sharing one MySQL database (only the ledger, the lot store, last activity and
+  the crate import were tested that way, in unit tests).
+- Saving a chest's chunk after a trade on Minecraft versions other than 1.21.1.
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
