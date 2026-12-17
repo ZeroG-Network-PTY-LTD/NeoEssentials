@@ -3,6 +3,7 @@ package com.zerog.neoessentials.bank;
 import com.zerog.neoessentials.bank.PaymentResult.Completed;
 import com.zerog.neoessentials.bank.PaymentResult.Reason;
 import com.zerog.neoessentials.bank.PaymentResult.Rejected;
+import com.zerog.neoessentials.bank.PaymentResult.Unconfirmed;
 import com.zerog.neoessentials.bank.Transaction.Posting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,8 +19,12 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The only thing that changes balances. Everything else (commands, shops, auctions, Vault) asks it
@@ -28,9 +33,16 @@ import java.util.function.Predicate;
  * <p>Payments run one at a time: check, write to the ledger, then update balances. The ledger write
  * is the moment a payment happens, so a crash leaves it either fully done or not done at all.
  * Safe to use from any thread.
+ *
+ * <p>With a {@link Ledger#shared shared} ledger, other servers append too. A payment is checked
+ * against the balances after the newest transaction this bank knows, and the ledger only accepts it
+ * as the very next one. If another server got there first, the bank reads what it missed, checks
+ * the payment again and retries. Other servers' transactions are also picked up about once a second.
  */
 public final class Bank implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(Bank.class);
+    /** Each lost race means another server made progress, so this is only reached under extreme load. */
+    private static final int MAX_ATTEMPTS = 100;
 
     private final Ledger ledger;
     private final AccountRules rules;
@@ -39,7 +51,11 @@ public final class Bank implements AutoCloseable {
     /** Written only while holding the lock on this bank. */
     private final ConcurrentHashMap<Holding, Long> balances;
     private final List<BankListener> listeners = new CopyOnWriteArrayList<>();
+    private final ScheduledExecutorService syncer;
     private long lastSeq;
+    /** A transaction the ledger may or may not have saved. No payments until that's known. */
+    private Transaction inDoubt;
+    private long lastSyncError;
 
     /** @throws IOException if the ledger can't be read; the economy must not run in that case */
     public Bank(Ledger ledger, AccountRules rules, Collection<Currency> currencies, Clock clock) throws IOException {
@@ -50,6 +66,16 @@ public final class Bank implements AutoCloseable {
         Ledger.State state = ledger.load();
         this.balances = new ConcurrentHashMap<>(state.balances());
         this.lastSeq = state.seq();
+        if (ledger.shared()) {
+            syncer = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "NeoEssentials-Bank-Sync");
+                t.setDaemon(true);
+                return t;
+            });
+            syncer.scheduleWithFixedDelay(this::sync, 1, 1, TimeUnit.SECONDS);
+        } else {
+            syncer = null;
+        }
     }
 
     // Reading. None of these ever create an account.
@@ -69,16 +95,9 @@ public final class Bank implements AutoCloseable {
         return result;
     }
 
-    /** An account's transactions, newest first. Reads from disk, so keep it off the server thread. */
+    /** An account's transactions, newest first. Reads storage, so keep it off the server thread. */
     public List<Transaction> history(AccountId account, int limit) throws IOException {
-        List<Transaction> found = new ArrayList<>();
-        if (limit > 0) {
-            ledger.scan(tx -> {
-                if (tx.touches(account)) found.add(tx);
-                return found.size() < limit;
-            });
-        }
-        return found;
+        return limit > 0 ? ledger.history(account, limit) : List.of();
     }
 
     /** The balances and the transaction they are current to, as of one moment. */
@@ -108,8 +127,8 @@ public final class Bank implements AutoCloseable {
         if (!currencies.containsKey(currency.id())) return new Rejected(Reason.UNKNOWN_CURRENCY, null);
         if (openingUnits < 0 || account.isSystem()) return new Rejected(Reason.INVALID_PAYMENT, account);
         Holding holding = new Holding(account, currency.id());
-        if (balances.containsKey(holding)) return new Rejected(Reason.ACCOUNT_EXISTS, account);
-        return commit("account.open", by, "", 0, opening(Map.of(holding, openingUnits)));
+        return commit(() -> balances.containsKey(holding) ? new Rejected(Reason.ACCOUNT_EXISTS, account) : null,
+            "account.open", by, "", 0, opening(Map.of(holding, openingUnits)));
     }
 
     public synchronized PaymentResult pay(Payment payment) {
@@ -134,45 +153,54 @@ public final class Bank implements AutoCloseable {
         } catch (ArithmeticException overflow) {
             return new Rejected(Reason.INVALID_PAYMENT, null);
         }
-        Rejected problem = check(changes);
-        return problem != null ? problem : commit(payment.reason, payment.by, payment.note, 0, changes);
+        return commit(() -> check(changes), payment.reason, payment.by, payment.note, 0, changes);
     }
 
     /**
      * Undoes a transaction by paying everything back. It follows the normal rules, so it is rejected
-     * if someone has already spent the money. Reads from disk, so keep it off the server thread.
+     * if someone has already spent the money. Reads storage, so keep it off the server thread.
      */
     public synchronized PaymentResult reverse(long seq, String by) throws IOException {
         Transaction[] original = new Transaction[1];
-        boolean[] already = new boolean[1];
         if (seq >= 1 && seq <= lastSeq) {
             ledger.scan(tx -> {
-                if (tx.reverses() == seq) already[0] = true;
                 if (tx.seq() == seq) original[0] = tx;
-                return original[0] == null && !already[0];
+                return tx.seq() > seq;
             });
         }
-        if (already[0]) return new Rejected(Reason.ALREADY_REVERSED, null);
         if (original[0] == null) return new Rejected(Reason.NO_SUCH_TRANSACTION, null);
         Map<Holding, Long> changes = new LinkedHashMap<>();
         for (Posting p : original[0].postings()) changes.put(p.holding(), Math.negateExact(p.change()));
-        Rejected problem = check(changes);
-        return problem != null ? problem : commit("reversal", by, "Undo of #" + seq, seq, changes);
+        return commit(() -> {
+            boolean[] already = {false};
+            try {
+                ledger.scan(tx -> {
+                    if (tx.reverses() == seq) already[0] = true;
+                    return !already[0] && tx.seq() > seq;
+                });
+            } catch (IOException e) {
+                LOGGER.error("Could not read the ledger to check for an earlier undo of #{}", seq, e);
+                return new Rejected(Reason.STORAGE_FAILED, null);
+            }
+            return already[0] ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes);
+        }, "reversal", by, "Undo of #" + seq, seq, changes);
     }
 
     /**
      * Brings in balances from the old economy, all in one transaction, so it can't stop halfway.
-     * Limits don't apply: people keep what they had, even a negative balance.
+     * Limits don't apply: people keep what they had, even a negative balance. With a shared ledger,
+     * when several servers start at once only one of them imports.
      *
      * @return false if the bank already has data, in which case nothing is imported
      */
     public synchronized boolean importOpeningBalances(Map<AccountId, Long> units, Currency currency, String note) throws IOException {
-        if (lastSeq > 0 || units.isEmpty()) return false;
+        if (units.isEmpty()) return false;
         Map<Holding, Long> opening = new LinkedHashMap<>();
         units.forEach((account, amount) -> opening.put(new Holding(account, currency.id()), amount));
-        if (!commit("account.import", "server", note, 0, opening(opening)).ok()) {
-            throw new IOException("Could not write the imported balances to the ledger");
-        }
+        PaymentResult result = commit(() -> lastSeq > 0 ? new Rejected(Reason.ACCOUNT_EXISTS, null) : null,
+            "account.import", "server", note, 0, opening(opening));
+        if (result instanceof Rejected r && r.why() == Reason.ACCOUNT_EXISTS) return false;
+        if (!result.ok()) throw new IOException("Could not write the imported balances to the ledger: " + result);
         return true;
     }
 
@@ -205,22 +233,119 @@ public final class Bank implements AutoCloseable {
         return null;
     }
 
-    private PaymentResult commit(String reason, String by, String note, long reverses, Map<Holding, Long> changes) {
+    /**
+     * Checks and writes, retrying while other servers get there first. {@code check} runs again
+     * after each catch-up, against the balances it brought.
+     */
+    private PaymentResult commit(Supplier<Rejected> check, String reason, String by, String note, long reverses, Map<Holding, Long> changes) {
+        if (inDoubt != null) return new Rejected(Reason.STORAGE_FAILED, null);
         List<Posting> postings = new ArrayList<>(changes.size());
         changes.forEach((holding, change) -> postings.add(new Posting(holding, change)));
-        Transaction tx = new Transaction(lastSeq + 1, clock.instant(), reason, by, note, reverses, postings);
         try {
-            ledger.append(tx);
-        } catch (IOException e) {
-            LOGGER.error("Payment refused, the ledger could not be written", e);
-            tell(l -> l.notice("Payment refused, the ledger could not be written: " + e.getMessage()));
-            return new Rejected(Reason.STORAGE_FAILED, null);
+            return attempts(check, reason, by, note, reverses, postings);
+        } finally {
+            // Harmless after a successful retry; needed when the retry was refused or never came.
+            ledger.release();
         }
+    }
+
+    private PaymentResult attempts(Supplier<Rejected> check, String reason, String by, String note, long reverses, List<Posting> postings) {
+        boolean caughtUp = false;
+        for (int attempt = 1; ; attempt++) {
+            Rejected problem = check.get();
+            if (problem != null) {
+                // Another server may have just paid this account; don't refuse on old news.
+                if (!ledger.shared() || caughtUp || !catchUpQuietly()) return problem;
+                caughtUp = true;
+                continue;
+            }
+            Transaction tx = new Transaction(lastSeq + 1, clock.instant(), reason, by, note, reverses, postings);
+            try {
+                ledger.append(tx);
+            } catch (Ledger.Conflict lostTheRace) {
+                if (attempt < MAX_ATTEMPTS && catchUpQuietly()) continue;
+                return storageFailed(lostTheRace);
+            } catch (Ledger.InDoubt unknown) {
+                inDoubt = tx;
+                LOGGER.error("Transaction #{} may or may not have been saved. No payments until that is known.", tx.seq(), unknown);
+                tell(l -> l.notice("Transaction #" + tx.seq() + " may or may not have been saved (" + unknown.getMessage()
+                    + "). Payments are paused until the storage answers."));
+                return new Unconfirmed(tx);
+            } catch (IOException e) {
+                return storageFailed(e);
+            }
+            apply(tx);
+            if (ledger.checkpointDue()) saveCheckpoint();
+            return new Completed(tx);
+        }
+    }
+
+    private Rejected storageFailed(IOException e) {
+        LOGGER.error("Payment refused, the ledger could not be written", e);
+        tell(l -> l.notice("Payment refused, the ledger could not be written: " + e.getMessage()));
+        return new Rejected(Reason.STORAGE_FAILED, null);
+    }
+
+    private void apply(Transaction tx) {
         lastSeq = tx.seq();
-        changes.forEach((holding, change) -> balances.merge(holding, change, Math::addExact));
+        for (Posting p : tx.postings()) balances.merge(p.holding(), p.change(), Math::addExact);
         tell(l -> l.committed(tx));
-        if (ledger.checkpointDue()) saveCheckpoint();
-        return new Completed(tx);
+    }
+
+    /** Applies the transactions other servers added. Must hold the lock. */
+    private boolean catchUpQuietly() {
+        try {
+            IOException[] gap = {null};
+            ledger.readAfter(lastSeq, tx -> {
+                if (tx.seq() != lastSeq + 1) {
+                    gap[0] = new IOException("The ledger skips from #" + lastSeq + " to #" + tx.seq());
+                    return false;
+                }
+                apply(tx);
+                return true;
+            });
+            if (gap[0] != null) throw gap[0];
+            return true;
+        } catch (IOException e) {
+            LOGGER.error("Could not read the transactions other servers added", e);
+            return false;
+        }
+    }
+
+    /**
+     * Picks up other servers' transactions, and settles a transaction in doubt. Runs on its own
+     * thread for a shared ledger; the reading happens before taking the lock, so payments don't wait for it.
+     */
+    void sync() {
+        try {
+            long from;
+            synchronized (this) { from = lastSeq; }
+            List<Transaction> newer = new ArrayList<>();
+            ledger.readAfter(from, tx -> newer.add(tx) && newer.size() < 10_000);
+            synchronized (this) {
+                if (inDoubt != null) settleDoubt();
+                for (Transaction tx : newer) {
+                    if (tx.seq() == lastSeq + 1) apply(tx);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            long now = System.nanoTime();
+            if (now - lastSyncError > TimeUnit.MINUTES.toNanos(1) || lastSyncError == 0) {
+                lastSyncError = now;
+                LOGGER.error("Could not read the transactions of other servers, will keep trying", e);
+            }
+        }
+    }
+
+    private void settleDoubt() throws IOException {
+        Transaction tx = inDoubt;
+        boolean saved = ledger.arrived(tx);
+        inDoubt = null;
+        if (saved && tx.seq() == lastSeq + 1) apply(tx);
+        String text = "Transaction #" + tx.seq() + " that was in doubt " + (saved ? "was saved after all" : "was not saved")
+            + ". Payments continue.";
+        LOGGER.warn(text);
+        tell(l -> l.notice(text));
     }
 
     private void saveCheckpoint() {
@@ -244,7 +369,17 @@ public final class Bank implements AutoCloseable {
         }
     }
 
-    @Override public synchronized void close() throws IOException {
-        ledger.close();
+    @Override public void close() throws IOException {
+        if (syncer != null) {
+            syncer.shutdown();
+            try {
+                syncer.awaitTermination(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        synchronized (this) {
+            ledger.close();
+        }
     }
 }
