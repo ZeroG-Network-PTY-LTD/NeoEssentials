@@ -293,7 +293,6 @@ public class PlayerJoinQuitHandler {
             com.zerog.neoessentials.teleportation.Spawn.SpawnManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.teleportation.Misc.MiscTeleportManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.teleportation.TeleportRequests.TeleportRequestManager.getInstance().onPlayerQuit(player.getUUID());
-            com.zerog.neoessentials.economy.commands.PayCommand.onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.kits.KitManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.moderation.JailSelectionManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.crates.CrateBlockInteractHandler.onPlayerQuit(player.getUUID());

@@ -2280,5 +2280,19 @@
     "commands.neoessentials.pvp.per_player_toggle_disabled": "§cSelf-toggling PvP is disabled on this server.",
     "commands.neoessentials.pvp.toggle_in_combat": "§cYou are in combat. Wait {0} more second(s) before opting out of PvP.",
     "commands.neoessentials.pvp.hit_blocked_attacker": "§cYou cannot attack §f{0}§c right now, PvP is disabled.",
-    "commands.neoessentials.pvp.hit_blocked_target": "§7{0}§7's attack was blocked, PvP is disabled."
+    "commands.neoessentials.pvp.hit_blocked_target": "§7{0}§7's attack was blocked, PvP is disabled.",
+    "commands.neoessentials.economy.off_reason": "§7{0}",
+    "commands.neoessentials.economy.bad_amount": "§cThat amount can't be used. Use a number above zero with at most {0} decimal(s).",
+    "commands.neoessentials.economy.no_account": "§f{0}§c has no economy account yet.",
+    "commands.neoessentials.economy.above_maximum": "§cThat would put §f{0}§c above the maximum balance.",
+    "commands.neoessentials.economy.cancelled": "§cAnother mod stopped this payment.",
+    "commands.neoessentials.economy.storage_failed": "§cThe bank could not save this payment, so nothing changed. Tell an admin.",
+    "commands.neoessentials.economy.unconfirmed": "§eThe database did not confirm transaction §f#{0}§e. It may or may not have happened; nothing was handed over. An admin can check it with §f/bank tx {0}§e.",
+    "commands.neoessentials.economy.refused": "§cThe bank refused this payment: {0}.",
+    "commands.neoessentials.history.old_header": "§7Older history, from before the bank:",
+    "commands.neoessentials.bank.not_found": "§cThere is no transaction §f#{0}§c.",
+    "commands.neoessentials.bank.read_failed": "§cCould not read the bank records: {0}",
+    "commands.neoessentials.bank.statement_header": "§6{0}§e has §f{1}§e ({2}). Newest transactions first:",
+    "commands.neoessentials.bank.undone": "§aTransaction §f#{0}§a was undone by transaction §f#{1}§a. Items were not touched.",
+    "commands.neoessentials.bank.undo_refused": "§cTransaction §f#{0}§c was not undone: {1}."
 }

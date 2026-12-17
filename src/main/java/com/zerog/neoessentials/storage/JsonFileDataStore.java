@@ -42,7 +42,7 @@ public class JsonFileDataStore implements DataStore {
     // Collections with in-memory changes that haven't been flushed to disk yet. put()/delete()
     // only mark the collection dirty; a background executor coalesces repeated changes into a
     // single rewrite per DEBOUNCE delay instead of rewriting the whole file on every call
-    // (same debounced-async style as EconomyManager's queueAsyncSave).
+    // (debounced and asynchronous).
     private final KeySetView<String, Boolean> dirtyCollections = ConcurrentHashMap.newKeySet();
     private static final long DEBOUNCE_MILLIS = 2000;
     private final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor(r -> {

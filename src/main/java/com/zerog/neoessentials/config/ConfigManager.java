@@ -1213,8 +1213,8 @@ public class ConfigManager {
      * Whether {@link #isOpsBypassPermissionsEnabled()} and {@link #isVanillaOpFallbackEnabled()}
      * also apply to GRADED economy-modifier permission nodes — {@code
      * neoessentials.economy.sellmultiplier.*}, {@code .taxexempt}, {@code .nopaycooldown},
-     * {@code .maxbalance.*}, {@code .paylimit.*} — checked by {@link
-     * com.zerog.neoessentials.economy.compat.PermissionBasedModifiers}.
+     * {@code .maxbalance.*}, {@code .paylimit.*}, checked by {@code
+     * com.zerog.neoessentials.money.PlayerRules}.
      * (permissions.opsBypassEconomyModifierPermissions)
      *
      * <p>Those nodes represent opt-in bonuses meant to be granted explicitly, not admin
@@ -1480,7 +1480,6 @@ public class ConfigManager {
 
     // Configuration file names
     public static final String MAIN_CONFIG = "config.json";
-    public static final String ECONOMY_CONFIG = "economy.json";
     public static final String PERMISSIONS_CONFIG = "permissions.json";
     public static final String KITS_CONFIG = "kits.json";
     public static final String DISCORD_AUTH_CONFIG = "discord_auth.json";
@@ -1636,7 +1635,6 @@ public class ConfigManager {
                                        //        startingBalance (economy.json is authoritative), unread
                                        //        afk tablist-indicator keys, and webDashboard.serviceAccount
                                        //        (superseded by the /dashboard pair handshake)
-        put(ECONOMY_CONFIG, 3);        // v3  — removed _configVersion_comment
         put(PERMISSIONS_CONFIG, 9);    // v9  — added a "meta" object per group (valued
                                         //       permission nodes, e.g. ftbchunks.max_claimed)
                                         //       for the ladder's FTB Chunks claim-limit perks.
@@ -2255,7 +2253,7 @@ public class ConfigManager {
         ConfigBackups.tidyUp();
 
         String[] requiredConfigs = new String[] {
-            MAIN_CONFIG, ECONOMY_CONFIG, PERMISSIONS_CONFIG, KITS_CONFIG, DISCORD_AUTH_CONFIG, TABLIST_CONFIG, ANIMATIONS_CONFIG, SCOREBOARD_CONFIG, LEADERBOARD_CONFIG, VOTIFIER_CONFIG, CRATES_CONFIG, DISCORD_ROLE_SYNC_CONFIG, COMMAND_PERMISSIONS_CONFIG
+            MAIN_CONFIG, PERMISSIONS_CONFIG, KITS_CONFIG, DISCORD_AUTH_CONFIG, TABLIST_CONFIG, ANIMATIONS_CONFIG, SCOREBOARD_CONFIG, LEADERBOARD_CONFIG, VOTIFIER_CONFIG, CRATES_CONFIG, DISCORD_ROLE_SYNC_CONFIG, COMMAND_PERMISSIONS_CONFIG
         };
 
         // Check if split configs are enabled
@@ -2874,252 +2872,6 @@ public class ConfigManager {
             }
         }
         return false;
-    }
-
-    /**
-     * Returns the economy starting balance from economy.json (startingBalance).
-     * Defaults to 100.0 if not set.
-     */
-    public static double getEconomyStartingBalance() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("startingBalance")) {
-            try {
-                return config.get("startingBalance").getAsDouble();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json startingBalance, using default 100.0", e);
-            }
-        }
-        return 100.0;
-    }
-
-    /**
-     * Returns whether economy transactions should be logged to logs/neoessentials/transactions.log
-     * (economy.json logTransactions). Defaults to true if not set.
-     */
-    public static boolean isLogTransactionsEnabled() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("logTransactions")) {
-            try {
-                return config.get("logTransactions").getAsBoolean();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json logTransactions, using default true", e);
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Returns the max transactions kept per player for /history
-     * (economy.json transactionHistoryLimit). Defaults to 20 if not set.
-     */
-    public static int getTransactionHistoryLimit() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("transactionHistoryLimit")) {
-            try {
-                int val = config.get("transactionHistoryLimit").getAsInt();
-                if (val > 0) return val;
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json transactionHistoryLimit, using default 20", e);
-            }
-        }
-        return 20;
-    }
-
-    /**
-     * Returns the currency symbol from economy.json (currencySymbol).
-     * Defaults to "$" if not set.
-     */
-    public static String getCurrencySymbol() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("currencySymbol")) {
-            String symbol = config.get("currencySymbol").getAsString();
-            if (symbol != null && !symbol.isEmpty()) {
-                return symbol;
-            }
-        }
-        return "$";
-    }
-
-    /**
-     * Returns the max balance from economy.json (maxBalance).
-     * Defaults to 999999999.99 if not set.
-     */
-    public static double getMaxBalance() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("maxBalance")) {
-            try {
-                return config.get("maxBalance").getAsDouble();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json maxBalance, using default 999999999.99", e);
-            }
-        }
-        return 999999999.99;
-    }
-
-    /**
-     * Returns the tax percentage from economy.json (taxPercentage).
-     * Defaults to 0.0 if not set.
-     */
-    public static double getTaxPercentage() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("taxPercentage")) {
-            try {
-                return config.get("taxPercentage").getAsDouble();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json taxPercentage, using default 0.0", e);
-            }
-        }
-        return 0.0;
-    }
-
-    /**
-     * Alias for getTaxPercentage() for backwards compatibility.
-     */
-    public static double getEconomyTaxPercentage() {
-        return getTaxPercentage();
-    }
-
-    /**
-     * Returns the singular currency name from economy.json (currencyName).
-     * Defaults to the currency symbol if not set.
-     */
-    public static String getCurrencyName() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("currencyName")) {
-            try {
-                String name = config.get("currencyName").getAsString();
-                if (name != null && !name.isBlank()) return name;
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json currencyName, falling back to currency symbol", e);
-            }
-        }
-        return getCurrencySymbol();
-    }
-
-    /**
-     * Returns the plural currency name from economy.json (currencyNamePlural).
-     * Defaults to the singular currency name if not set.
-     */
-    public static String getCurrencyNamePlural() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("currencyNamePlural")) {
-            try {
-                String name = config.get("currencyNamePlural").getAsString();
-                if (name != null && !name.isBlank()) return name;
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json currencyNamePlural, falling back to singular currency name", e);
-            }
-        }
-        return getCurrencyName();
-    }
-
-    /**
-     * Returns true if negative balances are allowed from economy.json (allowNegativeBalances).
-     * Defaults to false if not set.
-     */
-    public static boolean allowNegativeBalances() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("allowNegativeBalances")) {
-            return config.get("allowNegativeBalances").getAsBoolean();
-        }
-        return false;
-    }
-
-    /**
-     * Returns true if inactive account cleanup is enabled from economy.json (cleanupInactiveAccounts).
-     * Defaults to true if not set.
-     */
-    public static boolean isCleanupInactiveAccountsEnabled() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("cleanupInactiveAccounts")) {
-            return config.get("cleanupInactiveAccounts").getAsBoolean();
-        }
-        return true;
-    }
-
-    /**
-     * Returns the inactive account cleanup days from economy.json (inactiveAccountCleanupDays).
-     * Defaults to 30 if not set.
-     */
-    public static int getInactiveAccountCleanupDays() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("inactiveAccountCleanupDays")) {
-            try {
-                return config.get("inactiveAccountCleanupDays").getAsInt();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json inactiveAccountCleanupDays, using default 30", e);
-            }
-        }
-        return 30;
-    }
-
-    /**
-     * Returns the max transfer amount from economy.json (maxTransferAmount).
-     * Defaults to 10000.0 if not set.
-     */
-    public static double getMaxTransferAmount() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("maxTransferAmount")) {
-            try {
-                return config.get("maxTransferAmount").getAsDouble();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json maxTransferAmount, using default 10000.0", e);
-            }
-        }
-        return 10000.0;
-    }
-
-    /**
-     * Returns the pay toggle default from economy.json (paytoggleDefault).
-     * Defaults to true if not set.
-     */
-    public static boolean getPayToggleDefault() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("paytoggleDefault")) {
-            return config.get("paytoggleDefault").getAsBoolean();
-        }
-        return true;
-    }
-
-    /**
-     * Returns the cache maximum size from economy.json (cacheMaximumSize).
-     * Defaults to 10000 if not set.
-     */
-    public static int getCacheMaximumSize() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("cacheMaximumSize")) {
-            try {
-                return config.get("cacheMaximumSize").getAsInt();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json cacheMaximumSize, using default 10000", e);
-            }
-        }
-        return 10000;
-    }
-
-    /**
-     * Returns the cache expire after access minutes from economy.json (cacheExpireAfterAccessMinutes).
-     * Defaults to 60 if not set.
-     */
-    public static int getCacheExpireAfterAccessMinutes() {
-        JsonObject config = getInstance().getConfig(ECONOMY_CONFIG);
-        if (config.has("cacheExpireAfterAccessMinutes")) {
-            try {
-                return config.get("cacheExpireAfterAccessMinutes").getAsInt();
-            } catch (Exception e) {
-                NeoLog.debug(LOGGER, LogCategory.CONFIG, "Invalid value for economy.json cacheExpireAfterAccessMinutes, using default 60", e);
-            }
-        }
-        return 60;
-    }
-
-    /**
-     * Returns the pay cooldown in seconds. This method is for backwards compatibility.
-     * Returns 0 (no cooldown) by default as there is no specific config for this.
-     */
-    public static int getPayCooldownSeconds() {
-        // No specific config for pay cooldown, return 0 (no cooldown)
-        return 0;
     }
 
     /**
@@ -4034,12 +3786,12 @@ public class ConfigManager {
     }
 
     /**
-     * Returns the max economy amount a single validated input can be — reuses
-     * economy.json's maxBalance (there's no separate security-side cap; a
-     * transaction amount can never usefully exceed the max a balance can hold).
+     * Returns the max economy amount a single validated input can be: the main currency's
+     * maximumBalance in bank.json, since no amount can usefully exceed what a balance can hold.
      */
     public BigDecimal getMaxEconomyAmount() {
-        return BigDecimal.valueOf(getMaxBalance());
+        var economy = com.zerog.neoessentials.money.Economy.get();
+        return economy != null ? economy.settings().main().maximumBalance() : new BigDecimal("999999999.99");
     }
 
     /**

@@ -212,12 +212,10 @@ public final class ShopTransaction {
     }
 
     /**
-     * Credits {@code recipient} via the pluggable {@link ShopEconomyAdapter}, and if that's
-     * rejected (a cancellable deposit event, provider error, etc.) falls back to a guaranteed,
-     * non-cancellable {@code EconomyManager.setBalance()} settlement — by the point this is
-     * called, the other side of the trade (item or payment) has already been taken from the
-     * counterparty, so a rejected credit here must not silently lose it. Matches the fallback
-     * already used by {@code AuctionHouseManager.buyItem()} for the same failure mode.
+     * Credits {@code recipient} via the pluggable {@link ShopEconomyAdapter}. By the time this is
+     * called the other side of the trade is already taken, so a rejected credit (a cancelled
+     * deposit event, the balance maximum) is written to the bank's admin notices with what is
+     * owed, for an admin to settle. Balances are never set directly.
      */
     private static void guaranteedCredit(ShopEconomyAdapter eco, java.util.UUID recipient, BigDecimal amount, String direction, ShopData shop) {
         guaranteedCredit(eco, recipient, amount, direction, shop.toKey());
@@ -229,11 +227,10 @@ public final class ShopTransaction {
         try {
             boolean paid = eco.credit(recipient, amount);
             if (!paid) {
-                NeoLog.error(LOGGER, LogCategory.GENERAL,
-                        "[ChestShop] {} credit rejected via {} for {} on shop '{}' — forcing settlement to avoid losing the payment",
-                        direction, eco.getProviderName(), recipient, shopKey);
-                var em = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance();
-                em.setBalance(recipient, em.getBalance(recipient).add(amount));
+                String owed = "Shop " + direction + " credit of " + amount.toPlainString() + " to " + recipient
+                        + " on shop '" + shopKey + "' was refused by " + eco.getProviderName() + "; the money is owed to the player";
+                NeoLog.error(LOGGER, LogCategory.GENERAL, "[ChestShop] {}", owed);
+                com.zerog.neoessentials.money.Economy.adminNotice(owed);
             }
         } catch (Exception e) {
             NeoLog.error(LOGGER, LogCategory.GENERAL,

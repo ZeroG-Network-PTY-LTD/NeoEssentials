@@ -206,54 +206,40 @@ public final class AuctionHouseManager {
         NeoLog.debug(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: {} attempting to buy listing {} ({}) for {}",
                 buyer.getName().getString(), item.getId(), item.getItemKey(), item.getPrice());
 
-        // Economy check — use EconomyAPI
-        java.math.BigDecimal price = java.math.BigDecimal.valueOf(item.getPrice());
-        java.math.BigDecimal balance = com.zerog.neoessentials.api.EconomyAPI.getBalance(buyer.getUUID());
-        if (balance.compareTo(price) < 0) {
-            // Not yet committed to a purchase — restore the listing so it isn't silently lost.
-            activeListings.add(item);
-            NeoLog.debug(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: {} has insufficient funds for listing {} (balance {} < price {})",
-                    buyer.getName().getString(), item.getId(), balance, price);
-            return false;
+        // One payment from buyer to seller: both sides happen, or neither.
+        com.zerog.neoessentials.money.Economy economy = com.zerog.neoessentials.money.Economy.get();
+        java.util.UUID sellerUuid = java.util.UUID.fromString(item.getUuid());
+        com.zerog.neoessentials.bank.PaymentResult result;
+        if (economy == null) {
+            result = new com.zerog.neoessentials.bank.PaymentResult.Rejected(
+                com.zerog.neoessentials.bank.PaymentResult.Reason.STORAGE_FAILED, null);
+        } else {
+            long units = com.zerog.neoessentials.money.Amounts.fromApi(item.getPrice(), economy.currency());
+            economy.ensureAccount(sellerUuid, buyer.getUUID().toString());
+            result = economy.pay(com.zerog.neoessentials.bank.Payment.of("auction.buy", buyer.getUUID().toString())
+                .move(com.zerog.neoessentials.bank.AccountId.player(buyer.getUUID()),
+                    com.zerog.neoessentials.bank.AccountId.player(sellerUuid), economy.currency(), units)
+                .note("Listing " + item.getId() + ": " + item.getItemKey()));
         }
-
-        boolean withdrawn = com.zerog.neoessentials.api.EconomyAPI.withdraw(buyer.getUUID(), price);
-        if (!withdrawn) {
-            activeListings.add(item);
-            NeoLog.warn(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: withdrawal failed for {} on listing {} despite sufficient balance",
-                    buyer.getName().getString(), item.getId());
+        if (!result.ok()) {
+            // Refused: nothing changed, so the listing goes back. Unconfirmed: the money may have
+            // moved, so the listing stays out of the market and the item stays with the auction
+            // house until an admin checks the bank records.
+            if (result instanceof com.zerog.neoessentials.bank.PaymentResult.Rejected) activeListings.add(item);
+            NeoLog.warn(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: payment for listing {} by {} did not go through: {}",
+                    item.getId(), buyer.getName().getString(), result);
             return false;
         }
 
         AuctionDB.getInstance().removeActive(item.getId());
-
-        // Pay seller. By this point the buyer has already been charged and the listing is
-        // already removed — this is a completed sale, not a voluntary transfer, so the seller
-        // must be paid unconditionally even if the normal (cancellable) deposit path rejects it
-        // (e.g. an EconomyDepositEvent listener cancels it, or the seller is at the balance cap).
-        // Falling back to setBalance() (which doesn't fire a cancellable event) guarantees
-        // settlement instead of silently destroying the buyer's payment.
-        try {
-            java.util.UUID sellerUuid = java.util.UUID.fromString(item.getUuid());
-            com.zerog.neoessentials.economy.managers.EconomyManager em = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance();
-            boolean paid = com.zerog.neoessentials.api.EconomyAPI.deposit(sellerUuid, price);
-            if (!paid) {
-                NeoLog.error(LOGGER, LogCategory.AUCTION_HOUSE,
-                        "buyItem: normal deposit rejected for seller {} ({}) on listing {} — forcing settlement to avoid losing the buyer's payment",
-                        item.getOwner(), item.getUuid(), item.getId());
-                em.setBalance(sellerUuid, em.getBalance(sellerUuid).add(price));
-            }
-            NeoLog.debug(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: paid seller {} ({}) {} for listing {}",
-                    item.getOwner(), item.getUuid(), price, item.getId());
-        } catch (Exception e) {
-            NeoLog.error(LOGGER, LogCategory.AUCTION_HOUSE, "Could not credit seller " + item.getUuid() + " for listing " + item.getId(), e);
-        }
+        NeoLog.debug(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: paid seller {} ({}) {} for listing {}",
+                item.getOwner(), item.getUuid(), item.getPrice(), item.getId());
 
         // Give item to buyer
         giveOrDrop(buyer, item.getItemStack().copy());
 
         NeoLog.debug(LOGGER, LogCategory.AUCTION_HOUSE, "buyItem: listing {} ({}) purchased by {} for {}",
-                item.getId(), item.getItemKey(), buyer.getName().getString(), price);
+                item.getId(), item.getItemKey(), buyer.getName().getString(), item.getPrice());
 
         return true;
     }

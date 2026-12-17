@@ -1,6 +1,5 @@
 package com.zerog.neoessentials.hologram.integration;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
 import com.zerog.neoessentials.hologram.*;
 import com.zerog.neoessentials.shop.ShopManager;
 import com.zerog.neoessentials.shop.ShopTransaction;
@@ -344,7 +343,7 @@ public class ShopHologramManager {
                     ? PermissionAPI.hasPermission(player.getUUID(), "neoessentials.shop.create.admin")
                     : isOwner;
             if (canAssign && !held.isEmpty()) {
-                shop.itemId      = com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held);
+                shop.itemId      = com.zerog.neoessentials.util.ItemNames.id(held);
                 shop.itemNbt     = ShopParser.captureComponents(held);
                 shop.itemPending = false;
                 ShopManager.getInstance().registerShop(shop);
@@ -367,7 +366,7 @@ public class ShopHologramManager {
                 player.sendSystemMessage(MessageUtil.component(
                     "commands.neoessentials.shop.hold_item_hint", "shift+right-click", "hologram"));
             } else {
-                shop.itemId  = com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held);
+                shop.itemId  = com.zerog.neoessentials.util.ItemNames.id(held);
                 shop.itemNbt = ShopParser.captureComponents(held);
                 ShopManager.getInstance().registerShop(shop);
                 player.sendSystemMessage(MessageUtil.component(
@@ -488,7 +487,7 @@ public class ShopHologramManager {
     }
 
     private static void sendShopInfo(ServerPlayer player, ShopData shop) {
-        String currency = EconomyManager.getInstance().getCurrencySymbol();
+        String currency = com.zerog.neoessentials.money.Economy.symbol();
         String itemDisplay = ShopParser.buildFullItemDisplayName(shop);
         player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.info_header"));
         player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.info_owner", shop.ownerName));
@@ -499,7 +498,7 @@ public class ShopHologramManager {
 
     private static void sendTransactionResult(ServerPlayer player, TransactionResult result,
                                               ShopData shop, boolean buying) {
-        String currency = EconomyManager.getInstance().getCurrencySymbol();
+        String currency = com.zerog.neoessentials.money.Economy.symbol();
         String itemDisplay = ShopParser.buildFullItemDisplayName(shop);
         switch (result.type) {
             case SUCCESS -> {

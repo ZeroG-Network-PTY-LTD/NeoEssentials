@@ -1,6 +1,6 @@
 package com.zerog.neoessentials.shop;
 
-import com.zerog.neoessentials.economy.worth.WorthManager;
+import com.zerog.neoessentials.util.ItemNames;
 import com.zerog.neoessentials.shop.model.ShopData;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
@@ -131,7 +131,7 @@ public final class ShopParser {
                     itemRaw, itemStr, signPos);
                 return Optional.empty();
             }
-            shop.itemId      = WorthManager.getItemId(resolved);
+            shop.itemId      = ItemNames.id(resolved);
             shop.itemPending = false;
         }
 
@@ -267,15 +267,15 @@ public final class ShopParser {
 
     /**
      * Resolves an item name to an ItemStack.
-     * First tries WorthManager.resolveItem (handles aliases), then the vanilla registry.
+     * First tries ItemNames.resolve (handles aliases), then the vanilla registry.
      */
     public static ItemStack resolveItem(String itemStr) {
-        // Try WorthManager first (handles aliases like "diamond", "iron_sword")
+        // Try ItemNames first (handles aliases like "diamond", "iron_sword")
         try {
-            ItemStack fromWorth = WorthManager.resolveItem(itemStr);
+            ItemStack fromWorth = ItemNames.resolve(itemStr);
             if (fromWorth != null && !fromWorth.isEmpty()) return fromWorth;
         } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "WorthManager.resolveItem failed for '{}'", itemStr, e);
+            NeoLog.debug(LOGGER, LogCategory.GENERAL, "ItemNames.resolve failed for '{}'", itemStr, e);
         }
 
         // Try vanilla registry directly

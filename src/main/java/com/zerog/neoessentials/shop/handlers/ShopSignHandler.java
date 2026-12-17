@@ -278,7 +278,7 @@ public class ShopSignHandler {
             player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.frame_created"));
         } else {
             player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.created"));
-            String currency = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().getCurrencySymbol();
+            String currency = com.zerog.neoessentials.money.Economy.symbol();
             if (!shop.isAdminShop()) {
                 if (shop.buyPrice  != null) player.sendSystemMessage(MessageUtil.component(
                     "commands.neoessentials.shop.buy_price_announce", currency, shop.buyPrice.toPlainString()));

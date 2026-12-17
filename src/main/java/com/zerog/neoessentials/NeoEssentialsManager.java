@@ -3,7 +3,6 @@ package com.zerog.neoessentials;
 
 // import com.zerog.neoessentials.api.TeleportService;
 import com.zerog.neoessentials.api.economy.EconomyService;
-import com.zerog.neoessentials.api.economy.EconomyServiceImpl;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.File;
@@ -47,13 +46,8 @@ public class NeoEssentialsManager {
     /**
      * Private constructor for singleton pattern.
      */
-    @SuppressWarnings("deprecation") // EconomyServiceImpl maintained for backward API compatibility
     private NeoEssentialsManager() {
-        // Initialize EconomyServiceImpl with persistent storage
-        // Note: This is for API compatibility - actual economy is handled by EconomyManager
-        this.economyService = new EconomyServiceImpl(
-            com.zerog.neoessentials.util.ResourceUtil.getDataPath("balances.json")
-        );
+        this.economyService = new com.zerog.neoessentials.money.BankEconomyService();
     }
 
     /**
@@ -95,7 +89,7 @@ public class NeoEssentialsManager {
 
     /**
      * Player data for homes, warps, teleportation, and non-economy settings.
-     * Note: Economy data (balance, pay toggles) is handled by EconomyManager separately.
+     * Economy data (balances, pay toggles) is kept by the bank, see {@code com.zerog.neoessentials.money}.
      */
     @SuppressWarnings("unused") // Public API class with intentional getters/setters
     public static class PlayerData {

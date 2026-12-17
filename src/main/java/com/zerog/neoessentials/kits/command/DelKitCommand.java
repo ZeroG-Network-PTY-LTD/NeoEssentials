@@ -114,14 +114,13 @@ public class DelKitCommand {
             var entity = source.getEntity();
             if (entity instanceof ServerPlayer player) {
                 int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("delkit");
-                if (cost > 0 && com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().isEnabled()) {
-                    var eco = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance();
-                    var bal = eco.getBalance(player.getUUID());
-                    if (bal.doubleValue() < cost) {
+                if (cost > 0) {
+                    var paid = com.zerog.neoessentials.money.Fees.charge(player.getUUID(), cost, "kit.delkit", "/delkit " + kitName);
+                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.NOT_ENOUGH_MONEY) {
                         source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.delkit.not_enough_money", cost));
                         return 0;
                     }
-                    if (!eco.subtractBalance(player.getUUID(), java.math.BigDecimal.valueOf(cost))) {
+                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.FAILED) {
                         source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.delkit.charge_failed"));
                         return 0;
                     }

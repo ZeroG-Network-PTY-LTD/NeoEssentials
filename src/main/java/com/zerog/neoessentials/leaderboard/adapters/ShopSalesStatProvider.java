@@ -1,6 +1,5 @@
 package com.zerog.neoessentials.leaderboard.adapters;
 
-import com.zerog.neoessentials.economy.managers.EconomyManager;
 import com.zerog.neoessentials.leaderboard.NamedStatProvider;
 import com.zerog.neoessentials.shop.ShopManager;
 import com.zerog.neoessentials.shop.entity.ShopEntityData;
@@ -41,6 +40,6 @@ public class ShopSalesStatProvider implements NamedStatProvider {
 
     @Override
     public String formatValue(Number value) {
-        return EconomyManager.getInstance().getCurrencySymbol() + String.format("%.2f", value.doubleValue());
+        return com.zerog.neoessentials.money.Economy.symbol() + String.format("%.2f", value.doubleValue());
     }
 }

@@ -5,7 +5,6 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
 import com.zerog.neoessentials.hologram.integration.ShopHologramManager;
 import com.zerog.neoessentials.shop.ShopManager;
 import com.zerog.neoessentials.shop.csv.ShopCsvImporter;
@@ -199,7 +198,7 @@ public class ShopCommand {
             if (shops.isEmpty()) {
                 src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.chestshop.list_empty"), false);
             } else {
-                String currency = EconomyManager.getInstance().getCurrencySymbol();
+                String currency = com.zerog.neoessentials.money.Economy.symbol();
                 for (ShopData s : shops) {
                     src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.chestshop.list_entry",
                         s.signDimension.replace("minecraft:", ""),
@@ -240,7 +239,7 @@ public class ShopCommand {
                 return 0;
             }
 
-            String currency = EconomyManager.getInstance().getCurrencySymbol();
+            String currency = com.zerog.neoessentials.money.Economy.symbol();
             src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.chestshop.info_header"), false);
             src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.chestshop.info_owner",
                 shop.ownerName, shop.isAdminShop() ? " §2[Admin]" : ""), false);
@@ -437,7 +436,7 @@ public class ShopCommand {
             com.zerog.neoessentials.shop.handlers.ShopSignHandler.writeSignLines(level, pos,
                     com.zerog.neoessentials.shop.ShopParser.formatSignLines(shop));
             src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.chestshop.setprice_success",
-                    type, EconomyManager.getInstance().getCurrencySymbol(), bd.toPlainString()), false);
+                    type, com.zerog.neoessentials.money.Economy.symbol(), bd.toPlainString()), false);
             return 1;
         } catch (Exception e) {
             src.sendFailure(MessageUtil.component("commands.neoessentials.chestshop.error", e.getMessage()));

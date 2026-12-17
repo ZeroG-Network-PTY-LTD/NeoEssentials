@@ -312,7 +312,7 @@ public class NpcShopCommand {
         }
 
         shop.addListing(new ShopListing(
-                com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held),
+                com.zerog.neoessentials.util.ItemNames.id(held),
                 com.zerog.neoessentials.shop.ShopParser.captureComponents(held),
                 buy, sell, held.getCount()));
         ShopEntityManager.getInstance().register(shop);

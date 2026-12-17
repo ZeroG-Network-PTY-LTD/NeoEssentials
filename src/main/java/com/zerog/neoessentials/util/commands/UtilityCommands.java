@@ -535,7 +535,7 @@ public class UtilityCommands {
         if (loc == null || BuiltInRegistries.ITEM.get(loc) == net.minecraft.world.item.Items.AIR) {
             // Try hand
             if (itemId.equalsIgnoreCase("hand") && src.getPlayer() != null) {
-                id = com.zerog.neoessentials.economy.worth.WorthManager.getItemId(src.getPlayer().getMainHandItem());
+                id = com.zerog.neoessentials.util.ItemNames.id(src.getPlayer().getMainHandItem());
             } else {
                 src.sendFailure(MessageUtil.error("commands.neoessentials.worth.unknown_item", itemId));
                 return 0;

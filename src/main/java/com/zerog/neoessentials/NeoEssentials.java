@@ -117,11 +117,6 @@ public class NeoEssentials {
     private void registerAllManagers() {
         ManagerRegistry registry = ManagerRegistry.getInstance();
         
-        // Economy Managers
-        registry.registerManager("EconomyManager", "economy", 
-            com.zerog.neoessentials.economy.managers.EconomyManager.class,
-            com.zerog.neoessentials.economy.managers.EconomyManager::getInstance);
-        
         // Chat Managers (only singleton managers)
         registry.registerManager("AfkManager", "chat",
             com.zerog.neoessentials.chat.AfkManager.class,
@@ -262,6 +257,10 @@ public class NeoEssentials {
                 LOGGER.error("✗ CRITICAL: Permission system failed to initialize!", e);
                 ManagerRegistry.getInstance().markFailed("PermissionSystem", e.getMessage());
             }
+
+            // The economy opens before anything that pays (Vault, shops, auctions, kits) and after
+            // permissions, which its per-player limits read. If it can't open it says why and stays off.
+            com.zerog.neoessentials.money.EconomyLifecycle.start(event.getServer());
 
             // Initialize Vault API (after permissions, before chat/economy features)
             try {
@@ -546,28 +545,6 @@ public class NeoEssentials {
                 LOGGER.error("Failed to save permissions on shutdown", e);
             }
 
-            // Shutdown Economy Managers (these have executors that need proper shutdown)
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Economy Manager...");
-                com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().shutdown();
-            } catch (Exception e) {
-                LOGGER.error("Failed to shutdown Economy Manager", e);
-            }
-
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Transaction History Manager...");
-                com.zerog.neoessentials.economy.managers.TransactionHistoryManager.getInstance().shutdown();
-            } catch (Exception e) {
-                LOGGER.error("Failed to shutdown Transaction History Manager", e);
-            }
-
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Pay Toggle Manager...");
-                com.zerog.neoessentials.economy.managers.PayToggleManager.getInstance().shutdown();
-            } catch (Exception e) {
-                LOGGER.error("Failed to shutdown Pay Toggle Manager", e);
-            }
-
             // Shutdown Auction House system
             try {
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down Auction House system...");
@@ -653,6 +630,14 @@ public class NeoEssentials {
                 com.zerog.neoessentials.scheduler.TaskManager.getInstance().shutdown();
             } catch (Exception e) {
                 LOGGER.error("Failed to shutdown Task Manager", e);
+            }
+
+            // The economy closes after everything that pays has stopped, and before the storage
+            // backend, which its pay toggles and prices are saved to.
+            try {
+                com.zerog.neoessentials.money.EconomyLifecycle.stop();
+            } catch (Exception e) {
+                LOGGER.error("Failed to stop the economy", e);
             }
 
             // Shutdown the storage backend - flushes any still-pending debounced
@@ -828,7 +813,8 @@ public class NeoEssentials {
         registry.registerCommandWithPermission("eco", "Admin economy commands", "neoessentials.economy.eco");
         registry.registerCommandWithPermission("paytoggle", "Toggle receiving payments", "neoessentials.economy.paytoggle");
         registry.registerCommandWithPermission("pt", "Toggle receiving payments (alias)", "neoessentials.economy.paytoggle");
-        com.zerog.neoessentials.economy.commands.EconomyCommands.register(dispatcher);
+        registry.registerCommandWithPermission("bank", "Look up and undo bank transactions", "neoessentials.economy.bank.lookup");
+        com.zerog.neoessentials.money.command.MoneyCommands.register(dispatcher);
 
         // ========== MODERATION COMMANDS ==========
         registry.registerCommandWithPermission("ban", "Ban a player", "neoessentials.moderation.ban");
@@ -1050,9 +1036,7 @@ public class NeoEssentials {
         registry.registerCommand("worth", "Check the sell value of an item");
         registry.registerCommand("sell", "Sell items for money");
         registry.registerCommand("setworth", "Set the sell price of an item");
-        com.zerog.neoessentials.economy.worth.WorthManager.getInstance().initialize();
-        com.zerog.neoessentials.economy.worth.WorthCommand.register(dispatcher);
-        com.zerog.neoessentials.economy.worth.SellCommand.register(dispatcher);
+        // Registered with the other economy commands by MoneyCommands.
 
         // ========== PLAYER STATE / ADMIN TOOL COMMANDS ==========
         registry.registerCommand("fly", "Toggle flight mode");

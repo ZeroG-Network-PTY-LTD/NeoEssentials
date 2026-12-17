@@ -1,7 +1,6 @@
 package com.zerog.neoessentials.shop.handlers;
 
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
 import com.zerog.neoessentials.shop.ShopManager;
 import com.zerog.neoessentials.shop.ShopParser;
 import com.zerog.neoessentials.shop.ShopTransaction;
@@ -101,12 +100,12 @@ public class ShopInteractHandler {
                         // modded data, enchantments, etc.) too, not just the bare registry id, so the
                         // shop trades the actual item the owner is holding rather than a data-less
                         // lookalike reconstructed from just "modid:item_name".
-                        shop.itemId      = com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held);
+                        shop.itemId      = com.zerog.neoessentials.util.ItemNames.id(held);
                         shop.itemNbt     = com.zerog.neoessentials.shop.ShopParser.captureComponents(held);
                         shop.itemPending = false;
                         ShopManager.getInstance().registerShop(shop); // re-save with updated data
                         ShopSignHandler.writeSignLines(level, pos, com.zerog.neoessentials.shop.ShopParser.formatSignLines(shop));
-                        String currency = EconomyManager.getInstance().getCurrencySymbol();
+                        String currency = com.zerog.neoessentials.money.Economy.symbol();
                         player.sendSystemMessage(MessageUtil.component(
                             "commands.neoessentials.shop.item_set", com.zerog.neoessentials.shop.ShopParser.buildFullItemDisplayName(shop)));
                         if (shop.buyPrice  != null) player.sendSystemMessage(MessageUtil.component(
@@ -140,7 +139,7 @@ public class ShopInteractHandler {
                     player.sendSystemMessage(MessageUtil.component(
                         "commands.neoessentials.shop.hold_item_hint", "shift+right-click", "sign"));
                 } else {
-                    shop.itemId  = com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held);
+                    shop.itemId  = com.zerog.neoessentials.util.ItemNames.id(held);
                     shop.itemNbt = com.zerog.neoessentials.shop.ShopParser.captureComponents(held);
                     ShopManager.getInstance().registerShop(shop);
                     ShopSignHandler.writeSignLines(level, pos, com.zerog.neoessentials.shop.ShopParser.formatSignLines(shop));
@@ -273,7 +272,7 @@ public class ShopInteractHandler {
 
     private static void sendTransactionResult(ServerPlayer player, TransactionResult result,
                                               ShopData shop, boolean buying) {
-        String currency = EconomyManager.getInstance().getCurrencySymbol();
+        String currency = com.zerog.neoessentials.money.Economy.symbol();
         // Full (untruncated) display name for chat — the 16-char truncation in
         // buildItemDisplayName() exists only for the physical sign line, not chat messages.
         String itemDisplay = ShopParser.buildFullItemDisplayName(shop);
@@ -313,7 +312,7 @@ public class ShopInteractHandler {
     }
 
     private static void sendShopInfo(ServerPlayer player, ShopData shop) {
-        String currency = EconomyManager.getInstance().getCurrencySymbol();
+        String currency = com.zerog.neoessentials.money.Economy.symbol();
         String itemDisplay = ShopParser.buildFullItemDisplayName(shop);
         player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.info_header"));
         player.sendSystemMessage(MessageUtil.component("commands.neoessentials.shop.info_owner", shop.ownerName));

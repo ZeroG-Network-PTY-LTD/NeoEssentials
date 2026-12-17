@@ -109,6 +109,7 @@ public final class Records implements BankListener, AutoCloseable {
 
     private record Notice(Instant time, String text) {}
     private record ImportReport(Instant time, String what, String source, List<String> broughtOver, List<String> problems) {}
+    private record OldHistory(Instant time, AccountId account, String source, List<String> entries) {}
     /** Identical refusals within {@link #REPEAT_WINDOW} of the one written are only counted. */
     private static final class Repeat {
         final List<Object> key; final Instant first; final Path file; int count; Instant last;
@@ -180,6 +181,17 @@ public final class Records implements BankListener, AutoCloseable {
         importReport("balances", source, lines, old.problems());
     }
 
+    /**
+     * Adds an account's history from the old economy to its statement, as comment lines so they
+     * can't be mistaken for bank transactions. The old entries were free text without amounts.
+     */
+    public void oldHistory(AccountId account, String source, List<String> entries) {
+        if (!offer(new OldHistory(clock.instant(), account, source, List.copyOf(entries)))) {
+            missedOther.incrementAndGet();
+            LOGGER.error("The old history of {} could not be queued for its statement: {}", account, entries);
+        }
+    }
+
     /** Writes the transaction logs again from the start of the ledger, filling in whatever is missing. */
     public void rebuild() { rebuildAsked.set(true); }
 
@@ -241,6 +253,8 @@ public final class Records implements BankListener, AutoCloseable {
             note(n.time(), n.text());
         } else if (event instanceof ImportReport r) {
             report(r);
+        } else if (event instanceof OldHistory h) {
+            oldHistory(h);
         }
     }
 
@@ -331,6 +345,25 @@ public final class Records implements BankListener, AutoCloseable {
         seq = tx.seq();
     }
 
+    private void oldHistory(OldHistory h) throws IOException {
+        Out out = out(statementFile(h.account()), () -> statementHeader(h.account()));
+        out.line("# Old history from " + clean(h.source(), 200) + ", imported " + TIME.format(h.time().atZone(zone))
+            + ". Oldest first. These are not bank transactions:");
+        for (String entry : h.entries()) out.line("#   " + clean(entry, 400));
+        out.line("# End of old history.");
+    }
+
+    private Path statementFile(AccountId account) {
+        return folder.resolve("accounts").resolve(safe(account.kind()) + "-" + safe(account.id()) + ".log");
+    }
+
+    private List<String> statementHeader(AccountId account) {
+        return List.of(
+            "# Statement of account " + clean(account.toString(), 100) + ". Times are in " + zone + ".",
+            pad("# time", 28) + pad("transaction", 12) + pad("reason", 20) + lpad("change", 16) + "  "
+                + pad("balance before -> after", 34) + pad("other side", 36) + "caused by, note");
+    }
+
     private void statement(AccountId account, Transaction tx, String head, Map<Holding, long[]> beforeAfter) throws IOException {
         List<String> change = new ArrayList<>(), balance = new ArrayList<>();
         boolean paying = false;
@@ -351,11 +384,7 @@ public final class Records implements BankListener, AutoCloseable {
         String line = head + pad(clean(tx.reason(), 40), 18) + "  " + lpad(String.join(", ", change), 16) + "  "
             + pad(String.join(", ", balance), 32) + "  " + pad((paying ? "to " : "from ") + list(others), 34)
             + "  by " + pad(by(tx.by()), 18) + note(tx.note());
-        Path file = folder.resolve("accounts").resolve(safe(account.kind()) + "-" + safe(account.id()) + ".log");
-        Out out = append(file, tx.seq(), null, () -> List.of(
-            "# Statement of account " + clean(account.toString(), 100) + ". Times are in " + zone + ".",
-            pad("# time", 28) + pad("transaction", 12) + pad("reason", 20) + lpad("change", 16) + "  "
-                + pad("balance before -> after", 34) + pad("other side", 36) + "caused by, note"));
+        Out out = append(statementFile(account), tx.seq(), null, () -> statementHeader(account));
         if (out == null) return;
         if (name != null && !name.equals(out.lastName)) {
             out.line("# Name: " + name);

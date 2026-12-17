@@ -4,7 +4,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
+import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 import net.minecraft.server.MinecraftServer;
@@ -85,12 +86,15 @@ public class EconomyEndpoint implements HttpHandler {
             return;
         }
 
-        // peekBalance, not getBalance: getBalance creates an account for any UUID it hasn't seen,
-        // so every lookup (including mistyped names) used to leave a new starting-balance
-        // account behind in the economy and on the leaderboard.
-        EconomyManager em = EconomyManager.getInstance();
-        boolean hasAccount = em.hasAccount(uuid);
-        BigDecimal balance = em.peekBalance(uuid);
+        // Reading never opens an account, so mistyped names leave nothing behind.
+        Economy economy = Economy.get();
+        if (economy == null) {
+            sendJson(exchange, 503, error(Economy.offReason()));
+            return;
+        }
+        var units = economy.balance(uuid);
+        boolean hasAccount = units.isPresent();
+        BigDecimal balance = economy.amount(units.orElse(0));
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);
         obj.addProperty("username", username);
@@ -131,17 +135,30 @@ public class EconomyEndpoint implements HttpHandler {
             return;
         }
 
-        EconomyManager em = EconomyManager.getInstance();
+        Economy economy = Economy.get();
+        if (economy == null) {
+            sendJson(exchange, 503, error(Economy.offReason()));
+            return;
+        }
+        long units;
+        try {
+            units = economy.currency().toUnits(amount.setScale(economy.currency().decimals(), RoundingMode.HALF_UP));
+        } catch (ArithmeticException tooLarge) {
+            sendJson(exchange, 400, error("'amount' is too large"));
+            return;
+        }
         boolean success;
         try {
-            // addBalance/subtractBalance/setBalance post cancellable economy events and mutate
-            // shared balance state that main-thread listeners (scoreboards, other mods) may not
-            // expect to observe off-thread. Marshal onto the main thread, same as
-            // ModerationEndpoint's vanish/jail fixes.
-            success = server.submit(() -> switch (action) {
-                case "give" -> em.addBalance(uuid, amount);
-                case "take" -> em.subtractBalance(uuid, amount);
-                default -> { em.setBalance(uuid, amount); yield true; }
+            // Payments fire events that main-thread listeners expect on the main thread.
+            String by = "dashboard";
+            success = server.submit(() -> {
+                if (!economy.ensureAccount(uuid, by)) return false;
+                return switch (action) {
+                    case "give" -> units > 0 && economy.payOut(uuid, units, "admin.give", by, "").ok();
+                    case "take" -> units > 0 && economy.charge(uuid, units, "admin.take", by, "").ok();
+                    default -> economy.setBalance(uuid, units, "admin.set", by, "Set to " + economy.format(units))
+                        .map(PaymentResult::ok).orElse(true);
+                };
             }).get();
         } catch (Exception e) {
             LOGGER.error("Error applying economy adjustment on main thread for player '{}'", username, e);
@@ -159,7 +176,7 @@ public class EconomyEndpoint implements HttpHandler {
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);
         obj.addProperty("username", username);
-        obj.addProperty("newBalance", em.getBalance(uuid).setScale(2, RoundingMode.HALF_UP).toPlainString());
+        obj.addProperty("newBalance", economy.amount(economy.balance(uuid).orElse(0)).setScale(2, RoundingMode.HALF_UP).toPlainString());
         sendJson(exchange, 200, obj);
     }
 

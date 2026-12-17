@@ -252,6 +252,8 @@ public class PermissionRegistry {
         register("neoessentials.economy.admin.take", "Take money from players", PermissionCategory.ECONOMY, false);
         register("neoessentials.economy.eco", "Run /eco admin commands (give/take/set/reset)", PermissionCategory.ECONOMY, false);
         register("neoessentials.economy.admin.set", "Set player balance", PermissionCategory.ECONOMY, false);
+        register("neoessentials.economy.bank.lookup", "Look up bank transactions and statements (/bank tx, /bank statement)", PermissionCategory.ECONOMY, false);
+        register("neoessentials.economy.bank.undo", "Undo a bank transaction (/bank undo)", PermissionCategory.ECONOMY, false);
         // Worth / Sell
         register("neoessentials.worth", "Check the sell value of an item (/worth)", PermissionCategory.ECONOMY, true);
         register("neoessentials.sell", "Use the /sell command", PermissionCategory.ECONOMY, true);

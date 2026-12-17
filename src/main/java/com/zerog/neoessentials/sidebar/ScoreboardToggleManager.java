@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Persists each player's personal on/off preference for the sidebar scoreboard, the same
- * DataStore-backed pattern {@code economy/managers/PayToggleManager.java} uses for pay
+ * DataStore-backed pattern {@code money/PayToggles.java} uses for pay
  * toggles — a single collection, one JSON record per player, written immediately on change.
  */
 public class ScoreboardToggleManager {

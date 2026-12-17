@@ -1,0 +1,329 @@
+package com.zerog.neoessentials.money.command;
+
+import com.google.gson.JsonObject;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.money.Amounts;
+import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.util.ItemNames;
+import com.zerog.neoessentials.util.MessageUtil;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * {@code /sell}, {@code /worth} and {@code /setworth}. The server buys items at their price times
+ * the seller's multiplier. Selling is check, pay, then take the items, all in one server tick:
+ * the items are only taken once the payment is final, and nothing else can touch the inventory
+ * between the check and the taking.
+ */
+final class SellCommands {
+    private SellCommands() {}
+
+    /** What one sale takes: how many items from which inventory slots. */
+    private record Sale(Map<Integer, Integer> slots, int count, long units, String what) {}
+
+    static void registerSell(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("sell")
+            .requires(Talk.allowed("neoessentials.sell"))
+            // Bare /sell sells the held item, still behind neoessentials.sell.hand.
+            .executes(ctx -> {
+                if (!Talk.has(ctx.getSource(), "neoessentials.sell.hand")) {
+                    ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.sell.usage"));
+                    return 0;
+                }
+                return sellHand(ctx.getSource(), 0);
+            })
+            .then(Commands.literal("hand").requires(Talk.allowed("neoessentials.sell.hand"))
+                .executes(ctx -> sellHand(ctx.getSource(), 0))
+                .then(Commands.argument("amount", IntegerArgumentType.integer(1))
+                    .executes(ctx -> sellHand(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "amount")))))
+            .then(sellAll("inventory"))
+            .then(sellAll("all"))
+            .then(sellAll("invent"))
+            .then(Commands.argument("item", StringArgumentType.word())
+                .suggests((ctx, b) -> {
+                    Economy economy = Economy.get();
+                    return SharedSuggestionProvider.suggest(economy == null ? List.of() : economy.prices().all().keySet(), b);
+                })
+                .executes(ctx -> sellItem(ctx.getSource(), StringArgumentType.getString(ctx, "item"), 0))
+                .then(Commands.argument("amount", IntegerArgumentType.integer(1))
+                    .executes(ctx -> sellItem(ctx.getSource(), StringArgumentType.getString(ctx, "item"),
+                        IntegerArgumentType.getInteger(ctx, "amount"))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> sellAll(String literal) {
+        return Commands.literal(literal).requires(Talk.allowed("neoessentials.sell.bulk")).executes(ctx -> sellInventory(ctx.getSource()));
+    }
+
+    static void registerSetWorth(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("setworth")
+            .requires(Talk.allowed("neoessentials.setworth"))
+            .then(Commands.argument("item", ResourceLocationArgument.id())
+                .then(Commands.literal("remove")
+                    .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(), -1)))
+                .then(Commands.argument("price", DoubleArgumentType.doubleArg(0))
+                    .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(),
+                        DoubleArgumentType.getDouble(ctx, "price"))))));
+    }
+
+    static void registerWorth(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("worth")
+            .requires(Talk.allowed("neoessentials.worth"))
+            .executes(ctx -> worthHand(ctx.getSource(), 0))
+            .then(Commands.literal("hand")
+                .executes(ctx -> worthHand(ctx.getSource(), 0))
+                .then(Commands.argument("amount", IntegerArgumentType.integer(1))
+                    .executes(ctx -> worthHand(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "amount")))))
+            // Greedy, so "copper ingot 64" and "thermal:copper_ingot" both work.
+            .then(Commands.argument("item", StringArgumentType.greedyString())
+                .executes(ctx -> {
+                    String[] parts = StringArgumentType.getString(ctx, "item").trim().split("\\s+");
+                    if (parts.length >= 2 && parts[parts.length - 1].matches("\\d{1,9}")) {
+                        String item = String.join(" ", java.util.Arrays.copyOf(parts, parts.length - 1));
+                        return worthItem(ctx.getSource(), item, Integer.parseInt(parts[parts.length - 1]));
+                    }
+                    return worthItem(ctx.getSource(), String.join(" ", parts), 1);
+                })));
+    }
+
+    // Selling
+
+    private static int sellHand(CommandSourceStack source, int amount) {
+        ServerPlayer player = player(source);
+        if (player == null) return 0;
+        ItemStack held = player.getMainHandItem();
+        if (held.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.no_item_in_hand"));
+            return 0;
+        }
+        return sellType(source, player, held.getItem(), amount > 0 ? amount : held.getCount());
+    }
+
+    private static int sellItem(CommandSourceStack source, String typed, int amount) {
+        ServerPlayer player = player(source);
+        if (player == null) return 0;
+        ItemStack type = ItemNames.resolve(typed);
+        if (type == null) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.worth.unknown_item", typed));
+            return 0;
+        }
+        return sellType(source, player, type.getItem(), amount > 0 ? amount : Integer.MAX_VALUE);
+    }
+
+    private static int sellType(CommandSourceStack source, ServerPlayer player, Item item, int wanted) {
+        Economy economy = Talk.economy(source);
+        if (economy == null) return 0;
+        String id = ItemNames.id(new ItemStack(item));
+        Optional<BigDecimal> price = economy.prices().of(id);
+        if (price.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.no_price", id));
+            return 0;
+        }
+        boolean named = allowNamed();
+        Inventory inv = player.getInventory();
+        Map<Integer, Integer> slots = new LinkedHashMap<>();
+        int count = 0, namedOnly = 0;
+        for (int i = 0; i < inv.getContainerSize() && count < wanted; i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || s.getItem() != item) continue;
+            if (!named && s.has(DataComponents.CUSTOM_NAME)) {
+                namedOnly += s.getCount();
+                continue;
+            }
+            int take = Math.min(s.getCount(), wanted - count);
+            slots.put(i, take);
+            count += take;
+        }
+        if (count == 0) {
+            if (namedOnly > 0) source.sendFailure(MessageUtil.error("commands.neoessentials.sell.cannot_sell_named"));
+            else source.sendFailure(MessageUtil.error("commands.neoessentials.sell.not_in_inventory", id));
+            return 0;
+        }
+        long units = Amounts.sale(price.get(), economy.sellMultiplier(player.getUUID()), count, economy.currency());
+        Sale sale = new Sale(slots, count, units, count + "x " + id);
+        if (!complete(source, economy, player, sale)) return 0;
+        String symbol = economy.currency().symbol();
+        int sold = count;
+        source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.item_sold", sold, id,
+            symbol + Talk.plain(economy, units), symbol + price.get().stripTrailingZeros().toPlainString()), false);
+        return 1;
+    }
+
+    private static int sellInventory(CommandSourceStack source) {
+        ServerPlayer player = player(source);
+        if (player == null) return 0;
+        Economy economy = Talk.economy(source);
+        if (economy == null) return 0;
+        boolean named = allowNamed();
+        BigDecimal multiplier = economy.sellMultiplier(player.getUUID());
+        Inventory inv = player.getInventory();
+        Map<Integer, Integer> slots = new LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        List<String> skippedNamed = new ArrayList<>();
+        long units = 0;
+        int count = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty()) continue;
+            Optional<BigDecimal> price = economy.prices().of(ItemNames.id(s));
+            if (price.isEmpty()) continue;
+            if (!named && s.has(DataComponents.CUSTOM_NAME)) {
+                skippedNamed.add(s.getHoverName().getString());
+                continue;
+            }
+            slots.put(i, s.getCount());
+            counts.merge(ItemNames.id(s), s.getCount(), Integer::sum);
+            units += Amounts.sale(price.get(), multiplier, s.getCount(), economy.currency());
+            count += s.getCount();
+        }
+        if (slots.isEmpty() && skippedNamed.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.nothing_to_sell"));
+            return 0;
+        }
+        if (!slots.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            counts.forEach((id, n) -> parts.add(n + "x " + id));
+            if (!complete(source, economy, player, new Sale(slots, count, units, String.join(", ", parts)))) return 0;
+        }
+        String symbol = economy.currency().symbol();
+        int types = counts.size();
+        long paid = units;
+        source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.inventory_sold", types, symbol + Talk.plain(economy, paid)), false);
+        if (!skippedNamed.isEmpty()) {
+            source.sendSuccess(() -> MessageUtil.warning("commands.neoessentials.sell.named_items_skipped", skippedNamed.size()), false);
+        }
+        return 1;
+    }
+
+    /**
+     * Pays, then takes the items. If the payment is not final (refused, or unconfirmed by the
+     * database), no item is taken.
+     */
+    private static boolean complete(CommandSourceStack source, Economy economy, ServerPlayer player, Sale sale) {
+        // Items worth less than one unit in total are not taken for nothing.
+        if (sale.units() <= 0) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.nothing_to_sell"));
+            return false;
+        }
+        PaymentResult result = economy.payOut(player.getUUID(), sale.units(), "sell", player.getUUID().toString(), sale.what());
+        if (!result.ok()) {
+            Talk.notDone(source, economy, result, "commands.neoessentials.economy.storage_failed");
+            return false;
+        }
+        Inventory inv = player.getInventory();
+        sale.slots().forEach((slot, n) -> inv.getItem(slot).shrink(n));
+        inv.setChanged();
+        return true;
+    }
+
+    // Prices
+
+    private static int setWorth(CommandSourceStack source, String typed, double price) {
+        Economy economy = Talk.economy(source);
+        if (economy == null) return 0;
+        ItemStack stack = itemOrHand(source, typed);
+        if (stack == null) return 0;
+        String id = ItemNames.id(stack);
+        String symbol = economy.currency().symbol();
+        if (price < 0) {
+            if (!economy.prices().remove(id)) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_price", id));
+                return 0;
+            }
+            source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.setworth_removed", id), true);
+            return 1;
+        }
+        BigDecimal value = BigDecimal.valueOf(price);
+        economy.prices().set(id, value);
+        source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.setworth_success", id,
+            symbol + value.stripTrailingZeros().toPlainString()), true);
+        return 1;
+    }
+
+    /** {@code hand} (which the id argument reads as {@code minecraft:hand}) means the held item. */
+    private static ItemStack itemOrHand(CommandSourceStack source, String typed) {
+        if (typed.equalsIgnoreCase("hand") || typed.equalsIgnoreCase("minecraft:hand")) {
+            ServerPlayer player = player(source);
+            if (player == null) return null;
+            if (player.getMainHandItem().isEmpty()) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.sell.no_item_in_hand"));
+                return null;
+            }
+            return player.getMainHandItem();
+        }
+        ItemStack stack = ItemNames.resolve(typed);
+        if (stack == null) source.sendFailure(MessageUtil.error("commands.neoessentials.worth.unknown_item", typed));
+        return stack;
+    }
+
+    private static int worthHand(CommandSourceStack source, int amount) {
+        ServerPlayer player = player(source);
+        if (player == null) return 0;
+        ItemStack held = player.getMainHandItem();
+        if (held.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_item_in_hand"));
+            return 0;
+        }
+        return showWorth(source, held, amount > 0 ? amount : held.getCount());
+    }
+
+    private static int worthItem(CommandSourceStack source, String typed, int amount) {
+        ItemStack stack = ItemNames.resolve(typed.trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
+        if (stack == null) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.worth.unknown_item", typed));
+            return 0;
+        }
+        return showWorth(source, stack, Math.max(1, amount));
+    }
+
+    private static int showWorth(CommandSourceStack source, ItemStack stack, int amount) {
+        Economy economy = Talk.economy(source);
+        if (economy == null) return 0;
+        String id = ItemNames.id(stack);
+        Optional<BigDecimal> price = economy.prices().of(id);
+        if (price.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_price", id));
+            return 0;
+        }
+        String symbol = economy.currency().symbol();
+        String total = price.get().multiply(BigDecimal.valueOf(amount)).stripTrailingZeros().toPlainString();
+        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.worth.result", amount, id,
+            symbol + total, symbol + price.get().stripTrailingZeros().toPlainString()), false);
+        return 1;
+    }
+
+    private static ServerPlayer player(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) source.sendFailure(MessageUtil.error("commands.neoessentials.general.player_only"));
+        return player;
+    }
+
+    /** {@code economy.allowSellNamedItems} in config.json; off unless set. */
+    private static boolean allowNamed() {
+        try {
+            JsonObject economy = ConfigManager.getInstance().getConfig(ConfigManager.MAIN_CONFIG).getAsJsonObject("economy");
+            return economy != null && economy.has("allowSellNamedItems") && economy.get("allowSellNamedItems").getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+}

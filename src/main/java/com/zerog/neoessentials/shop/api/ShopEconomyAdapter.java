@@ -6,7 +6,7 @@ import java.util.UUID;
 /**
  * Shop economy abstraction layer.
  *
- * <p>Allows the shop system to be decoupled from {@code EconomyManager} directly,
+ * <p>Allows the shop system to be decoupled from the NeoEssentials bank directly,
  * enabling future integration with external economy systems (Vault, etc.) simply
  * by registering a higher-priority adapter via {@link ShopEconomyRegistry}.
  */

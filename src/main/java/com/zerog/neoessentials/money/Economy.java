@@ -1,0 +1,338 @@
+package com.zerog.neoessentials.money;
+
+import com.zerog.neoessentials.api.event.EconomyDepositEvent;
+import com.zerog.neoessentials.api.event.EconomyWithdrawEvent;
+import com.zerog.neoessentials.api.event.EconomyEvent;
+import com.zerog.neoessentials.bank.AccountId;
+import com.zerog.neoessentials.bank.Bank;
+import com.zerog.neoessentials.bank.BankListener;
+import com.zerog.neoessentials.bank.BankSettings;
+import com.zerog.neoessentials.bank.Currency;
+import com.zerog.neoessentials.bank.Payment;
+import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.bank.PaymentResult.Reason;
+import com.zerog.neoessentials.bank.PaymentResult.Rejected;
+import com.zerog.neoessentials.bank.Records;
+import com.zerog.neoessentials.bank.Transaction;
+import net.minecraft.server.MinecraftServer;
+import net.neoforged.neoforge.common.NeoForge;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+
+/**
+ * The running economy: the bank plus what the game needs around it. {@link #get()} is null while
+ * the economy is off, and {@link #offReason()} says why. See {@code package-info.java} for how a
+ * feature charges a player.
+ */
+public final class Economy {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Economy.class);
+
+    private static volatile Economy running;
+    private static volatile String offReason = "The economy has not started yet.";
+
+    final MinecraftServer server;
+    final Bank bank;
+    final Records records;
+    final Saves saves;
+    final PlayerRules rules;
+    final Activity activity;
+    private final Currency currency;
+    private final PayToggles toggles;
+    private final Prices prices;
+    private final Map<UUID, List<String>> oldHistory;
+    private final Map<UUID, String> names = new ConcurrentHashMap<>();
+    private final ExecutorService readers = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "NeoEssentials-Economy-Reads");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile BankSettings settings;
+    private final AtomicLong changes = new AtomicLong();
+
+    Economy(MinecraftServer server, Bank bank, Records records, Saves saves, BankSettings settings, PlayerRules rules,
+            PayToggles toggles, Prices prices, Activity activity, Map<UUID, List<String>> oldHistory) {
+        this.server = server;
+        this.bank = bank;
+        this.records = records;
+        this.saves = saves;
+        this.settings = settings;
+        this.rules = rules;
+        this.currency = settings.main().toCurrency();
+        this.toggles = toggles;
+        this.prices = prices;
+        this.activity = activity;
+        this.oldHistory = oldHistory;
+        bank.addListener(new BankListener() {
+            @Override public void committed(Transaction transaction) {
+                // Only hand on: the bank is locked while it tells us.
+                changes.incrementAndGet();
+                server.execute(Economy::leaderboardChanged);
+            }
+        });
+    }
+
+    // Running or not
+
+    /** The running economy, or null while it is off. */
+    public static Economy get() { return running; }
+
+    /** Why the economy is off, for players and the log. */
+    public static String offReason() { return offReason; }
+
+    static void started(Economy economy) {
+        running = economy;
+        offReason = "";
+    }
+
+    static void stopped(String why) {
+        running = null;
+        offReason = why;
+    }
+
+    // Reading
+
+    public Currency currency() { return currency; }
+    /** Goes up with every transaction, also other servers' ones, so caches know when to refresh. */
+    public long changes() { return changes.get(); }
+    public BankSettings settings() { return settings; }
+    public String format(long units) { return currency.format(units); }
+    public BigDecimal amount(long units) { return currency.toAmount(units); }
+    public PayToggles payToggles() { return toggles; }
+    public Prices prices() { return prices; }
+
+    /** The balance in units, or empty if the player has no account. Never creates one. */
+    public OptionalLong balance(UUID player) { return bank.balance(AccountId.player(player), currency); }
+
+    public boolean hasAccount(UUID player) { return balance(player).isPresent(); }
+
+    /** Every player's balance in units, as of one moment. */
+    public Map<UUID, Long> playerBalances() {
+        Map<UUID, Long> result = new HashMap<>();
+        bank.balances(currency).forEach((account, units) -> account.playerUuid().ifPresent(p -> result.put(p, units)));
+        return result;
+    }
+
+    public long startingBalance() { return currency.toUnitsRounded(settings.main().startingBalance()); }
+    public double taxPercent(UUID player) { return rules.taxPercent(player); }
+    public long payLimit(UUID player) { return rules.payLimit(player, currency); }
+    public BigDecimal sellMultiplier(UUID player) { return rules.sellMultiplier(player); }
+
+    /** What the old economy kept as free text, before the bank existed. Oldest first. */
+    public List<String> oldHistory(UUID player) { return oldHistory.getOrDefault(player, List.of()); }
+
+    /** A player's last known name, or the start of the UUID. */
+    public String name(UUID player) {
+        String known = names.get(player);
+        if (known != null) return known;
+        try {
+            var cache = server.getProfileCache();
+            var profile = cache == null ? null : cache.get(player).orElse(null);
+            if (profile != null && profile.getName() != null) {
+                names.put(player, profile.getName());
+                return profile.getName();
+            }
+        } catch (RuntimeException e) {
+            LOGGER.debug("Could not look up the name of {}", player, e);
+        }
+        return player.toString().substring(0, 8);
+    }
+
+    public String name(AccountId account) {
+        return account.playerUuid().map(this::name).orElse(account.id());
+    }
+
+    /** Remembers a player's name for messages and records, from a join or a confirmed name lookup. */
+    public void rememberName(UUID player, String name) { names.put(player, name); }
+
+    /** For the text records: null when unknown, so they show the UUID. */
+    String knownName(AccountId account) {
+        UUID player = account.playerUuid().orElse(null);
+        if (player == null) return null;
+        String name = name(player);
+        return name.equals(player.toString().substring(0, 8)) ? null : name;
+    }
+
+    Map<String, Currency> currencies() {
+        Map<String, Currency> all = new LinkedHashMap<>();
+        for (Currency c : bank.currencies()) all.put(c.id(), c);
+        return all;
+    }
+
+    ZoneId zone() { return ZoneId.systemDefault(); }
+
+    // Changing. Every change of money goes through pay().
+
+    /**
+     * Makes a payment: the one way a feature changes money. Fires the cancellable
+     * {@link EconomyDepositEvent} and {@link EconomyWithdrawEvent} for every player whose balance
+     * goes up or down, then asks the bank. Call it on the server thread.
+     */
+    public PaymentResult pay(Payment payment) {
+        Map<AccountId, Map<String, Long>> change = new LinkedHashMap<>();
+        for (Payment.Move m : payment.moves()) {
+            change.computeIfAbsent(m.from(), a -> new HashMap<>()).merge(m.currency(), -m.units(), Long::sum);
+            change.computeIfAbsent(m.to(), a -> new HashMap<>()).merge(m.currency(), m.units(), Long::sum);
+        }
+        Map<String, Currency> currencies = currencies();
+        for (Map.Entry<AccountId, Map<String, Long>> e : change.entrySet()) {
+            UUID player = e.getKey().playerUuid().orElse(null);
+            if (player == null) continue;
+            for (Map.Entry<String, Long> c : e.getValue().entrySet()) {
+                Currency cur = currencies.get(c.getKey());
+                if (cur == null || c.getValue() == 0) continue;
+                BigDecimal amount = cur.toAmount(Math.abs(c.getValue()));
+                EconomyEvent event = c.getValue() > 0 ? new EconomyDepositEvent(player, amount) : new EconomyWithdrawEvent(player, amount);
+                if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
+                    Rejected vetoed = new Rejected(Reason.CANCELLED, e.getKey());
+                    records.refused(new BankListener.Refusal(Instant.now(), payment.reason(), payment.by(), payment.note(), payment.moves(), vetoed));
+                    return vetoed;
+                }
+            }
+        }
+        return bank.pay(payment);
+    }
+
+    /** Takes money from a player for something the server provides, such as a kit. */
+    public PaymentResult charge(UUID player, long units, String reason, String by, String note) {
+        return pay(Payment.of(reason, by).move(AccountId.player(player), AccountId.SERVER, currency, units).note(note));
+    }
+
+    /** Pays a player from the server, such as for items sold with {@code /sell}. */
+    public PaymentResult payOut(UUID player, long units, String reason, String by, String note) {
+        return pay(Payment.of(reason, by).move(AccountId.SERVER, AccountId.player(player), currency, units).note(note));
+    }
+
+    /**
+     * Moves a player's balance to {@code target} with one payment to or from the server. Empty if
+     * the balance already is the target, so there was nothing to do.
+     */
+    public Optional<PaymentResult> setBalance(UUID player, long target, String reason, String by, String note) {
+        OptionalLong current = balance(player);
+        if (current.isEmpty()) return Optional.of(new Rejected(Reason.NO_ACCOUNT, AccountId.player(player)));
+        long difference = target - current.getAsLong();
+        if (difference == 0) return Optional.empty();
+        return Optional.of(difference > 0 ? payOut(player, difference, reason, by, note) : charge(player, -difference, reason, by, note));
+    }
+
+    /**
+     * Opens a player's account with the starting balance, as a transaction from the server.
+     * Rejected with {@code ACCOUNT_EXISTS} if there already is one.
+     */
+    public PaymentResult openAccount(UUID player, String by) {
+        return bank.openAccount(AccountId.player(player), currency, startingBalance(), by);
+    }
+
+    /** Opens the account if there is none yet. True if the player has an account afterwards. */
+    public boolean ensureAccount(UUID player, String by) {
+        if (hasAccount(player)) return true;
+        PaymentResult result = openAccount(player, by);
+        return result.ok() || hasAccount(player);
+    }
+
+    void use(BankSettings newSettings) {
+        settings = newSettings;
+        rules.use(newSettings);
+        toggles.defaultTo(newSettings.pay().acceptByDefault());
+    }
+
+    // Reading the ledger. These read storage: call them through read(), off the server thread.
+
+    /** A player's newest transactions as chat lines, newest first. */
+    public List<String> historyLines(UUID player, int limit) throws IOException {
+        AccountId account = AccountId.player(player);
+        Map<String, Currency> currencies = currencies();
+        List<String> lines = new ArrayList<>();
+        for (Transaction tx : bank.history(account, limit)) lines.add(Statement.line(tx, account, this::name, currencies, zone()));
+        return lines;
+    }
+
+    /** Every detail of one transaction, or empty if there is no such number. */
+    public List<String> transactionLines(long seq) throws IOException {
+        List<String> lines = new ArrayList<>();
+        if (seq < 1) return lines;
+        bank.transactionsAfter(seq - 1, tx -> {
+            if (tx.seq() == seq) lines.addAll(Statement.details(tx, this::name, currencies(), zone()));
+            return false;
+        });
+        return lines;
+    }
+
+    /**
+     * Undoes a transaction by paying everything back, as a new transaction. Refused if the money
+     * was spent since. Reads the whole ledger to check it wasn't undone before, so it runs off the
+     * server thread; it moves only money, never items.
+     */
+    public PaymentResult undo(long seq, String by) throws IOException {
+        return bank.reverse(seq, by);
+    }
+
+    /**
+     * Runs storage reads (history, transaction lookups) off the server thread, then hands the
+     * result back on it. {@code failed} gets the error, also on the server thread.
+     */
+    public <T> void read(Callable<T> io, Consumer<T> then, Consumer<Exception> failed) {
+        readers.execute(() -> {
+            try {
+                T result = io.call();
+                server.execute(() -> then.accept(result));
+            } catch (Exception e) {
+                LOGGER.error("Could not read the bank's storage", e);
+                server.execute(() -> failed.accept(e));
+            }
+        });
+    }
+
+    void closeReaders() {
+        readers.shutdownNow();
+    }
+
+    /** Called on the server thread after every transaction, also other servers' ones. */
+    private static void leaderboardChanged() {
+        try {
+            var board = com.zerog.neoessentials.leaderboard.LeaderboardManager.getInstance().getBoard("money");
+            if (board != null) board.invalidate();
+        } catch (RuntimeException e) {
+            LOGGER.debug("Could not refresh the money leaderboard", e);
+        }
+    }
+
+    /** Writes a line to the admin notices in the bank records, such as money a feature still owes. */
+    public static void adminNotice(String line) {
+        Economy e = running;
+        if (e != null) e.records.admin(line);
+    }
+
+    // For code that only shows money, such as placeholders and the dashboard.
+
+    /** The main currency's symbol, also while the economy is off. */
+    public static String symbol() {
+        Economy e = running;
+        return e != null ? e.currency.symbol() : "$";
+    }
+
+    /** A player's balance, or zero without an account or while the economy is off. */
+    public static BigDecimal balanceOrZero(UUID player) {
+        Economy e = running;
+        if (e == null) return BigDecimal.ZERO;
+        return e.amount(e.balance(player).orElse(0));
+    }
+}

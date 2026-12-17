@@ -25,6 +25,8 @@ public sealed interface PaymentResult {
         ABOVE_MAXIMUM,
         NO_SUCH_TRANSACTION,
         ALREADY_REVERSED,
+        /** Something outside the bank vetoed it, such as a mod cancelling the deposit or withdraw event. */
+        CANCELLED,
         /** The ledger could not be written, for example because the disk is full. */
         STORAGE_FAILED
     }

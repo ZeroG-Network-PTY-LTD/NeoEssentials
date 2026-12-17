@@ -35,4 +35,9 @@ public final class Payment {
         note = Objects.requireNonNull(text);
         return this;
     }
+
+    public String reason() { return reason; }
+    public String by() { return by; }
+    public String note() { return note; }
+    public List<Move> moves() { return List.copyOf(moves); }
 }

@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Virtual, non-transferable per-player key balances — {@code (playerUuid, crateId) -> count},
- * mirroring {@code EconomyManager}'s balance model. This is one of two independent ways a
+ * kept per player like a balance. This is one of two independent ways a
  * player can hold crate keys; the other is a physical key item (see
  * {@link CrateManager#buildKeyItem}), which is self-sufficient on its own and does not touch
  * this balance at all — see {@link CrateManager#tryConsumeKeyAndPick}.
