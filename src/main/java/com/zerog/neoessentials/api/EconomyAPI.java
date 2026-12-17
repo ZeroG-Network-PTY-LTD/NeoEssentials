@@ -21,7 +21,8 @@ import java.util.UUID;
  *
  * @deprecated Use {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}, which
  * says why a payment was refused and records the mod's own reason. Each method here names its
- * replacement. This class keeps working; see {@code docs/economy-api.md} for how long.
+ * replacement. This class keeps working and is not scheduled for removal; see
+ * {@code docs/developers/migrating.md}.
  */
 @Deprecated(since = "economy API 1.0.0")
 public class EconomyAPI {

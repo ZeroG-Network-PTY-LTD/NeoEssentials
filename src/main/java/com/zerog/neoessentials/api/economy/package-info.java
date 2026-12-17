@@ -1,7 +1,8 @@
 /**
  * The NeoEssentials economy for other mods: balances, payments that are recorded like every other
  * payment, events before and after money moves, and ways to add item prices and crate rewards.
- * Start at {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}.
+ * Start at {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}. The developer
+ * guide is in {@code docs/developers/} of the NeoEssentials repository.
  *
  * <h2>Depending on it</h2>
  * Compile against the API jar {@code com.zerog.neoessentials:neoessentials-api} (its own version,
@@ -30,6 +31,7 @@
  *     case PaymentResult.Completed done -> giveTheQuestItem();
  *     case PaymentResult.Refused no -> player.sendSystemMessage(Component.literal(no.message()));
  *     case PaymentResult.Unconfirmed unsure -> { } // the bank sorts it out; hand over nothing yet
+ *     default -> { }                               // a kind of result added in a later version
  * }
  * }</pre>
  * Every payment is one bank transaction: all its moves happen or none do. Its reason, with your

@@ -1,5 +1,8 @@
 # NeoEssentials economy API
 
+A short overview. The full developer guide is in [developers/](developers/README.md): the
+dependency, threads, every event, registries and migrating from the old API.
+
 For mods that read balances, take or give money, react to trades, or add item prices and crate
 rewards. Version 1.0.0, in the package `com.zerog.neoessentials.api.economy`. The Javadoc of that
 package has the same guide; every class has its own Javadoc.
@@ -69,6 +72,7 @@ switch (result) {
     case PaymentResult.Completed done -> giveTheQuestItem();
     case PaymentResult.Refused no -> player.sendSystemMessage(Component.literal(no.message()));
     case PaymentResult.Unconfirmed unsure -> { }   // hand over nothing; the bank sorts it out
+    default -> { }                                  // a kind of result added in a later version
 }
 ```
 

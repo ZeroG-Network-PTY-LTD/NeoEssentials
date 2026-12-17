@@ -209,7 +209,8 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 
 - New: a public economy API in `com.zerog.neoessentials.api.economy` with its own jar
   (`./gradlew publishApiPublicationToMavenLocal`), events before and after payments, shop, auction
-  and crate events, item price sources and crate reward types. See `docs/economy-api.md`.
+  and crate events, item price sources and crate reward types. The developer guide is
+  [developers/README.md](developers/README.md); a short overview is in `docs/economy-api.md`.
 - The old `EconomyAPI`, `EconomyService` and economy and shop events still work and are deprecated.
 - A mod's payment reason is `modid:path`; the records file it under `reasons/mod-<modid>/`.
 - A cancelled payment (by the new or an old event) is written to the records as refused, with the
