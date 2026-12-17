@@ -45,7 +45,7 @@ public class NeoEssentials {
     public NeoEssentials(IEventBus modEventBus) {
         long startTime = System.currentTimeMillis();
 
-        // ShopEntityRegistry uses @EventBusSubscriber — no manual registration needed.
+        // Shop NPC events (shop.NpcEntities) use @EventBusSubscriber; no manual registration needed.
         // (Previously registered a custom EntityType here, which caused client disconnects
         //  with "unknown registry key: neoessentials:shop_npc". Shop NPCs now use vanilla
         //  ArmorStand entities; interaction is handled via PlayerInteractEvent.EntityInteract.)
@@ -154,11 +154,7 @@ public class NeoEssentials {
         
         // Shop Managers
         registry.registerManager("ShopManager", "shop",
-            com.zerog.neoessentials.shop.ShopManager.class,
-            com.zerog.neoessentials.shop.ShopManager::getInstance);
-        registry.registerManager("ShopEntityManager", "shop",
-            com.zerog.neoessentials.shop.entity.ShopEntityManager.class,
-            com.zerog.neoessentials.shop.entity.ShopEntityManager::getInstance);
+            com.zerog.neoessentials.shop.ShopLifecycle.class);
 
         // API Managers
         registry.registerManager("PlaceholderManager", "api",
@@ -271,28 +267,11 @@ public class NeoEssentials {
                 LOGGER.error("✗ Vault API initialization failed: {}", e.getMessage(), e);
             }
 
-            // Initialize ChestShop system
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "⚙ Initializing ChestShop system...");
-                com.zerog.neoessentials.shop.ShopManager.getInstance().initialize();
+            // Sign, chest and NPC shops: after the economy and Vault, which they pay through.
+            if (com.zerog.neoessentials.shop.ShopLifecycle.start(event.getServer())) {
                 ManagerRegistry.getInstance().markInitialized("ShopManager");
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ ChestShop system initialized ({} shop(s) loaded)",
-                    com.zerog.neoessentials.shop.ShopManager.getInstance().getShopCount());
-            } catch (Exception e) {
-                LOGGER.error("✗ ChestShop system failed to initialize: {}", e.getMessage(), e);
-                ManagerRegistry.getInstance().markFailed("ShopManager", e.getMessage());
-            }
-
-            // Initialize NPC shop system
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "⚙ Initializing NPC Shop system...");
-                com.zerog.neoessentials.shop.entity.ShopEntityManager.getInstance().initialize();
-                ManagerRegistry.getInstance().markInitialized("ShopEntityManager");
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ NPC Shop system initialized ({} NPC shop(s) loaded)",
-                    com.zerog.neoessentials.shop.entity.ShopEntityManager.getInstance().getShopCount());
-            } catch (Exception e) {
-                LOGGER.error("✗ NPC Shop system failed to initialize: {}", e.getMessage(), e);
-                ManagerRegistry.getInstance().markFailed("ShopEntityManager", e.getMessage());
+            } else {
+                ManagerRegistry.getInstance().markFailed("ShopManager", "see the log");
             }
 
             // Initialize Auction House system
@@ -303,17 +282,6 @@ public class NeoEssentials {
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Auction House initialized successfully");
             } catch (Exception e) {
                 LOGGER.error("✗ Auction House failed to initialize: {}", e.getMessage(), e);
-            }
-
-            // Initialize dynamic pricing engine
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "⚙ Initializing Shop PricingEngine...");
-                com.zerog.neoessentials.shop.pricing.PricingEngine.getInstance().loadConfig();
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Shop PricingEngine initialized ({} rule(s) active, enabled={})",
-                    com.zerog.neoessentials.shop.pricing.PricingEngine.getInstance().getRuleCount(),
-                    com.zerog.neoessentials.shop.pricing.PricingEngine.getInstance().isEnabled());
-            } catch (Exception e) {
-                LOGGER.error("✗ Shop PricingEngine failed to initialize: {}", e.getMessage(), e);
             }
 
             // Initialize Hologram system
@@ -329,9 +297,9 @@ public class NeoEssentials {
             }
 
             // Cross-check: remove shop holograms that have no matching shop entry.
-            // Both ShopManager and HologramManager are now loaded, so this is safe.
+            // Both the shops and HologramManager are now loaded, so this is safe.
             try {
-                com.zerog.neoessentials.hologram.integration.ShopHologramManager.cleanOrphanedShopHolograms();
+                com.zerog.neoessentials.shop.ShopHolograms.cleanOrphans();
             } catch (Exception e) {
                 LOGGER.warn("Shop hologram orphan cleanup failed: {}", e.getMessage());
             }
@@ -493,7 +461,7 @@ public class NeoEssentials {
                     // (spawnAllForWorld doesn't know about shops) — restore it immediately so
                     // buy/sell clicks work right away instead of relying on the fallback's
                     // fragile reverse-position guess.
-                    com.zerog.neoessentials.hologram.integration.ShopHologramManager.retagAllShopHolograms();
+                    com.zerog.neoessentials.shop.ShopHolograms.retagAll();
                     com.zerog.neoessentials.hologram.HologramScheduler.start();
                     NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Holograms spawned and scheduler started ({} hologram(s)).",
                         com.zerog.neoessentials.hologram.HologramManager.getInstance().getAllHolograms().size());
@@ -561,20 +529,12 @@ public class NeoEssentials {
                 LOGGER.error("Failed to shutdown Vault API", e);
             }
 
-            // Shutdown ChestShop system
+            // Shutdown the shops: they save before the economy closes.
             try {
-                com.zerog.neoessentials.shop.ShopManager.getInstance().shutdown();
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ ChestShop system shutdown.");
+                com.zerog.neoessentials.shop.ShopLifecycle.stop();
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Shops stopped.");
             } catch (Exception e) {
-                LOGGER.error("Failed to shutdown ChestShop system", e);
-            }
-
-            // Shutdown NPC Shop system
-            try {
-                com.zerog.neoessentials.shop.entity.ShopEntityManager.getInstance().shutdown();
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ NPC Shop system shutdown.");
-            } catch (Exception e) {
-                LOGGER.error("Failed to shutdown NPC Shop system", e);
+                LOGGER.error("Failed to stop the shops", e);
             }
 
             // Shutdown Hologram system
@@ -1173,11 +1133,11 @@ public class NeoEssentials {
         // ========== CHEST SHOP COMMANDS ==========
         registry.registerCommandWithPermission("chestshop", "Sign-based chest shop system", "");
         registry.registerCommandWithPermission("cshop", "Sign-based chest shop (alias)", "");
-        com.zerog.neoessentials.shop.commands.ShopCommand.register(dispatcher);
+        com.zerog.neoessentials.shop.ChestShopCommand.register(dispatcher);
 
         // ========== NPC SHOP COMMANDS ==========
         registry.registerCommandWithPermission("npcshop", "NPC entity shop management", "neoessentials.shop.npc.manage");
-        com.zerog.neoessentials.shop.commands.NpcShopCommand.register(dispatcher);
+        com.zerog.neoessentials.shop.NpcShopCommand.register(dispatcher);
 
         // ========== HOLOGRAM COMMANDS ==========
         registry.registerCommandWithPermission("hologram", "Manage holographic displays", "neoessentials.hologram.admin", "holo");

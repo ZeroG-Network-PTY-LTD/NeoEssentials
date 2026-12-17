@@ -287,8 +287,7 @@ public class PlayerJoinQuitHandler {
             com.zerog.neoessentials.teleportation.HomeManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.pvp.PvpManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.chat.AntiSpamManager.getInstance().onPlayerQuit(player.getUUID());
-            com.zerog.neoessentials.shop.handlers.ShopInteractHandler.onPlayerQuit(player.getUUID());
-            com.zerog.neoessentials.shop.ShopConfirm.onPlayerQuit(player.getUUID());
+            com.zerog.neoessentials.shop.ShopLifecycle.onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.teleportation.Warp.WarpManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.teleportation.Spawn.SpawnManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.teleportation.Misc.MiscTeleportManager.getInstance().onPlayerQuit(player.getUUID());
@@ -296,7 +295,6 @@ public class PlayerJoinQuitHandler {
             com.zerog.neoessentials.kits.KitManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.moderation.JailSelectionManager.getInstance().onPlayerQuit(player.getUUID());
             com.zerog.neoessentials.crates.CrateBlockInteractHandler.onPlayerQuit(player.getUUID());
-            com.zerog.neoessentials.hologram.integration.ShopHologramManager.onPlayerQuit(player.getUUID());
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.CHAT, "Error evicting cached data for quitting player " + player.getName().getString(), e);
         }

@@ -1,0 +1,211 @@
+package com.zerog.neoessentials.shop;
+
+import com.google.gson.JsonObject;
+import com.zerog.neoessentials.storage.DataStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Every shop, in memory, and kept in the DataStore collections {@code shop_signs} (by sign key)
+ * and {@code shop_npcs} (by shop id). Changes are made on the server thread; anyone may read,
+ * because the shops themselves are immutable. Writes go to storage on one background thread, in
+ * order, so a slow database never holds up the game.
+ */
+public final class Shops implements AutoCloseable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Shops.class);
+    static final String SIGNS = "shop_signs";
+    static final String NPCS = "shop_npcs";
+
+    private static volatile Shops running;
+
+    private final DataStore store;
+    private final Map<String, SignShop> signs = new ConcurrentHashMap<>();
+    /** Chest key to the keys of the signs that sell from it. Several signs may share a chest. */
+    private final Map<String, Set<String>> byChest = new ConcurrentHashMap<>();
+    private final Map<UUID, NpcShop> npcs = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> npcByEntity = new ConcurrentHashMap<>();
+    /** Goes up with every change, so a reload can tell whether it read old news. */
+    private final AtomicLong version = new AtomicLong();
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "NeoEssentials-Shop-Saves");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** What storage held, and the records in it that could not be read (they stay in storage untouched). */
+    record Loaded(Map<String, SignShop> signs, Map<UUID, NpcShop> npcs, List<String> problems) {}
+
+    Shops(DataStore store, Loaded loaded) {
+        this.store = store;
+        use(loaded);
+    }
+
+    /** The shops while the shop module runs, else null. */
+    public static Shops get() { return running; }
+
+    static void started(Shops shops) { running = shops; }
+    static void stopped() { running = null; }
+
+    /** Reads both collections. Slow on a database, so not on the server thread once the game runs. */
+    static Loaded read(DataStore store) {
+        Map<String, SignShop> signs = new HashMap<>();
+        Map<UUID, NpcShop> npcs = new HashMap<>();
+        List<String> problems = new ArrayList<>();
+        store.getAll(SIGNS).forEach((id, record) -> {
+            try {
+                SignShop shop = ShopJson.readSign(record);
+                signs.put(shop.key(), shop);
+            } catch (RuntimeException e) {
+                problems.add(SIGNS + "/" + id + ": " + e.getMessage() + ": " + record);
+            }
+        });
+        store.getAll(NPCS).forEach((id, record) -> {
+            try {
+                NpcShop shop = ShopJson.readNpc(record);
+                npcs.put(shop.id(), shop);
+            } catch (RuntimeException e) {
+                problems.add(NPCS + "/" + id + ": " + e.getMessage() + ": " + record);
+            }
+        });
+        return new Loaded(signs, npcs, problems);
+    }
+
+    long version() { return version.get(); }
+
+    /** Replaces everything in memory with what was read. Nothing is written. */
+    void use(Loaded loaded) {
+        signs.clear();
+        byChest.clear();
+        npcs.clear();
+        npcByEntity.clear();
+        loaded.signs().values().forEach(this::index);
+        loaded.npcs().values().forEach(this::indexNpc);
+        version.incrementAndGet();
+    }
+
+    // Reading
+
+    public Optional<SignShop> sign(String key) { return Optional.ofNullable(signs.get(key)); }
+    public Optional<SignShop> sign(Place place) { return sign(place.key()); }
+
+    /** The signs that trade from the chest at this place. */
+    public List<SignShop> atChest(Place chest) {
+        Set<String> keys = byChest.get(chest.key());
+        if (keys == null) return List.of();
+        List<SignShop> found = new ArrayList<>();
+        for (String key : keys) {
+            SignShop s = signs.get(key);
+            if (s != null) found.add(s);
+        }
+        return found;
+    }
+
+    public List<SignShop> ownedBy(UUID owner) {
+        return signs.values().stream().filter(s -> s.ownedBy(owner)).toList();
+    }
+
+    public Collection<SignShop> signs() { return List.copyOf(signs.values()); }
+    public int signCount() { return signs.size(); }
+
+    public Optional<NpcShop> npc(UUID id) { return Optional.ofNullable(npcs.get(id)); }
+
+    public Optional<NpcShop> npcByEntity(UUID entity) {
+        UUID id = npcByEntity.get(entity);
+        return id == null ? Optional.empty() : npc(id);
+    }
+
+    public Collection<NpcShop> npcs() { return List.copyOf(npcs.values()); }
+    public int npcCount() { return npcs.size(); }
+
+    // Changing. On the server thread.
+
+    public void put(SignShop shop) {
+        SignShop old = signs.get(shop.key());
+        if (old != null) unindexChest(old);
+        index(shop);
+        version.incrementAndGet();
+        save(SIGNS, shop.key(), ShopJson.write(shop));
+    }
+
+    public Optional<SignShop> remove(String key) {
+        SignShop old = signs.remove(key);
+        if (old == null) return Optional.empty();
+        unindexChest(old);
+        version.incrementAndGet();
+        writer.execute(() -> store.delete(SIGNS, key));
+        return Optional.of(old);
+    }
+
+    public void put(NpcShop shop) {
+        NpcShop old = npcs.get(shop.id());
+        if (old != null && old.entity() != null) npcByEntity.remove(old.entity());
+        indexNpc(shop);
+        version.incrementAndGet();
+        save(NPCS, shop.id().toString(), ShopJson.write(shop));
+    }
+
+    public Optional<NpcShop> removeNpc(UUID id) {
+        NpcShop old = npcs.remove(id);
+        if (old == null) return Optional.empty();
+        if (old.entity() != null) npcByEntity.remove(old.entity());
+        version.incrementAndGet();
+        writer.execute(() -> store.delete(NPCS, id.toString()));
+        return Optional.of(old);
+    }
+
+    private void index(SignShop shop) {
+        signs.put(shop.key(), shop);
+        if (shop.chest() != null) byChest.computeIfAbsent(shop.chest().key(), k -> ConcurrentHashMap.newKeySet()).add(shop.key());
+    }
+
+    private void unindexChest(SignShop shop) {
+        if (shop.chest() == null) return;
+        Set<String> keys = byChest.get(shop.chest().key());
+        if (keys == null) return;
+        keys.remove(shop.key());
+        if (keys.isEmpty()) byChest.remove(shop.chest().key());
+    }
+
+    private void indexNpc(NpcShop shop) {
+        npcs.put(shop.id(), shop);
+        if (shop.entity() != null) npcByEntity.put(shop.entity(), shop.id());
+    }
+
+    private void save(String collection, String id, JsonObject record) {
+        writer.execute(() -> {
+            if (!store.put(collection, id, record)) LOGGER.error("Could not save {}/{}; the change is lost at the next restart: {}", collection, id, record);
+        });
+    }
+
+    /** Waits for the writes queued so far. */
+    void flush() {
+        try {
+            writer.submit(() -> {}).get(30, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            LOGGER.warn("Shop changes did not finish saving in time", e);
+        }
+    }
+
+    @Override public void close() {
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(30, TimeUnit.SECONDS)) LOGGER.error("Some shop changes were not saved before shutdown");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

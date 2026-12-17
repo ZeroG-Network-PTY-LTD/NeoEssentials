@@ -1,6 +1,5 @@
 package com.zerog.neoessentials.shop.events;
 
-import com.zerog.neoessentials.shop.ShopTransaction;
 import com.zerog.neoessentials.shop.model.ShopData;
 import net.neoforged.bus.api.Event;
 
@@ -8,7 +7,9 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Fired on the NeoForge game event bus after a successful shop buy or sell.
+ * Fired on the NeoForge game event bus after a successful shop buy or sell, once the money is
+ * settled and the goods handed over. For sign shops {@link #getShop()} is a copy of the shop; for
+ * NPC shops it is null. The price is what was paid for the whole trade.
  *
  * <p>Other systems can listen to this event to implement logging, analytics,
  * achievement hooks, etc. without modifying the core shop code.

@@ -1,12 +1,11 @@
 package com.zerog.neoessentials.shop.model;
 
-/** Classifies how a shop was created and what rules govern it. */
+/** The kind of a shop in {@link ShopData}. */
 public enum ShopType {
-    /** Admin-created sign shop — unlimited stock, money is voided. */
+    /** Admin sign shop: unlimited stock, trades with the server. */
     SIGN_ADMIN,
-    /** Player-owned sign shop — deducts from chest inventory, money flows to owner. */
+    /** Player sign shop: trades from the owner's chest with the owner. */
     SIGN_PLAYER,
-    /** Entity (NPC) shop — managed via /npcshop command, opens a virtual GUI. */
+    /** NPC shop. */
     NPC
 }
-
