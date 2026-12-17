@@ -24,5 +24,8 @@ public interface Ledger extends AutoCloseable {
     /** Walks the ledger from newest to oldest until the visitor returns false. */
     void scan(Predicate<Transaction> visitor) throws IOException;
 
+    /** Walks the transactions after {@code seq}, oldest first, until the visitor returns false. */
+    void readAfter(long seq, Predicate<Transaction> visitor) throws IOException;
+
     @Override void close() throws IOException;
 }

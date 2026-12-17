@@ -232,6 +232,7 @@ class BankTest {
             @Override public boolean checkpointDue() { return false; }
             @Override public void checkpoint(State state) {}
             @Override public void scan(Predicate<Transaction> visitor) {}
+            @Override public void readAfter(long seq, Predicate<Transaction> visitor) {}
             @Override public void close() {}
         };
         Bank bank = withAliceAndBob(bank(disk));

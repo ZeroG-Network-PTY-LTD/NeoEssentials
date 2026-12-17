@@ -247,6 +247,17 @@ public final class FileLedger implements Ledger {
         }
     }
 
+    @Override public void readAfter(long seq, Predicate<Transaction> visitor) throws IOException {
+        List<Segment> segments = segments();
+        for (int i = 0; i < segments.size(); i++) {
+            // Skip files that end at or before seq: the next one starts no later than seq + 1.
+            if (i + 1 < segments.size() && segments.get(i + 1).firstSeq() <= seq + 1) continue;
+            for (Transaction tx : read(segments.get(i).file())) {
+                if (tx.seq() > seq && !visitor.test(tx)) return;
+            }
+        }
+    }
+
     private record Segment(long firstSeq, Path file) {}
 
     private List<Segment> segments() throws IOException {

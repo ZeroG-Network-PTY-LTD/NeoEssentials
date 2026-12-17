@@ -17,6 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The only thing that changes balances. Everything else (commands, shops, auctions, Vault) asks it
@@ -35,6 +38,7 @@ public final class Bank implements AutoCloseable {
     private final Map<String, Currency> currencies = new HashMap<>();
     /** Written only while holding the lock on this bank. */
     private final ConcurrentHashMap<Holding, Long> balances;
+    private final List<BankListener> listeners = new CopyOnWriteArrayList<>();
     private long lastSeq;
 
     /** @throws IOException if the ledger can't be read; the economy must not run in that case */
@@ -77,6 +81,26 @@ public final class Bank implements AutoCloseable {
         return found;
     }
 
+    /** The balances and the transaction they are current to, as of one moment. */
+    public synchronized Ledger.State snapshot() {
+        return new Ledger.State(lastSeq, Map.copyOf(balances));
+    }
+
+    public Collection<Currency> currencies() { return List.copyOf(currencies.values()); }
+
+    /** Transactions after {@code seq}, oldest first. Reads storage, so keep it off the server thread. */
+    public void transactionsAfter(long seq, Predicate<Transaction> visitor) throws IOException {
+        ledger.readAfter(seq, visitor);
+    }
+
+    /** All transactions, newest first. Reads storage, so keep it off the server thread. */
+    public void transactionsNewestFirst(Predicate<Transaction> visitor) throws IOException {
+        ledger.scan(visitor);
+    }
+
+    public void addListener(BankListener listener) { listeners.add(listener); }
+    public void removeListener(BankListener listener) { listeners.remove(listener); }
+
     // Changing.
 
     /** Opens an account, paying the opening balance (which may be zero) from the server. */
@@ -89,6 +113,15 @@ public final class Bank implements AutoCloseable {
     }
 
     public synchronized PaymentResult pay(Payment payment) {
+        PaymentResult result = tryPay(payment);
+        if (result instanceof Rejected why) {
+            BankListener.Refusal refusal = new BankListener.Refusal(clock.instant(), payment.reason, payment.by, payment.note, payment.moves, why);
+            tell(l -> l.refused(refusal));
+        }
+        return result;
+    }
+
+    private PaymentResult tryPay(Payment payment) {
         if (payment.moves.isEmpty()) return new Rejected(Reason.INVALID_PAYMENT, null);
         Map<Holding, Long> changes = new LinkedHashMap<>();
         try {
@@ -180,10 +213,12 @@ public final class Bank implements AutoCloseable {
             ledger.append(tx);
         } catch (IOException e) {
             LOGGER.error("Payment refused, the ledger could not be written", e);
+            tell(l -> l.notice("Payment refused, the ledger could not be written: " + e.getMessage()));
             return new Rejected(Reason.STORAGE_FAILED, null);
         }
         lastSeq = tx.seq();
         changes.forEach((holding, change) -> balances.merge(holding, change, Math::addExact));
+        tell(l -> l.committed(tx));
         if (ledger.checkpointDue()) saveCheckpoint();
         return new Completed(tx);
     }
@@ -191,9 +226,21 @@ public final class Bank implements AutoCloseable {
     private void saveCheckpoint() {
         try {
             ledger.checkpoint(new Ledger.State(lastSeq, Map.copyOf(balances)));
+            tell(l -> l.notice("Ledger checkpoint saved after transaction #" + lastSeq));
         } catch (IOException e) {
             // Harmless: the ledger itself is complete, the next start just replays more of it.
             LOGGER.warn("Could not save a ledger checkpoint, will try again", e);
+            tell(l -> l.notice("Could not save a ledger checkpoint, will try again: " + e.getMessage()));
+        }
+    }
+
+    private void tell(Consumer<BankListener> news) {
+        for (BankListener listener : listeners) {
+            try {
+                news.accept(listener);
+            } catch (RuntimeException e) {
+                LOGGER.error("A bank listener failed, the payment is not affected", e);
+            }
         }
     }
 

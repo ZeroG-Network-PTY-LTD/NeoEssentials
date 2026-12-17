@@ -11,7 +11,7 @@ import java.util.Objects;
  * <p>Every move has a source and a destination, so a payment can't create or destroy money by mistake.
  */
 public final class Payment {
-    record Move(AccountId from, AccountId to, String currency, long units) {}
+    public record Move(AccountId from, AccountId to, String currency, long units) {}
 
     final String reason;
     final String by;
