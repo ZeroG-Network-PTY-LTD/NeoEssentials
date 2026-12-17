@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.zerog.neoessentials.config.ConfigManager;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
-import com.zerog.neoessentials.shop.ShopTransaction;
 import com.zerog.neoessentials.storage.DataStore;
 import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.MessageUtil;
@@ -206,7 +205,10 @@ public class CrateManager {
                 player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.reward_item_denied", spawnCheck.getErrorMessage()));
                 NeoLog.warn(LOGGER, LogCategory.CRATES, "Denied reward item from crate '{}' reward '{}' for player '{}': {}", crate.id, reward.id, player.getName().getString(), spawnCheck.getErrorMessage());
             } else {
-                ShopTransaction.giveItems(player, reward.item);
+                // What doesn't fit is dropped at the player's feet.
+                ItemStack given = reward.item.copy();
+                player.getInventory().add(given);
+                if (!given.isEmpty()) player.drop(given, false);
             }
         }
         for (String cmd : reward.commands) {

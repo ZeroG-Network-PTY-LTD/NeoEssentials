@@ -1,40 +1,33 @@
 package com.zerog.neoessentials.leaderboard.adapters;
 
 import com.zerog.neoessentials.leaderboard.NamedStatProvider;
-import com.zerog.neoessentials.shop.ShopManager;
-import com.zerog.neoessentials.shop.entity.ShopEntityData;
-import com.zerog.neoessentials.shop.entity.ShopEntityManager;
-import com.zerog.neoessentials.shop.model.ShopData;
+import com.zerog.neoessentials.shop.NpcShop;
+import com.zerog.neoessentials.shop.Shops;
+import com.zerog.neoessentials.shop.SignShop;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Ranks shops (sign/chest {@link ShopData} and NPC {@link ShopEntityData}) by total revenue —
- * the "which shop sells the most" board a user asked for, since the leaderboard system used to
- * only support ranking real players. Unions both shop sources into one {@code shop_sales}
- * board, keyed by each shop's own id rather than a player UUID.
+ * Ranks shops, sign and NPC together, by the money that went through them: the {@code shop_sales}
+ * board. Sign shops are keyed by their sign key, NPC shops by their shop id, as before.
  */
 public class ShopSalesStatProvider implements NamedStatProvider {
     @Override
     public Map<String, NamedEntry> getAllNamedValues(MinecraftServer server) {
         Map<String, NamedEntry> out = new LinkedHashMap<>();
-
-        for (ShopData shop : ShopManager.getInstance().getAllShops()) {
-            if (shop.totalRevenueCents <= 0) continue;
-            String key = shop.shopId != null ? shop.shopId.toString() : shop.toKey();
-            String name = shop.ownerName != null && !shop.ownerName.isBlank()
-                ? shop.ownerName : "Shop @ " + shop.toKey();
-            out.put(key, new NamedEntry(name, shop.totalRevenueCents / 100.0));
+        Shops shops = Shops.get();
+        if (shops == null) return out;
+        for (SignShop shop : shops.signs()) {
+            if (shop.sales().revenue().signum() <= 0) continue;
+            String name = shop.ownerName() != null && !shop.ownerName().isBlank() ? shop.ownerName() : "Shop @ " + shop.key();
+            out.put(shop.key(), new NamedEntry(name, shop.sales().revenue().doubleValue()));
         }
-
-        for (ShopEntityData npc : ShopEntityManager.getInstance().getAll()) {
-            if (npc.totalRevenueCents <= 0) continue;
-            String name = npc.shopName != null && !npc.shopName.isBlank() ? npc.shopName : npc.toKey();
-            out.put(npc.toKey(), new NamedEntry(name, npc.totalRevenueCents / 100.0));
+        for (NpcShop npc : shops.npcs()) {
+            if (npc.sales().revenue().signum() <= 0) continue;
+            out.put(npc.id().toString(), new NamedEntry(npc.name(), npc.sales().revenue().doubleValue()));
         }
-
         return out;
     }
 
