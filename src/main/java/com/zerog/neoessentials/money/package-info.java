@@ -60,5 +60,9 @@
  * ledger in {@code neoessentials/bank/ledger}, {@code mysql} in the {@code ne_bank_*} tables.
  * Readable records of every transaction are in {@code neoessentials/bank/records}.
  * Changes are read by {@code /neoe reload}, except a different currency, which needs a restart.
+ *
+ * <p>Not API: other mods use {@code com.zerog.neoessentials.api.economy}. Their payments come
+ * through the same {@code money.api.PaymentGate} as {@code Economy.pay}, so they are refused,
+ * cancelled and recorded the same way.
  */
 package com.zerog.neoessentials.money;

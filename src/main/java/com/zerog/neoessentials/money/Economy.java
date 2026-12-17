@@ -1,8 +1,6 @@
 package com.zerog.neoessentials.money;
 
-import com.zerog.neoessentials.api.event.EconomyDepositEvent;
-import com.zerog.neoessentials.api.event.EconomyWithdrawEvent;
-import com.zerog.neoessentials.api.event.EconomyEvent;
+import com.zerog.neoessentials.api.economy.CurrencyInfo;
 import com.zerog.neoessentials.bank.AccountId;
 import com.zerog.neoessentials.bank.Bank;
 import com.zerog.neoessentials.bank.BankListener;
@@ -14,14 +12,19 @@ import com.zerog.neoessentials.bank.PaymentResult.Reason;
 import com.zerog.neoessentials.bank.PaymentResult.Rejected;
 import com.zerog.neoessentials.bank.Records;
 import com.zerog.neoessentials.bank.Transaction;
+import com.zerog.neoessentials.money.api.AfterEvents;
+import com.zerog.neoessentials.money.api.Convert;
+import com.zerog.neoessentials.money.api.EconomyAccess;
+import com.zerog.neoessentials.money.api.PaymentGate;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,6 +36,7 @@ import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -41,9 +45,9 @@ import java.util.function.Consumer;
 /**
  * The running economy: the bank plus what the game needs around it. {@link #get()} is null while
  * the economy is off, and {@link #offReason()} says why. See {@code package-info.java} for how a
- * feature charges a player.
+ * feature charges a player. It is also what the public economy API ({@code api.economy}) runs on.
  */
-public final class Economy {
+public final class Economy implements EconomyAccess {
     private static final Logger LOGGER = LoggerFactory.getLogger(Economy.class);
 
     private static volatile Economy running;
@@ -67,6 +71,8 @@ public final class Economy {
     });
     private volatile BankSettings settings;
     private final AtomicLong changes = new AtomicLong();
+    private final AfterEvents after;
+    private final PaymentGate gate;
 
     Economy(MinecraftServer server, Bank bank, Records records, Saves saves, BankSettings settings, PlayerRules rules,
             PayToggles toggles, Prices prices, Activity activity, Map<UUID, List<String>> oldHistory) {
@@ -81,13 +87,18 @@ public final class Economy {
         this.prices = prices;
         this.activity = activity;
         this.oldHistory = oldHistory;
+        // The leaderboard refresh goes with the after-events: server.execute would run it at once
+        // on the server thread, still under the bank's lock.
+        this.after = new AfterEvents(NeoForge.EVENT_BUS, tx -> Convert.transaction(tx, currencies()), Economy::leaderboardChanged);
+        this.gate = new PaymentGate(bank, NeoForge.EVENT_BUS, server::isSameThread, this::ensureAccount, records::refused, after,
+            Clock.systemDefaultZone());
         bank.addListener(new BankListener() {
             @Override public void committed(Transaction transaction) {
                 // Only hand on: the bank is locked while it tells us.
                 changes.incrementAndGet();
-                server.execute(Economy::leaderboardChanged);
             }
         });
+        bank.addListener(after);
     }
 
     // Running or not
@@ -171,7 +182,8 @@ public final class Economy {
         return name.equals(player.toString().substring(0, 8)) ? null : name;
     }
 
-    Map<String, Currency> currencies() {
+    /** Every currency of the bank by id, in the order of bank.json. */
+    public Map<String, Currency> currencies() {
         Map<String, Currency> all = new LinkedHashMap<>();
         for (Currency c : bank.currencies()) all.put(c.id(), c);
         return all;
@@ -182,33 +194,13 @@ public final class Economy {
     // Changing. Every change of money goes through pay().
 
     /**
-     * Makes a payment: the one way a feature changes money. Fires the cancellable
-     * {@link EconomyDepositEvent} and {@link EconomyWithdrawEvent} for every player whose balance
-     * goes up or down, then asks the bank. Call it on the server thread.
+     * Makes a payment: the one way a feature changes money. Goes through the {@link PaymentGate}:
+     * on the server thread mods may cancel it ({@code PaymentAttemptEvent}), the old cancellable
+     * deposit and withdraw events fire for every player whose balance goes up or down, then the
+     * bank decides. Call it on the server thread; other threads skip {@code PaymentAttemptEvent}.
      */
     public PaymentResult pay(Payment payment) {
-        Map<AccountId, Map<String, Long>> change = new LinkedHashMap<>();
-        for (Payment.Move m : payment.moves()) {
-            change.computeIfAbsent(m.from(), a -> new HashMap<>()).merge(m.currency(), -m.units(), Long::sum);
-            change.computeIfAbsent(m.to(), a -> new HashMap<>()).merge(m.currency(), m.units(), Long::sum);
-        }
-        Map<String, Currency> currencies = currencies();
-        for (Map.Entry<AccountId, Map<String, Long>> e : change.entrySet()) {
-            UUID player = e.getKey().playerUuid().orElse(null);
-            if (player == null) continue;
-            for (Map.Entry<String, Long> c : e.getValue().entrySet()) {
-                Currency cur = currencies.get(c.getKey());
-                if (cur == null || c.getValue() == 0) continue;
-                BigDecimal amount = cur.toAmount(Math.abs(c.getValue()));
-                EconomyEvent event = c.getValue() > 0 ? new EconomyDepositEvent(player, amount) : new EconomyWithdrawEvent(player, amount);
-                if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
-                    Rejected vetoed = new Rejected(Reason.CANCELLED, e.getKey());
-                    records.refused(new BankListener.Refusal(Instant.now(), payment.reason(), payment.by(), payment.note(), payment.moves(), vetoed));
-                    return vetoed;
-                }
-            }
-        }
-        return bank.pay(payment);
+        return gate.pay(payment, false).result();
     }
 
     /** Takes money from a player for something the server provides, such as a kit. */
@@ -311,6 +303,35 @@ public final class Economy {
 
     void closeReaders() {
         readers.shutdownNow();
+    }
+
+    // For the public economy API
+
+    public AfterEvents afterEvents() { return after; }
+
+    @Override public Bank bank() { return bank; }
+    @Override public PaymentGate gate() { return gate; }
+    @Override public Currency mainCurrency() { return currency; }
+
+    @Override public List<CurrencyInfo> currencyInfos() {
+        List<CurrencyInfo> all = new ArrayList<>();
+        BankSettings s = settings;
+        for (BankSettings.CurrencySettings c : s.currencies()) {
+            CurrencyInfo info = new CurrencyInfo(c.id(), c.symbol(), c.name(), c.namePlural(), c.decimals(), c.id().equals(currency.id()));
+            if (info.main()) all.add(0, info);
+            else all.add(info);
+        }
+        return all;
+    }
+
+    @Override public boolean acceptsPayments(UUID player) { return toggles.accepts(player); }
+    @Override public Executor serverExecutor() { return server; }
+    @Override public boolean onServerThread() { return server.isSameThread(); }
+    @Override public Executor reads() { return readers; }
+
+    @Override public Optional<Long> sellUnits(ItemStack stack, UUID seller) {
+        return ItemPricing.unitPrice(this, stack, seller).map(price -> Amounts.sale(price,
+            seller == null ? BigDecimal.ONE : sellMultiplier(seller), stack.getCount(), currency));
     }
 
     /** Called on the server thread after every transaction, also other servers' ones. */

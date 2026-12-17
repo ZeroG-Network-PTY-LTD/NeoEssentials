@@ -10,6 +10,7 @@ import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.config.ConfigManager;
 import com.zerog.neoessentials.money.Amounts;
 import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.money.ItemPricing;
 import com.zerog.neoessentials.util.ItemNames;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.SaveNow;
@@ -32,7 +33,8 @@ import java.util.Optional;
 
 /**
  * {@code /sell}, {@code /worth} and {@code /setworth}. The server buys items at their price times
- * the seller's multiplier. Selling is check, pay, then take the items, all in one server tick:
+ * the seller's multiplier. Prices come from {@link ItemPricing}: other mods' price sources and the
+ * {@code /setworth} table, which is all {@code /setworth} edits. Selling is check, pay, then take the items, all in one server tick:
  * the items are only taken once the payment is final, and nothing else can touch the inventory
  * between the check and the taking. The player's file is saved right after, so a crash can't give
  * the items back while the payment stays in the ledger.
@@ -135,15 +137,12 @@ final class SellCommands {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
         String id = ItemNames.id(new ItemStack(item));
-        Optional<BigDecimal> price = economy.prices().of(id);
-        if (price.isEmpty()) {
-            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.no_price", id));
-            return 0;
-        }
         boolean named = allowNamed();
         Inventory inv = player.getInventory();
         Map<Integer, Integer> slots = new LinkedHashMap<>();
-        int count = 0, namedOnly = 0;
+        // Stacks of one item can be priced differently by a mod's price source (by their data); same prices sum before rounding, as before.
+        Map<BigDecimal, Integer> byPrice = new LinkedHashMap<>();
+        int count = 0, namedOnly = 0, unpriced = 0;
         for (int i = 0; i < inv.getContainerSize() && count < wanted; i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty() || s.getItem() != item) continue;
@@ -151,22 +150,34 @@ final class SellCommands {
                 namedOnly += s.getCount();
                 continue;
             }
+            Optional<BigDecimal> price = ItemPricing.unitPrice(economy, s, player.getUUID());
+            if (price.isEmpty()) {
+                unpriced += s.getCount();
+                continue;
+            }
             int take = Math.min(s.getCount(), wanted - count);
             slots.put(i, take);
+            byPrice.merge(price.get(), take, Integer::sum);
             count += take;
         }
         if (count == 0) {
             if (namedOnly > 0) source.sendFailure(MessageUtil.error("commands.neoessentials.sell.cannot_sell_named"));
-            else source.sendFailure(MessageUtil.error("commands.neoessentials.sell.not_in_inventory", id));
+            else if (unpriced > 0 || ItemPricing.unitPrice(economy, new ItemStack(item), player.getUUID()).isEmpty()) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.sell.no_price", id));
+            } else source.sendFailure(MessageUtil.error("commands.neoessentials.sell.not_in_inventory", id));
             return 0;
         }
-        long units = Amounts.sale(price.get(), economy.sellMultiplier(player.getUUID()), count, economy.currency());
+        BigDecimal multiplier = economy.sellMultiplier(player.getUUID());
+        long units = 0;
+        for (Map.Entry<BigDecimal, Integer> e : byPrice.entrySet()) units += Amounts.sale(e.getKey(), multiplier, e.getValue(), economy.currency());
         Sale sale = new Sale(slots, count, units, count + "x " + id);
         if (!complete(source, economy, player, sale)) return 0;
         String symbol = economy.currency().symbol();
         int sold = count;
+        long paid = units;
+        BigDecimal shownPrice = byPrice.keySet().iterator().next();
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.item_sold", sold, id,
-            symbol + Talk.plain(economy, units), symbol + price.get().stripTrailingZeros().toPlainString()), false);
+            symbol + Talk.plain(economy, paid), symbol + shownPrice.stripTrailingZeros().toPlainString()), false);
         return 1;
     }
 
@@ -186,7 +197,7 @@ final class SellCommands {
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
-            Optional<BigDecimal> price = economy.prices().of(ItemNames.id(s));
+            Optional<BigDecimal> price = ItemPricing.unitPrice(economy, s, player.getUUID());
             if (price.isEmpty()) continue;
             if (!named && s.has(DataComponents.CUSTOM_NAME)) {
                 skippedNamed.add(s.getHoverName().getString());
@@ -302,7 +313,8 @@ final class SellCommands {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
         String id = ItemNames.id(stack);
-        Optional<BigDecimal> price = economy.prices().of(id);
+        ServerPlayer asking = source.getPlayer();
+        Optional<BigDecimal> price = ItemPricing.unitPrice(economy, stack, asking == null ? null : asking.getUUID());
         if (price.isEmpty()) {
             source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_price", id));
             return 0;

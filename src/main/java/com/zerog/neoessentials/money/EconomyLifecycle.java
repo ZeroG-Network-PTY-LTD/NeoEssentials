@@ -1,5 +1,6 @@
 package com.zerog.neoessentials.money;
 
+import com.zerog.neoessentials.api.economy.event.EconomyStateEvent;
 import com.zerog.neoessentials.bank.AccountId;
 import com.zerog.neoessentials.bank.Bank;
 import com.zerog.neoessentials.bank.BankSettings;
@@ -11,6 +12,8 @@ import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.bank.Records;
 import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.money.api.ApiEconomy;
+import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.storage.DataStore;
 import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.ResourceUtil;
@@ -18,6 +21,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +62,11 @@ public final class EconomyLifecycle {
     private EconomyLifecycle() {}
 
     public static synchronized void start(MinecraftServer server) {
+        start(server, "server start");
+    }
+
+    /** @param why for {@link EconomyStateEvent.Started} */
+    private static void start(MinecraftServer server, String why) {
         if (Economy.get() != null) return;
         if (!ConfigManager.isEconomyEnabled()) {
             off("The economy is turned off in config.json (modules.economyEnabled is false).");
@@ -98,6 +107,7 @@ public final class EconomyLifecycle {
             history.values().forEach((id, lines) -> oldHistory.put(UUID.fromString(id), List.copyOf(lines)));
             economy.set(new Economy(server, bank, records, saves, settings, rules, toggles, prices, activity, oldHistory));
             Economy.started(economy.get());
+            ApiEconomy.INSTANCE.attach(economy.get());
             records.admin("Economy started, " + ("mysql".equals(type) ? "ledger in MySQL" : "ledger in files"));
             timer = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "NeoEssentials-Economy-Timer");
@@ -118,7 +128,9 @@ public final class EconomyLifecycle {
             saves.close();
             LOGGER.error("The economy could not start", e);
             off("The economy is off: " + e.getMessage());
+            return;
         }
+        ApiEvents.after(NeoForge.EVENT_BUS, new EconomyStateEvent.Started(why));
     }
 
     private static Ledger openLedger(String storageType) throws IOException {
@@ -133,13 +145,20 @@ public final class EconomyLifecycle {
         LOGGER.error(why);
     }
 
-    /** Writes everything and closes. Call after the features that pay (shops, auctions) have stopped. */
+    /**
+     * Writes everything and closes. Call after the features that pay (shops, auctions) have stopped.
+     * {@link EconomyStateEvent.Stopping} fires first, while the economy still works; then payments
+     * are refused, the last after-events are posted, and the API's waiting futures complete.
+     */
     public static synchronized void stop() {
         Economy economy = Economy.get();
+        if (economy != null) ApiEvents.after(NeoForge.EVENT_BUS, new EconomyStateEvent.Stopping("server stopping"));
         Economy.stopped("The server is stopping.");
         if (timer != null) timer.shutdownNow();
         timer = null;
         if (economy == null) return;
+        economy.afterEvents().drain();
+        ApiEconomy.INSTANCE.detach();
         economy.closeReaders();
         economy.records.admin("Economy stopped");
         economy.records.close();
@@ -162,7 +181,7 @@ public final class EconomyLifecycle {
         Economy economy = Economy.get();
         if (economy == null) {
             if (!ConfigManager.isEconomyEnabled()) return new Reloaded(true, "The economy is turned off in config.json");
-            start(server);
+            start(server, "reload");
             return Economy.get() != null ? new Reloaded(true, "Economy started") : new Reloaded(false, Economy.offReason());
         }
         BankSettings settings;
