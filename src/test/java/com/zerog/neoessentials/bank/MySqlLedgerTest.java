@@ -244,11 +244,12 @@ class MySqlLedgerTest {
 
     /** A database connection that can lose its answers or be unreachable, on demand. */
     final class Faulty implements DataSource {
-        final HikariDataSource real = pool();
+        HikariDataSource real;
         volatile boolean commitThenFail, failWithoutCommit, down, downAfterCommit;
 
         MySqlLedger ledger() throws IOException {
             assumeTrue(URL != null, "NE_BANK_TEST_MYSQL_URL is not set");
+            real = pool();
             toClose.add(real);
             return new MySqlLedger(this, prefix, Duration.ofSeconds(2));
         }
