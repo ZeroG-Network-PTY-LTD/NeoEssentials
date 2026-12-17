@@ -1,17 +1,14 @@
 package com.zerog.neoessentials.crates;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.serialization.JsonOps;
 import com.zerog.neoessentials.chat.RichTextFormatter;
 import com.zerog.neoessentials.util.CompoundTagCompat;
+import com.zerog.neoessentials.util.ItemComponentsJson;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -51,10 +48,8 @@ public final class CrateItems {
             }
             ItemStack stack = new ItemStack(item, json.has("count") ? json.get("count").getAsInt() : 1);
             if (json.has("components")) {
-                DataComponentMap components = DataComponentMap.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), json.get("components"))
-                    .resultOrPartial(err -> LOGGER.error("Some components of crate item {} can't be read: {}", json.get("item"), err))
-                    .orElse(DataComponentMap.EMPTY);
-                stack.applyComponents(components);
+                stack.applyComponents(ItemComponentsJson.readWhatCan(json.get("components"), registries,
+                    err -> LOGGER.error("Some components of crate item {} can't be read: {}", json.get("item"), err)));
             }
             return stack;
         } catch (RuntimeException e) {
@@ -68,9 +63,11 @@ public final class CrateItems {
         if (stack.isEmpty()) return json;
         json.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
         json.addProperty("count", stack.getCount());
-        JsonElement components = DataComponentMap.CODEC.encodeStart(RegistryOps.create(JsonOps.INSTANCE, registries), stack.getComponents())
-            .resultOrPartial(err -> LOGGER.error("Some components of {} can't be saved: {}", stack, err)).orElse(null);
-        if (components != null) json.add("components", components);
+        try {
+            json.add("components", ItemComponentsJson.write(stack.getComponents(), registries));
+        } catch (IllegalStateException e) {
+            LOGGER.error("The components of {} can't be saved, so the crate keeps the plain item: {}", stack, e.getMessage());
+        }
         return json;
     }
 

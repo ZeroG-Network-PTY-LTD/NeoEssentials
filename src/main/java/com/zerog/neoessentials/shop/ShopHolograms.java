@@ -7,6 +7,7 @@ import com.zerog.neoessentials.hologram.HologramRenderer;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.CompoundTagCompat;
 import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.Place;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;

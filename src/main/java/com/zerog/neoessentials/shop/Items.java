@@ -1,11 +1,8 @@
 package com.zerog.neoessentials.shop;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
+import com.zerog.neoessentials.util.ItemComponentsJson;
 import com.zerog.neoessentials.util.ItemNames;
-import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -39,9 +36,7 @@ final class Items {
         if (components == null || components.isBlank()) return stack;
         try {
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
-            DataComponentMap map = DataComponentMap.CODEC.parse(ops, JsonParser.parseString(components)).getOrThrow();
-            stack.applyComponents(map);
+            stack.applyComponents(ItemComponentsJson.read(JsonParser.parseString(components), server.registryAccess()));
         } catch (RuntimeException e) {
             // Trading a plain lookalike could hand out or take the wrong thing.
             LOGGER.error("The stored data of shop item {} can't be read, so the shop won't trade it: {}", id, e.getMessage());
@@ -57,8 +52,7 @@ final class Items {
     static String components(ItemStack held) {
         if (held.isEmpty() || held.getComponents().equals(new ItemStack(held.getItem()).getComponents())) return null;
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
-        return DataComponentMap.CODEC.encodeStart(ops, held.getComponents()).getOrThrow().toString();
+        return ItemComponentsJson.write(held.getComponents(), server.registryAccess()).toString();
     }
 
     static String id(ItemStack stack) { return ItemNames.id(stack); }

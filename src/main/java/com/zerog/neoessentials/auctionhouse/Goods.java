@@ -3,8 +3,8 @@ package com.zerog.neoessentials.auctionhouse;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import com.zerog.neoessentials.mixin.PlayerListSaver;
+import com.zerog.neoessentials.util.ItemComponentsJson;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,9 +46,7 @@ final class Goods {
         if (key == null || !BuiltInRegistries.ITEM.containsKey(key)) throw new IllegalArgumentException("unknown item " + itemKey);
         ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(key), count);
         if (nbt != null && !nbt.isBlank()) {
-            DataComponentMap components = DataComponentMap.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE),
-                JsonParser.parseString(nbt)).getOrThrow(IllegalArgumentException::new);
-            stack.applyComponents(components);
+            stack.applyComponents(ItemComponentsJson.read(JsonParser.parseString(nbt), registries));
         }
         return new OldListings.Converted(encode(stack, registries), stack.getHoverName().getString());
     }

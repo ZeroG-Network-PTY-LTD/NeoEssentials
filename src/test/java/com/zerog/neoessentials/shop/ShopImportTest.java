@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.shop;
 
 import com.zerog.neoessentials.storage.JsonFileDataStore;
+import com.zerog.neoessentials.util.Place;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -19,7 +19,10 @@ import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.OptionalLong;
 
-/** {@code /pay} ({@code /p}) and {@code /paytoggle} ({@code /pt}). */
+/**
+ * {@code /pay} ({@code /p}) and {@code /paytoggle}. {@code /pt} belongs to {@code /powertool}: both
+ * used to claim it, which left it running the powertool with the paytoggle permission check.
+ */
 final class PayCommands {
     private PayCommands() {}
 
@@ -37,12 +40,12 @@ final class PayCommands {
     }
 
     static void registerPayToggle(CommandDispatcher<CommandSourceStack> dispatcher) {
-        for (String name : new String[]{"paytoggle", "pt"}) {
-            dispatcher.register(Commands.literal(name)
-                .requires(src -> src.hasPermission(2)
-                    || (src.getPlayer() != null && PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.paytoggle")))
-                .executes(ctx -> toggle(ctx.getSource())));
-        }
+        // The default groups and the permission list have pay.toggle; the command list has paytoggle. Either works.
+        dispatcher.register(Commands.literal("paytoggle")
+            .requires(src -> src.hasPermission(2) || (src.getPlayer() != null
+                && (PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.pay.toggle")
+                    || PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.paytoggle"))))
+            .executes(ctx -> toggle(ctx.getSource())));
     }
 
     private static int pay(CommandSourceStack source, String typed, double typedAmount) {

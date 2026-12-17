@@ -14,6 +14,7 @@ import com.zerog.neoessentials.items.ItemSpawnHelper;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.Place;
 import com.zerog.neoessentials.util.ResourceUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -449,7 +450,7 @@ public final class Crates {
             if (b.hologram().isEmpty() || crate(b.crate()) != null) continue;
             CrateHolograms.remove(server, b.hologram());
             try {
-                book.setBlock(Place.parse(e.getKey()), b.crate(), "", by);
+                book.setBlock(Place.parse(e.getKey()).orElseThrow(), b.crate(), "", by);
             } catch (IOException ex) {
                 LOGGER.error("Could not record that the hologram of the crate block at {} was removed", e.getKey(), ex);
             }

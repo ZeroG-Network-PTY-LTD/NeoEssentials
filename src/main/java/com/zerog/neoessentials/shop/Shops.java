@@ -2,6 +2,7 @@ package com.zerog.neoessentials.shop;
 
 import com.google.gson.JsonObject;
 import com.zerog.neoessentials.storage.DataStore;
+import com.zerog.neoessentials.util.Place;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

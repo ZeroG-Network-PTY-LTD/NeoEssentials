@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.shop;
 
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.util.Place;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

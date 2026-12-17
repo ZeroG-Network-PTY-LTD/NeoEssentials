@@ -1,5 +1,6 @@
 package com.zerog.neoessentials.shop;
 
+import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;

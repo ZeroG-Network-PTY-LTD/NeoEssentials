@@ -5,6 +5,7 @@ import com.zerog.neoessentials.crates.CrateDefinition.Reward;
 import com.zerog.neoessentials.crates.CrateState.Pending;
 import com.zerog.neoessentials.crates.CrateState.Serial;
 
+import com.zerog.neoessentials.util.Place;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.HexFormat;

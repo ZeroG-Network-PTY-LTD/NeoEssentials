@@ -355,7 +355,7 @@ public class NeoEssentials {
             NeoLog.info(LOGGER, LogCategory.GENERAL, "Server started - initializing chat system...");
 
             // Kits, crates and shops read saved item components through this (registry ops).
-            com.zerog.neoessentials.auctionhouse.AuctionComponentSerializer.setServer(event.getServer());
+            com.zerog.neoessentials.util.ItemComponentsJson.setServer(event.getServer());
 
             // KitManager.initialize() ran during RegisterCommandsEvent, before the component
             // serializer's server reference above was set — any kit item with saved
@@ -767,7 +767,6 @@ public class NeoEssentials {
         registry.registerCommandWithPermission("balancetop", "View top balances (alias)", "neoessentials.economy.baltop");
         registry.registerCommandWithPermission("eco", "Admin economy commands", "neoessentials.economy.eco");
         registry.registerCommandWithPermission("paytoggle", "Toggle receiving payments", "neoessentials.economy.paytoggle");
-        registry.registerCommandWithPermission("pt", "Toggle receiving payments (alias)", "neoessentials.economy.paytoggle");
         registry.registerCommandWithPermission("bank", "Look up and undo bank transactions", "neoessentials.economy.bank.lookup");
         com.zerog.neoessentials.money.command.MoneyCommands.register(dispatcher);
 

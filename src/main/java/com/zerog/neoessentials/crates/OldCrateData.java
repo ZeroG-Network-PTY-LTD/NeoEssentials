@@ -2,6 +2,7 @@ package com.zerog.neoessentials.crates;
 
 import com.google.gson.JsonObject;
 
+import com.zerog.neoessentials.util.Place;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -72,7 +73,7 @@ public final class OldCrateData {
         List<String> lines = new ArrayList<>(), problems = new ArrayList<>();
         new TreeMap<>(blocks).forEach((pos, record) -> {
             try {
-                Place.parse(pos);
+                if (Place.parse(pos).isEmpty()) throw new IllegalArgumentException("not a place: " + pos);
                 String crate = CrateState.id(record.get("crateId").getAsString());
                 if (crate.isEmpty()) throw new IllegalArgumentException("no crate");
                 JsonObject link = holograms.get(pos);
