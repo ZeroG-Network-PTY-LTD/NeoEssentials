@@ -1,0 +1,188 @@
+# Economy rewrite: owner notes
+
+Branch `experimental/economy-rewrite`. The economy, `/pay`, `/sell`, worth, Vault, sign, chest and NPC
+shops, the auction house and crates are rebuilt on one new bank. Commands, permission nodes,
+translation keys, placeholders and dashboard routes stay the same, apart from the differences listed
+below.
+
+## The one rule
+
+Only the bank changes balances. Every trade (price, tax, fee) is one payment, so it happens completely
+or not at all. Goods move only after the payment went through.
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| Bank core | `src/main/java/com/zerog/neoessentials/bank` |
+| Economy for the game, commands, import of old data | `.../money` |
+| Shops | `.../shop` |
+| Auction house | `.../auctionhouse` |
+| Crates | `.../crates` |
+| Bank settings | `config/neoessentials/bank.json` |
+| Auction settings | `config/neoessentials/auction.json` |
+| Crate definitions (unchanged) | `config/neoessentials/crates.json` |
+
+Each package has a `package-info.java` that explains how to use it from code.
+
+### Where the money is kept
+
+`storage.type` in `config/neoessentials/main.json` decides:
+
+- `json` (default): the ledger is `neoessentials/bank/ledger/ledger-*.jsonl`, auction lots are in
+  `neoessentials/auction/lots/journal.jsonl`.
+- `mysql`: the tables `ne_bank_transactions`, `ne_bank_postings` and `ne_bank_turn`, and
+  `ne_auction_lots`. Several servers can share them.
+
+Crate keys, rewards and crate blocks are always in the local journal `neoessentials/crates/journal/`,
+also with MySQL. Prices, pay toggles, last activity and shops are DataStore collections
+(`bank_item_prices`, `bank_pay_toggles`, `bank_last_active`, `shop_signs`, `shop_npcs`).
+
+## bank.json
+
+Made at the first start from the old `economy.json`, which is left as it was.
+
+- `mainCurrency`: the currency used by commands, shops and Vault.
+- `currencies`: per currency `id`, `symbol`, `name`, `namePlural`, `decimals` (0 to 6, fixed once
+  money exists), `startingBalance`, `maximumBalance`, `allowNegative`.
+- `pay.taxPercent`: the part of a `/pay` that goes to the tax account.
+- `pay.maximumAmount`: the most one `/pay` may send.
+- `pay.acceptByDefault`: whether players accept payments before using `/paytoggle`.
+- `inactiveAccounts.remove` and `afterDays`: close accounts of players who have not joined for that
+  long. The money goes back to the server account. First check 5 minutes after start, then hourly.
+
+`/neoe reload` reads it again. A different currency needs a restart. If the file is broken, the
+economy stays off and commands say why.
+
+## The text records
+
+Plain text, made to be opened in any editor. The ledger is the truth; these are written from it.
+
+- `neoessentials/bank/records/`
+  - `transactions/<day>.log`: every transaction, with balances before and after.
+  - `accounts/player-<uuid>.log`: a statement per account. Old history from the old economy is at the
+    top as `#` lines.
+  - `reasons/<kind>/<month>.log`: transactions by kind (`pay`, `shop`, `auction`, `admin`, ...).
+  - `refused/<day>.log`: refused payments and why.
+  - `balances/<day>.txt`: every balance and the money in circulation, once a day.
+  - `imports/`: one report per import of old data, with every record that could not be read.
+  - `admin/<month>.log`: imports, catch-ups, storage errors, money owed.
+  - `written.txt`: how far the logs got. Delete it to rebuild the transaction logs from the ledger.
+- `neoessentials/shops/records/`: `trades/`, `changes/`, `imports/`. Each trade names its bank
+  transaction number.
+- `neoessentials/auction/records/`: `days/`, `players/`, `imports/`.
+- `neoessentials/crates/journal/`: every key given, taken or used, every reward won and handed over.
+  `neoessentials/crates/imports/` has the import reports.
+
+Useful commands: `/bank tx <number>`, `/bank statement <player>`, `/bank undo <number>`,
+`/eco history <player>`.
+
+## First start: import of the old data
+
+At the first start each part brings its old data over once: balances, old history, pay toggles,
+worth prices, last activity, sign and NPC shops, auction listings and expired items, crate keys,
+crate blocks, holograms and crate history. The old files and records are only read. They stay where
+they were as the backup. Records that can't be read are listed in the import reports. A second start
+imports nothing again.
+
+Switching `storage.type` from `json` to `mysql` does not move the new data between them; set the
+storage type before the first start.
+
+## Going back to the old version
+
+1. Stop the server and put the old NeoEssentials jar back (a build of `1.21.x`).
+2. The old version reads its old files and collections, which were never changed.
+
+What happened while the new version ran is not in the old data: balance changes, trades, new shops,
+items listed in the auction house, keys given and crates opened. Before going back, let players take
+their auction items out (`/ah`, `/ah expired`), or note what is there, because the old version won't
+see them. The text records above show everything that happened.
+
+The new files can stay or be deleted: `config/neoessentials/bank.json`, `auction.json`, the folders
+`neoessentials/bank`, `neoessentials/shops`, `neoessentials/auction`, `neoessentials/crates`, and the
+collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports` (with MySQL also
+`ne_bank_*`, `ne_auction_lots`, `ne_auction_imports`).
+
+## Testing it by hand
+
+`run/` in this worktree is a fresh copy of the dev server's `run/` (world, config, data) taken on
+2026-12-17. It has not been started yet, so the first start shows the import.
+
+- Start: `./gradlew runServer` in the worktree.
+- Join: `localhost:25667`. `online-mode` is off.
+- RCON: port 25675, password in `run/rcon_password.txt`.
+- Dashboard: ports 25690/25691 on 127.0.0.1, start it with `/dashboard start`.
+- Passwords, tokens and webhooks were blanked in the copy, and votifier is off.
+
+## Deliberate differences
+
+### Economy and /pay
+
+- Reading a balance never opens an account. Accounts open at first join or through `/eco` and
+  `ensureAccount`. `/pay` to someone without an account is refused, and `EconomyAPI.getBalance` gives
+  0 for them.
+- Inactive accounts are paid back to the server and left at 0. Before, the account was deleted, so a
+  returning player got the starting balance again.
+- Going above the maximum balance is refused (before, it was cut off). Tax is rounded half up to whole
+  cents. Amounts with more decimals than the currency are refused.
+- Removed: pay cooldown, `transactionHistoryLimit`, `logTransactions`, cache settings,
+  `transactions.log`, and registering an external `EconomyModifierProvider`.
+- `worth.json` is imported once. After that, prices change with `/setworth`, not by editing the file.
+- `/vault convert` adds each balance to the target economy. Before, it set the target to the source.
+- `/bank undo` and history lookups run off the server thread. Undo moves only money.
+- `/pt` is only the powertool command now. Both used it before; `/paytoggle` stays.
+- `/paytoggle` accepts `neoessentials.economy.pay.toggle` (the node the default groups have) as well
+  as `neoessentials.economy.paytoggle`. Before, ordinary players got "unknown command".
+- 27 translation keys that nothing used any more were removed from the language files.
+
+### Shops
+
+- A player shop's owner name is always the real name of the player who placed it.
+- Time and bulk discounts apply to buys only, as the config describes. Prices are rounded once.
+- New protections: only the owner or `neoessentials.shop.admin.remove` can open a shop chest; a new
+  sign can't link to another player's shop chest; breaking the block a sign hangs on counts as
+  breaking the sign; explosions leave shop blocks standing; one half of a double chest keeps the
+  shop going.
+- Shops are removed only after other mods (land claims) had their chance to cancel the break.
+- Old admin shops that had a chest lose the chest link (admin shops have unlimited stock). The
+  import report lists them.
+- NPC shop windows close when the player is more than 12 blocks away.
+- `/chestshop export` and `import` read and write the file off the server thread.
+- If another mod's economy has taken over the shops, a trade is a withdraw and a deposit through
+  that mod, as before.
+
+### Auction house
+
+- Listings expire in real time, also while the server is off.
+- The collection box (`/ah expired`) also holds cancelled items and bought items that didn't fit.
+  Items are never dropped at the player's feet.
+- New settings in `auction.json`: listing fee, fee percent, sales tax, minimum and maximum price.
+  All off by default. The old `config/auctionhouse.json` is only read once.
+- Old lot ids are kept; new ids continue above them.
+- Listing and buying need the economy to be on.
+
+### Crates
+
+- Keys and crate blocks are in the local journal. On servers sharing MySQL, keys are per server, and
+  only the first server imports the old keys.
+- New key items carry a serial, so copied key items open nothing. Old key items still work.
+- `/crate key take` takes as many as the player has, up to the amount, and says how many.
+- `crateSettings.permission-based-crate-open` also applies to right-clicking a crate block.
+- Vote keys for a crate missing from `crates.json` are skipped with a warning.
+- A reward without an id gets one from its position (`reward1`, ...).
+- A key item that can't be used is refused; it does not fall back to virtual keys.
+- Closing the opening screen early hands the reward over at once.
+- New: an optional `money` field on rewards, paid through the bank.
+
+### Languages
+
+New translation keys are only in `en_us.json`. Other languages show the English text for them.
+
+## Not tested
+
+- Two real game servers sharing one MySQL database (only the ledger and lot store were tested that
+  way, in unit tests).
+- Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
+- Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
+  real client.
+- Hoppers can still move items into and out of shop chests.
