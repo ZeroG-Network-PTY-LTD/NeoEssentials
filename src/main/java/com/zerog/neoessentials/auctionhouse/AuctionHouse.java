@@ -1,5 +1,8 @@
 package com.zerog.neoessentials.auctionhouse;
 
+import com.zerog.neoessentials.api.economy.auction.AuctionEvent;
+import com.zerog.neoessentials.api.economy.auction.AuctionEvent.Sold.ItemState;
+import com.zerog.neoessentials.api.economy.auction.AuctionLotView;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.config.ConfigManager;
@@ -45,6 +48,9 @@ import java.util.concurrent.TimeUnit;
  * <p>Every hand-over runs on the server thread in one go: check, save the change in the store,
  * then move the item and save the player's file. Reading the store again for other servers and
  * reading the bank's ledger happen on other threads.
+ *
+ * <p>Other mods hear of listings, sales, cancellations and expiries through {@link AuctionApiEvents},
+ * on the server whose change was saved.
  */
 @EventBusSubscriber(modid = "neoessentials")
 public final class AuctionHouse {
@@ -71,6 +77,8 @@ public final class AuctionHouse {
     private final Map<Long, ItemStack> stacks = new ConcurrentHashMap<>();
     private int ticks;
     private boolean settling;
+    /** Claim tokens whose sale this server already reported to other mods, so settling doesn't report it again. */
+    private final Set<String> reportedSales = ConcurrentHashMap.newKeySet();
 
     private AuctionHouse(MinecraftServer server, LotStore store, Market market, AuctionLog log, AuctionSettings settings) {
         this.server = server;
@@ -218,8 +226,9 @@ public final class AuctionHouse {
         int done = 0;
         for (Lot lot : market.due()) {
             if (done++ >= 20) return;
-            if (market.expire(lot) instanceof Market.Change.Done) {
+            if (market.expire(lot) instanceof Market.Change.Done d) {
                 log.write("expired", AuctionLog.describe(lot, currency) + ", back to " + AuctionLog.who(lot.sellerName(), lot.seller()), lot.seller());
+                AuctionApiEvents.after(new AuctionEvent.Expired(AuctionApiEvents.view(d.after(), stack(d.after()))));
             }
         }
     }
@@ -258,13 +267,18 @@ public final class AuctionHouse {
         if (old.isEmpty()) return;
         long afterSeq = Trades.oldestAfterSeq(old);
         settling = true;
-        economy.read(() -> Trades.paidTokens(economy::transactionsNewestFirst, afterSeq), paid -> {
+        economy.read(() -> Trades.paidClaims(economy::transactionsNewestFirst, afterSeq), paid -> {
             settling = false;
             if (running != this) return;
             for (Lot lot : old) {
-                Market.Change change = market.settle(lot, paid.contains(lot.claim().token()));
+                Trades.PaidClaim claim = paid.get(lot.claim().token());
+                Market.Change change = market.settle(lot, claim != null);
                 if (change instanceof Market.Change.Done d) {
                     boolean wasPaid = d.after().state() == Lot.State.WAITING && "bought".equals(d.after().why());
+                    if (wasPaid && reportedSales.add(lot.claim().token())) {
+                        AuctionApiEvents.sold(d.after(), stack(d.after()), lot.claim().buyer(), lot.claim().buyerName(), claim.tax(),
+                            claim.transaction(), ItemState.IN_BOX);
+                    }
                     log.write(wasPaid ? "sold" : "returned", AuctionLog.describe(lot, economy.currency()) + (wasPaid
                             ? ": the payment of " + AuctionLog.who(lot.claim().buyerName(), lot.claim().buyer()) + " is in the bank ledger, the item waits in their box"
                             : ": no payment of " + AuctionLog.who(lot.claim().buyerName(), lot.claim().buyer()) + " in the bank ledger, the lot is "
@@ -310,6 +324,11 @@ public final class AuctionHouse {
             seller.sendSystemMessage(MessageUtil.error("commands.neoessentials.ah.sell.unsellable"));
             return;
         }
+        Instant now = market.now();
+        String itemId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+        AuctionLotView proposed = new AuctionLotView(0, seller.getUUID(), seller.getGameProfile().getName(), held, itemId, held.getCount(),
+            currency.toAmount(price.getAsLong()), currency.id(), now, now.plusSeconds(s.auctionSecondsDuration()));
+        if (!AuctionApiEvents.allowed(seller, new AuctionEvent.Listing(proposed, seller))) return;
         long fee = s.listingFee(price.getAsLong(), currency);
         String by = seller.getUUID().toString();
         String name = held.getHoverName().getString();
@@ -320,12 +339,10 @@ public final class AuctionHouse {
                 return;
             }
         }
-        Instant now = market.now();
         Lot lot;
         try {
             lot = market.list(Lot.listing(seller.getUUID(), seller.getGameProfile().getName(), item,
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()).toString(), held.getCount(), name,
-                currency.id(), price.getAsLong(), now, now.plusSeconds(s.auctionSecondsDuration())));
+                itemId, held.getCount(), name, currency.id(), price.getAsLong(), now, now.plusSeconds(s.auctionSecondsDuration())));
         } catch (IOException e) {
             LOGGER.error("Could not save a new auction listing of {}", seller.getGameProfile().getName(), e);
             log.write("problem", "A listing of " + held.getCount() + "x " + name + " by " + AuctionLog.who(seller.getGameProfile().getName(), seller.getUUID())
@@ -336,8 +353,10 @@ public final class AuctionHouse {
             return;
         }
         // The lot is saved; now the item leaves the hand, and the player's file is saved with it.
+        ItemStack listed = held.copy();
         seller.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         Goods.save(seller);
+        AuctionApiEvents.after(new AuctionEvent.Listed(AuctionApiEvents.view(lot, listed)));
         log.write("listed", AuctionLog.describe(lot, currency) + " by " + AuctionLog.who(lot.sellerName(), lot.seller())
             + ", ends " + lot.ends() + (fee > 0 ? ", listing fee " + currency.format(fee) : ""), lot.seller());
         seller.sendSystemMessage(MessageUtil.success("commands.neoessentials.ah.sell.success", name, currency.format(lot.price()), lot.id()));
@@ -371,6 +390,7 @@ public final class AuctionHouse {
             buyer.sendSystemMessage(MessageUtil.error("commands.neoessentials.ah.gui.not_enough_money"));
             return;
         }
+        if (!AuctionApiEvents.allowed(buyer, new AuctionEvent.Buying(AuctionApiEvents.view(seen, stack), buyer))) return;
         economy.ensureAccount(seen.seller(), buyer.getUUID().toString());
         Trades.Purchase p = Trades.buy(market, id, buyer.getUUID(), buyer.getGameProfile().getName(), currency, settings,
             economy.lastTransaction(), economy::pay, lot -> Goods.fits(buyer.getInventory(), stack));
@@ -378,7 +398,8 @@ public final class AuctionHouse {
         String what = AuctionLog.describe(lot, currency);
         String buyerText = AuctionLog.who(buyer.getGameProfile().getName(), buyer.getUUID());
         String sellerText = AuctionLog.who(lot.sellerName(), lot.seller());
-        String tx = p.payment() instanceof PaymentResult.Completed c ? ", transaction #" + c.transaction().seq() : "";
+        long seq = p.payment() instanceof PaymentResult.Completed c ? c.transaction().seq() : 0;
+        String tx = seq > 0 ? ", transaction #" + seq : "";
         String tax = p.tax() > 0 ? ", tax " + currency.format(p.tax()) : "";
         switch (p.outcome()) {
             case REFUSED -> buyer.sendSystemMessage(MessageUtil.error(p.why() == Market.Why.OWN_LISTING
@@ -390,10 +411,10 @@ public final class AuctionHouse {
             }
             case NOT_PAID -> tellNotPaid(buyer, economy, p.payment(), "commands.neoessentials.ah.gui.not_enough_money");
             case UNCONFIRMED -> {
-                long seq = ((PaymentResult.Unconfirmed) p.payment()).transaction().seq();
-                log.write("problem", what + ": the bank could not confirm the payment of " + buyerText + " (transaction #" + seq
+                long unconfirmed = ((PaymentResult.Unconfirmed) p.payment()).transaction().seq();
+                log.write("problem", what + ": the bank could not confirm the payment of " + buyerText + " (transaction #" + unconfirmed
                     + "). The lot stays reserved and is settled from the ledger within " + SETTLE_AFTER.toMinutes() + " minutes", lot.seller(), buyer.getUUID());
-                buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.purchase_unconfirmed", seq));
+                buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.purchase_unconfirmed", unconfirmed));
             }
             case PAID_DELIVER -> {
                 Goods.give(buyer, stack);
@@ -401,6 +422,7 @@ public final class AuctionHouse {
                 log.write("sold", what + ": " + sellerText + " to " + buyerText + tax + tx + ", handed over", lot.seller(), buyer.getUUID());
                 buyer.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.purchased", stack.getHoverName().getString(), currency.format(lot.price())));
                 tellSeller(lot, buyer, currency, p.tax());
+                reportSold(lot, stack, buyer, p.tax(), seq, ItemState.HANDED_OVER);
             }
             case PAID_TO_BOX -> {
                 log.write("sold", what + ": " + sellerText + " to " + buyerText + tax + tx + ", the buyer's inventory was full so it waits in their box",
@@ -408,12 +430,14 @@ public final class AuctionHouse {
                 buyer.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.purchased", stack.getHoverName().getString(), currency.format(lot.price())));
                 buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.waiting_in_box"));
                 tellSeller(lot, buyer, currency, p.tax());
+                reportSold(lot, stack, buyer, p.tax(), seq, ItemState.IN_BOX);
             }
             case PAID_UNSETTLED -> {
                 log.write("problem", what + ": " + buyerText + " paid" + tx + " but the sale could not be saved. The item reaches the buyer's box"
                     + " by itself, at the latest when the claim is settled from the ledger " + SETTLE_AFTER.toMinutes() + " minutes from now",
                     lot.seller(), buyer.getUUID());
                 buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.paid_unsettled"));
+                reportSold(lot, stack, buyer, p.tax(), seq, ItemState.PENDING);
             }
             case PAID_HANDOUT_UNKNOWN -> {
                 log.write("problem", what + ": " + sellerText + " to " + buyerText + tax + tx + ", recorded in the buyer's box, but the database did not"
@@ -422,8 +446,14 @@ public final class AuctionHouse {
                 buyer.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.purchased", stack.getHoverName().getString(), currency.format(lot.price())));
                 buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.waiting_in_box"));
                 tellSeller(lot, buyer, currency, p.tax());
+                reportSold(lot, stack, buyer, p.tax(), seq, ItemState.IN_BOX);
             }
         }
+    }
+
+    private void reportSold(Lot lot, ItemStack stack, ServerPlayer buyer, long tax, long seq, ItemState state) {
+        if (lot.claim() != null) reportedSales.add(lot.claim().token());
+        AuctionApiEvents.sold(lot, stack, buyer.getUUID(), buyer.getGameProfile().getName(), tax, seq, state);
     }
 
     private void tellSeller(Lot lot, ServerPlayer buyer, Currency currency, long tax) {
@@ -451,6 +481,7 @@ public final class AuctionHouse {
         }
         log.write("cancelled", AuctionLog.describe(lot, currency()) + " by " + AuctionLog.who(lot.sellerName(), lot.seller())
             + (deliver ? ", handed back" : ", the inventory was full so it waits in their box"), lot.seller());
+        AuctionApiEvents.after(new AuctionEvent.Cancelled(AuctionApiEvents.view(lot, stack), !deliver));
         seller.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.listing_cancelled"));
         if (!deliver) seller.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.waiting_in_box"));
     }

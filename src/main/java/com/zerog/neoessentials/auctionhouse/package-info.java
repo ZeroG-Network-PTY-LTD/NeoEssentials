@@ -44,5 +44,7 @@
  * <h2>auction.json</h2>
  * {@code config/neoessentials/auction.json}, made once from the old {@code config/auctionhouse.json}
  * and read again by {@code /ah reload}; see {@link com.zerog.neoessentials.auctionhouse.AuctionSettings}.
+ *
+ * <p>Not API: other mods listen to {@code com.zerog.neoessentials.api.economy.auction.AuctionEvent}.
  */
 package com.zerog.neoessentials.auctionhouse;

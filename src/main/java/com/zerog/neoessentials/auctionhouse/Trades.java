@@ -7,8 +7,9 @@ import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.bank.Transaction;
 
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -131,14 +132,26 @@ public final class Trades {
      * still be on its way; see {@code AuctionHouse}.
      */
     public static Set<String> paidTokens(Ledger ledger, long afterSeq) throws IOException {
-        Set<String> tokens = new HashSet<>();
+        return paidClaims(ledger, afterSeq).keySet();
+    }
+
+    /** A purchase found in the ledger: its transaction and the tax it paid, in units. */
+    public record PaidClaim(long transaction, long tax) {}
+
+    /** Like {@link #paidTokens}, with the transaction of each, for the API's sold event. */
+    public static Map<String, PaidClaim> paidClaims(Ledger ledger, long afterSeq) throws IOException {
+        Map<String, PaidClaim> paid = new HashMap<>();
         ledger.newestFirst(tx -> {
             if (tx.seq() <= afterSeq) return false;
             String token = token(tx);
-            if (token != null) tokens.add(token);
+            if (token != null) {
+                long tax = tx.postings().stream().filter(p -> p.holding().account().equals(AccountId.TAX) && p.change() > 0)
+                    .mapToLong(Transaction.Posting::change).sum();
+                paid.put(token, new PaidClaim(tx.seq(), tax));
+            }
             return true;
         });
-        return tokens;
+        return paid;
     }
 
     /** Where {@link #paidTokens} can stop reading for these claims. */

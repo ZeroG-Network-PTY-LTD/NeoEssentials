@@ -28,7 +28,11 @@ import java.util.UUID;
  * Items that don't fit are dropped (at the customer, or at the shop's chest), never deleted.
  * After the goods moved, the customer's file and the chest's chunk are saved at once, as the
  * payment already is, so a crash can't roll the goods back behind it.
+ *
+ * <p>Other mods hear of each trade through {@link ShopApiEvents}: once before the money moves (and
+ * may stop it), once after the goods moved and the old {@code ShopTransactionEvent}.
  */
+@SuppressWarnings("deprecation") // ShopTransactionEvent still fires for old listeners
 final class Trades {
     private static final String SHOP = "commands.neoessentials.shop.";
 
@@ -54,7 +58,8 @@ final class Trades {
         if (shop.commandShop()) {
             SignShop.CommandSale sale = shop.commands();
             commandSale(player, sale.commands(), sale.runAsPlayer(), sale.permission(), sale.label(), shop.buy(), key,
-                "sign shop " + key, key, done -> recordSale(shops, key, done));
+                "sign shop " + key, key, done -> recordSale(shops, key, done),
+                ShopApiEvents.Trade.sign(player, shop, true, ItemStack.EMPTY, 1, shop.buy()));
             return;
         }
         ItemStack target = Items.stack(shop);
@@ -83,6 +88,8 @@ final class Trades {
         BigDecimal price = ShopLifecycle.pricing().price(base, customerBuys, quantity, stock, LocalTime.now().getHour());
         String itemName = target.getHoverName().getString();
         if (customerBuys && !confirmed(player, key + ":" + quantity, price, quantity + "x " + itemName)) return;
+        ShopApiEvents.Trade trade = ShopApiEvents.Trade.sign(player, shop, customerBuys, target.copyWithCount(quantity), quantity, price);
+        if (!ShopApiEvents.allowed(trade)) return;
 
         String side = customerBuys ? "buy" : "sell";
         String note = side + " " + quantity + "x " + Items.id(target) + " at sign shop " + key;
@@ -127,6 +134,7 @@ final class Trades {
         }
         Shops.get().sign(key).ifPresent(now -> NeoForge.EVENT_BUS.post(new ShopTransactionEvent(EventCopy.of(now), player.getUUID(),
             customerBuys ? ShopTransactionEvent.Type.BUY : ShopTransactionEvent.Type.SELL, price, quantity)));
+        ShopApiEvents.done(trade, seq);
     }
 
     // NPC shops
@@ -151,7 +159,8 @@ final class Trades {
             }
             String label = NpcMenu.label(listing);
             commandSale(player, listing.commands(), listing.runAsPlayer(), listing.permission(), label, listing.buy(),
-                shop.id() + ":" + slot, key, null, price -> recordNpcSale(shops, shopId, price));
+                shop.id() + ":" + slot, key, null, price -> recordNpcSale(shops, shopId, price),
+                ShopApiEvents.Trade.npc(player, shop, slot, true, ItemStack.EMPTY, 1, listing.buy()));
             return true;
         }
         if (customerBuys ? !listing.forSale() : !listing.bought()) {
@@ -177,6 +186,8 @@ final class Trades {
         BigDecimal price = (customerBuys ? listing.buy() : listing.sell()).multiply(BigDecimal.valueOf(sets));
         String label = NpcMenu.label(listing);
         if (customerBuys && !confirmed(player, shop.id() + ":" + slot + ":" + sets, price, amount + "x " + label)) return true;
+        ShopApiEvents.Trade trade = ShopApiEvents.Trade.npc(player, shop, slot, customerBuys, target.copyWithCount(amount), amount, price);
+        if (!ShopApiEvents.allowed(trade)) return true;
 
         String note = (customerBuys ? "buy " : "sell ") + amount + "x " + listing.itemId() + " at " + key + " (" + shop.name() + ")";
         ShopMoney.Outcome outcome = ShopMoney.settle(customerBuys, player.getUUID(), null, price,
@@ -205,6 +216,7 @@ final class Trades {
         player.sendSystemMessage(MessageUtil.component(SHOP + (customerBuys ? "npc_bought" : "npc_sold"), amount, label, shownPrice));
         NeoForge.EVENT_BUS.post(new ShopTransactionEvent(null, player.getUUID(),
             customerBuys ? ShopTransactionEvent.Type.BUY : ShopTransactionEvent.Type.SELL, price, amount));
+        ShopApiEvents.done(trade, seq);
         return true;
     }
 
@@ -214,16 +226,18 @@ final class Trades {
      * Pays for commands and runs them, after checking they can run. Sign and NPC command sales.
      *
      * @param signKey the sign shop, for the event; null for an NPC shop
+     * @param trade   the sale as the API's shop events describe it
      */
     private static void commandSale(ServerPlayer player, List<String> commands, boolean runAsPlayer, String permission, String label,
                                     BigDecimal price, String confirmKey, String where, String signKey,
-                                    java.util.function.Consumer<BigDecimal> sold) {
+                                    java.util.function.Consumer<BigDecimal> sold, ShopApiEvents.Trade trade) {
         String refusal = PaidCommands.refusal(player, commands, runAsPlayer, permission, label);
         if (refusal != null) {
             tell(player, refusal, label);
             return;
         }
         if (!confirmed(player, confirmKey, price, label)) return;
+        if (!ShopApiEvents.allowed(trade)) return;
         String note = "commands '" + label + "' at " + where;
         ShopMoney.Outcome outcome = ShopMoney.settle(true, player.getUUID(), null, price, Deal.COMMAND, note,
             SHOP + "buy_fail_no_money", SHOP + "payment_failed");
@@ -238,6 +252,7 @@ final class Trades {
         Optional<SignShop> sign = shops == null || signKey == null ? Optional.empty() : shops.sign(signKey);
         NeoForge.EVENT_BUS.post(new ShopTransactionEvent(sign.map(EventCopy::of).orElse(null), player.getUUID(),
             ShopTransactionEvent.Type.BUY, price, 1));
+        ShopApiEvents.done(trade, ((ShopMoney.Paid) outcome).seq());
     }
 
     /** True if the money is settled. Otherwise tells the customer why not, and logs a payment the database did not confirm. */

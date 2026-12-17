@@ -2,6 +2,7 @@ package com.zerog.neoessentials.crates;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.api.economy.crate.CrateEvent;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.chat.RichTextFormatter;
 import com.zerog.neoessentials.config.ConfigManager;
@@ -12,6 +13,8 @@ import com.zerog.neoessentials.crates.CrateState.Pending;
 import com.zerog.neoessentials.crates.gui.OpeningMenu;
 import com.zerog.neoessentials.items.ItemSpawnHelper;
 import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.money.api.ApiEvents;
+import com.zerog.neoessentials.money.api.Extensions;
 import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.Place;
@@ -23,6 +26,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +51,10 @@ import java.util.UUID;
  * line), then the opening screen plays. When it ends, or the player closes it, leaves, or the
  * server stops, {@link #handOver} records the hand-over and then gives the reward. A reward that
  * could not be handed over (the server crashed during the animation) is given at the next join.
+ *
+ * <p>Other mods hear of it through {@link CrateEvent}: {@code Open} before the key is spent (and may
+ * stop it), {@code KeyUsed} after, {@code RewardGiven} after each hand-over. Rewards may have parts
+ * of types other mods registered ({@link CustomRewards}).
  */
 public final class Crates {
     private static final Logger LOGGER = LoggerFactory.getLogger(Crates.class);
@@ -128,10 +136,16 @@ public final class Crates {
 
     // Definitions
 
-    /** Reads crates.json again. @return the crates that could not be read, and why */
+    /**
+     * Reads crates.json again. A crate with a custom reward part whose type no installed mod
+     * registered, or that the type refuses, is left out too.
+     *
+     * @return the crates that could not be read, and why
+     */
     public List<String> loadDefinitions() {
         List<String> problems = new ArrayList<>();
-        crates = Map.copyOf(CrateDefinition.all(ConfigManager.getInstance().getConfig(ConfigManager.CRATES_CONFIG), problems));
+        Map<String, CrateDefinition> read = CrateDefinition.all(ConfigManager.getInstance().getConfig(ConfigManager.CRATES_CONFIG), problems);
+        crates = Map.copyOf(CustomRewards.leaveOutBroken(read, Extensions.current()::crateRewardType, problems));
         for (String p : problems) LOGGER.error("Crate left out: {}", p);
         return problems;
     }
@@ -239,6 +253,13 @@ public final class Crates {
         ItemStack held = player.getMainHandItem();
         boolean useItem = mayUseHeldKey && crate.id().equals(CrateItems.keyCrate(held));
         Key key = useItem ? new Key.Item(CrateItems.keySerial(held)) : new Key.Virtual();
+        CrateEvent.KeyKind keyKind = useItem ? CrateEvent.KeyKind.ITEM : CrateEvent.KeyKind.VIRTUAL;
+        CrateEvent.Open asked = new CrateEvent.Open(player, crate.id(), keyKind);
+        if (ApiEvents.cancelled(NeoForge.EVENT_BUS, asked)) {
+            player.sendSystemMessage(asked.cancelMessage().isEmpty()
+                ? MessageUtil.error("commands.neoessentials.crate.open_cancelled") : Component.literal(asked.cancelMessage()));
+            return false;
+        }
         Opening opening;
         try {
             opening = book.open(player.getUUID(), player.getGameProfile().getName(), crate, key);
@@ -258,6 +279,7 @@ public final class Crates {
         }
         // The key is spent in the journal now, so the item goes in the same tick.
         if (useItem) held.shrink(1);
+        ApiEvents.after(NeoForge.EVENT_BUS, new CrateEvent.KeyUsed(player, crate.id(), keyKind, opening.opened().id(), opening.opened().rewardId()));
         OpeningMenu menu;
         try {
             menu = OpeningMenu.open(player, crate, opening.opened(), this);
@@ -300,9 +322,9 @@ public final class Crates {
     }
 
     /**
-     * Records the hand-over, then gives the reward and saves the player's file, so a crash can't
-     * take back an item the journal says was given. Money that can't be paid now is recorded as
-     * owed and paid at the next join.
+     * Records the hand-over, then gives the reward (item, money, custom parts, commands) and saves
+     * the player's file, so a crash can't take back an item the journal says was given. Money or
+     * custom parts that can't be given now are recorded as owed and given at the next join.
      */
     void handOver(ServerPlayer player, Pending p, boolean earlier) {
         String name = player.getGameProfile().getName();
@@ -336,6 +358,9 @@ public final class Crates {
             what.add(paid);
             if (shown.equals(reward.id()) && !reward.hasItem()) shown = paid;
         }
+        for (JsonObject part : reward.custom()) {
+            what.add(CustomRewards.give(player, p, part, earlier, Extensions.current()::crateRewardType, book));
+        }
         for (String command : reward.commands()) {
             String line = (command.startsWith("/") ? command.substring(1) : command).replace("{player}", name);
             try {
@@ -362,6 +387,7 @@ public final class Crates {
             LOGGER.error("Could not write what crate reward #{} gave: {}", p.id(), what, e);
         }
         LOGGER.info("{} received crate reward #{} ({} / {}){}: {}", name, p.id(), p.crate(), p.rewardId(), earlier ? " won earlier" : "", what);
+        ApiEvents.after(NeoForge.EVENT_BUS, new CrateEvent.RewardGiven(player, p.crate(), p.id(), p.rewardId(), what, earlier));
     }
 
     /** @return what happened, for the journal */

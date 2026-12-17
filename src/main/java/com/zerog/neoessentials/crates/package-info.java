@@ -27,5 +27,8 @@
  * Key items carry a batch serial, and a batch opens at most as many crates as it had keys, so a
  * key item that comes back with a rolled-back world, or a duplicated one, opens nothing extra.
  * Money rewards are paid through the bank; money it refuses is owed and paid at the next join.
+ *
+ * <p>Not API: other mods listen to {@code com.zerog.neoessentials.api.economy.crate.CrateEvent} and
+ * add reward types through {@code RegisterEconomyExtensionsEvent}.
  */
 package com.zerog.neoessentials.crates;

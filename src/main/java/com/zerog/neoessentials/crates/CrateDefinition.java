@@ -49,6 +49,8 @@ public record CrateDefinition(String id, String displayName, String chatDisplayN
      * @param item  the item JSON, empty for none
      * @param money an amount of the main currency, paid through the bank, or null for none. New:
      *              the old crates could only pay money through a command
+     * @param json  the reward as configured; its optional {@code "custom"} list holds parts of
+     *              reward types other mods registered, see {@link #custom()}
      */
     public record Reward(String id, double weight, JsonObject item, BigDecimal money, List<String> commands,
                          boolean broadcastRare, String broadcastMessage, JsonObject json) {
@@ -64,12 +66,33 @@ public record CrateDefinition(String id, String displayName, String chatDisplayN
             }
             List<String> commands = new ArrayList<>();
             if (json.has("commands")) for (JsonElement c : json.getAsJsonArray("commands")) commands.add(c.getAsString());
+            custom(json, id);
             return new Reward(id, json.has("weight") ? json.get("weight").getAsDouble() : 1.0,
                 json.has("item") && json.get("item").isJsonObject() ? json.getAsJsonObject("item").deepCopy() : new JsonObject(),
                 money, List.copyOf(commands),
                 json.has("broadcastRare") && json.get("broadcastRare").getAsBoolean(),
                 json.has("broadcastMessage") ? json.get("broadcastMessage").getAsString() : "",
                 json.deepCopy());
+        }
+
+        /**
+         * The parts of reward types other mods registered, such as
+         * {@code {"type": "mymod:xp_levels", "levels": 5}}, in order. Copies.
+         */
+        public List<JsonObject> custom() { return custom(json, id); }
+
+        /** @throws IllegalArgumentException unless {@code "custom"} is a list of objects that each name a type */
+        private static List<JsonObject> custom(JsonObject json, String id) {
+            if (!json.has("custom")) return List.of();
+            if (!json.get("custom").isJsonArray()) throw new IllegalArgumentException("reward " + id + ": custom must be a list");
+            List<JsonObject> parts = new ArrayList<>();
+            for (JsonElement e : json.getAsJsonArray("custom")) {
+                if (!e.isJsonObject() || !e.getAsJsonObject().has("type") || !e.getAsJsonObject().get("type").isJsonPrimitive()) {
+                    throw new IllegalArgumentException("reward " + id + ": every custom part needs a \"type\"");
+                }
+                parts.add(e.getAsJsonObject().deepCopy());
+            }
+            return parts;
         }
 
         /** The reward as configured, with its id, so a won reward is handed over exactly as it was won. */

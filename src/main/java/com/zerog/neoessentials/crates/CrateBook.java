@@ -239,12 +239,13 @@ public final class CrateBook {
         journal.write("note", Map.of("text", text));
     }
 
-    /** A short description of a reward, such as {@code 3x minecraft:diamond + money 100 + 2 commands}. */
+    /** A short description of a reward, such as {@code 3x minecraft:diamond + money 100 + 2 commands + custom mymod:xp}. */
     static String describe(Reward r) {
         StringBuilder sb = new StringBuilder();
         if (r.hasItem()) sb.append(r.item().has("count") ? r.item().get("count").getAsInt() : 1).append("x ").append(r.item().get("item").getAsString());
         if (r.money() != null) sb.append(sb.isEmpty() ? "" : " + ").append("money ").append(r.money().toPlainString());
         if (!r.commands().isEmpty()) sb.append(sb.isEmpty() ? "" : " + ").append(r.commands().size()).append(r.commands().size() == 1 ? " command" : " commands");
+        for (JsonObject part : r.custom()) sb.append(sb.isEmpty() ? "" : " + ").append("custom ").append(CustomRewards.describe(part));
         return sb.isEmpty() ? "nothing" : sb.toString();
     }
 
