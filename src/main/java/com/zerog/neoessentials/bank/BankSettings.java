@@ -1,0 +1,104 @@
+package com.zerog.neoessentials.bank;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+
+/**
+ * The settings in {@code bank.json}.
+ *
+ * @param mainCurrency the id of the currency used by commands, shops and Vault
+ */
+public record BankSettings(int version, String mainCurrency, List<CurrencySettings> currencies,
+                           PaySettings pay, InactiveAccounts inactiveAccounts) {
+    private static final int VERSION = 1;
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+    /** Amounts are whole or decimal numbers of the currency, not units. */
+    public record CurrencySettings(String id, String symbol, String name, String namePlural, int decimals,
+                                   BigDecimal startingBalance, BigDecimal maximumBalance, boolean allowNegative) {
+        public Currency toCurrency() { return new Currency(id, symbol, decimals); }
+    }
+    public record PaySettings(double taxPercent, BigDecimal maximumAmount, boolean acceptByDefault) {}
+    public record InactiveAccounts(boolean remove, int afterDays) {}
+
+    public static BankSettings defaults() { return fromLegacy(new JsonObject()); }
+
+    /** Takes over the values of the old {@code economy.json}. Missing or unusable ones get the old default. */
+    static BankSettings fromLegacy(JsonObject old) {
+        CurrencySettings coins = new CurrencySettings("coins", text(old, "currencySymbol", "$"),
+            text(old, "currencyName", "coins"), text(old, "currencyNamePlural", "coins"), 2,
+            amount(old, "startingBalance", "100"), amount(old, "maxBalance", "999999999.99"),
+            flag(old, "allowNegativeBalances", false));
+        return new BankSettings(VERSION, coins.id(), List.of(coins),
+            new PaySettings(amount(old, "taxPercentage", "0").doubleValue(), amount(old, "maxTransferAmount", "10000"),
+                flag(old, "paytoggleDefault", true)),
+            new InactiveAccounts(flag(old, "cleanupInactiveAccounts", true),
+                amount(old, "inactiveAccountCleanupDays", "30").intValue()));
+    }
+
+    /**
+     * Reads {@code bank.json}. The first time, when it doesn't exist yet, it is created from the old
+     * {@code economy.json}, which itself is left alone.
+     */
+    public static BankSettings loadOrCreate(Path file, Path legacyFile) throws IOException {
+        if (Files.exists(file)) return read(file);
+        BankSettings settings = Files.exists(legacyFile) ? fromLegacy(object(legacyFile)) : defaults();
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temp, GSON.toJson(settings));
+        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        return settings;
+    }
+
+    private static BankSettings read(Path file) throws IOException {
+        try {
+            BankSettings s = GSON.fromJson(object(file), BankSettings.class);
+            if (s.currencies == null || s.pay == null || s.inactiveAccounts == null) throw new JsonParseException("a section is missing");
+            s.main();
+            return s;
+        } catch (RuntimeException e) {
+            throw new IOException(file.getFileName() + " can't be used: " + e.getMessage(), e);
+        }
+    }
+
+    /** Accepts {@code //} comments, like the other config files. */
+    private static JsonObject object(Path file) throws IOException {
+        try {
+            return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        } catch (RuntimeException e) {
+            throw new IOException(file.getFileName() + " is not valid JSON: " + e.getMessage(), e);
+        }
+    }
+
+    public CurrencySettings main() {
+        return currencies.stream().filter(c -> c.id().equals(mainCurrency)).findFirst()
+            .orElseThrow(() -> new IllegalStateException("mainCurrency '" + mainCurrency + "' is not in the currencies list"));
+    }
+
+    private static String text(JsonObject o, String key, String fallback) {
+        return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsString() : fallback;
+    }
+
+    private static boolean flag(JsonObject o, String key, boolean fallback) {
+        return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsBoolean() : fallback;
+    }
+
+    private static BigDecimal amount(JsonObject o, String key, String fallback) {
+        try {
+            if (o.has(key)) return o.get(key).getAsBigDecimal();
+        } catch (RuntimeException unusable) {
+            // The old code fell back to the default here as well.
+        }
+        return new BigDecimal(fallback);
+    }
+}

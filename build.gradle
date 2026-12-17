@@ -393,6 +393,18 @@ dependencies {
 // relocated libraries) jar is still produced too, just never used for anything — it's what
 // `components.java`/maven-publish keeps treating as the "main" artifact, unrelated to what
 // actually ships.
+// Unit tests. Plain JUnit, no game is started: only code without Minecraft in it belongs here.
+neoForge.addModdingDependenciesTo(sourceSets.test)
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}
+
 shadowJar {
     dependsOn tasks.named('jar')
     from { zipTree(tasks.named('jar', Jar).get().archiveFile.get()) }
