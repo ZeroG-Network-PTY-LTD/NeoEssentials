@@ -104,7 +104,7 @@ public final class EconomyLifecycle {
                 t.setDaemon(true);
                 return t;
             });
-            timer.scheduleWithFixedDelay(() -> server.execute(EconomyLifecycle::closeInactiveAccounts), 5, 60, TimeUnit.MINUTES);
+            timer.scheduleWithFixedDelay(() -> checkInactiveAccounts(server), 5, 60, TimeUnit.MINUTES);
             LOGGER.info("Economy started: {} accounts, currency {}", bank.balances(settings.main().toCurrency()).size(), settings.mainCurrency());
         } catch (IOException | RuntimeException e) {
             if (records != null) records.close();
@@ -200,6 +200,22 @@ public final class EconomyLifecycle {
         economy.activity.touch(player.getUUID(), System.currentTimeMillis());
     }
 
+    /**
+     * Hourly, on the timer thread: reads the last-activity records again, which other servers
+     * sharing the DataStore also write, then closes accounts on the server thread.
+     */
+    private static void checkInactiveAccounts(MinecraftServer server) {
+        Economy economy = Economy.get();
+        if (economy == null || !economy.settings().inactiveAccounts().remove()) return;
+        try {
+            economy.activity.reload();
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not read the last activity of players, no accounts are closed this hour", e);
+            return;
+        }
+        server.execute(EconomyLifecycle::closeInactiveAccounts);
+    }
+
     /** Pays the money of long-inactive players back to the server. Runs on the server thread. */
     static void closeInactiveAccounts() {
         Economy economy = Economy.get();
@@ -208,7 +224,12 @@ public final class EconomyLifecycle {
         Map<AccountId, Long> balances = new HashMap<>();
         economy.playerBalances().forEach((player, units) -> balances.put(AccountId.player(player), units));
         Set<UUID> online = new HashSet<>();
-        for (ServerPlayer p : economy.server.getPlayerList().getPlayers()) online.add(p.getUUID());
+        long now = System.currentTimeMillis();
+        for (ServerPlayer p : economy.server.getPlayerList().getPlayers()) {
+            online.add(p.getUUID());
+            // Other servers only see joins and leaves here, so a long stay counts as activity too.
+            economy.activity.touch(p.getUUID(), now);
+        }
         Map<UUID, Long> lastActive = economy.activity.snapshot();
         for (AccountId account : InactiveAccounts.due(balances, lastActive, online, Instant.now(), days)) {
             long units = balances.get(account);

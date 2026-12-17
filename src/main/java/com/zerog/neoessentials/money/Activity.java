@@ -10,8 +10,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * When each player was last active (joined or left), for closing inactive accounts. Stored as
- * {@code bank_last_active}, one record per player with the time in epoch milliseconds.
+ * When each player was last active (joined, left, or was online at the hourly check), for closing
+ * inactive accounts. Stored as {@code bank_last_active}, one record per player with the time in
+ * epoch milliseconds.
+ *
+ * <p>Servers sharing a MySQL DataStore share these records, and each one only sees its own
+ * players. So the records are read again before accounts are closed, and a player who is active
+ * on another server is not closed here.
  */
 final class Activity {
     private static final Logger LOGGER = LoggerFactory.getLogger(Activity.class);
@@ -22,23 +27,31 @@ final class Activity {
 
     Activity(Saves saves) {
         this.saves = saves;
+        reload();
+    }
+
+    void touch(UUID player, long millis) {
+        long kept = lastActive.merge(player, millis, Math::max);
+        JsonObject record = new JsonObject();
+        record.addProperty("time", kept);
+        saves.put(COLLECTION, player.toString(), record);
+    }
+
+    Map<UUID, Long> snapshot() { return new HashMap<>(lastActive); }
+
+    /**
+     * Reads the stored times again, keeping the later of each player's stored and known time.
+     * Reads storage, so keep it off the server thread.
+     */
+    void reload() {
         saves.store().getAll(COLLECTION).forEach((id, record) -> {
             try {
-                lastActive.put(UUID.fromString(id), record.get("time").getAsLong());
+                lastActive.merge(UUID.fromString(id), record.get("time").getAsLong(), Math::max);
             } catch (RuntimeException e) {
                 LOGGER.error("Unreadable last-activity record {}: {}. That account is never closed as inactive.", id, record);
             }
         });
     }
-
-    void touch(UUID player, long millis) {
-        lastActive.put(player, millis);
-        JsonObject record = new JsonObject();
-        record.addProperty("time", millis);
-        saves.put(COLLECTION, player.toString(), record);
-    }
-
-    Map<UUID, Long> snapshot() { return new HashMap<>(lastActive); }
 
     /** Brings in old activity times, keeping any that already exist here. */
     int importOld(Map<UUID, Long> old) {
