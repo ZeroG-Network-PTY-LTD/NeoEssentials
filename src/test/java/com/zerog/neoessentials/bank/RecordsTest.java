@@ -83,6 +83,17 @@ class RecordsTest {
         assertTrue(balances.contains("Money in circulation: $99.50 in 2 accounts"), balances);
     }
 
+    @Test void theDaysBalancesWaitForTheFirstTransaction() throws IOException {
+        try (Bank bank = bank()) {
+            Records records = records(bank);
+            records.flush();
+            assertFalse(Files.exists(folder().resolve("balances").resolve(DAY + ".txt")));
+            BankTest.withAliceAndBob(bank);
+            records.close();
+        }
+        assertTrue(read("balances/" + DAY + ".txt").contains("in 2 accounts"));
+    }
+
     @Test void playerTextCannotForgeALine() throws IOException {
         names.put(BOB, "Bob\n2026-12-17 13:00:00 +01:00  #77");
         try (Bank bank = bank()) {

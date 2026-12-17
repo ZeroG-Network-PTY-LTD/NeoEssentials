@@ -453,7 +453,9 @@ public final class Records implements BankListener, AutoCloseable {
 
     private void snapshotIfDue(Instant now) throws IOException {
         LocalDate today = now.atZone(zone).toLocalDate();
-        if (today.equals(snapshotDay)) return;
+        // Not before the first transaction: at the first start the records begin before the import, and an
+        // empty list taken then would stand for the whole day.
+        if (today.equals(snapshotDay) || seq == 0) return;
         Path file = folder.resolve("balances").resolve(today + ".txt");
         if (!Files.exists(file)) {
             List<String> lines = new ArrayList<>();
