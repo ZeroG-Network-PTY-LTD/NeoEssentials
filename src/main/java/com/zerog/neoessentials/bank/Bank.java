@@ -169,7 +169,7 @@ public final class Bank implements AutoCloseable {
      *
      * <p>The ledger is read without holding the bank's lock, so payments go on meanwhile. An undo
      * that lands after that read is caught by {@link #reversed}: every transaction reaches
-     * {@link #apply} before this bank can append after it.
+     * {@link #apply(Transaction, boolean)} before this bank can append after it.
      */
     public PaymentResult reverse(long seq, String by) throws IOException {
         long known;
@@ -281,7 +281,7 @@ public final class Bank implements AutoCloseable {
             } catch (IOException e) {
                 return storageFailed(e);
             }
-            apply(tx);
+            apply(tx, true);
             if (ledger.checkpointDue()) saveCheckpoint();
             return new Completed(tx);
         }
@@ -293,11 +293,12 @@ public final class Bank implements AutoCloseable {
         return new Rejected(Reason.STORAGE_FAILED, null);
     }
 
-    private void apply(Transaction tx) {
+    /** @param here whether this server made it, or read it from another server's work */
+    private void apply(Transaction tx, boolean here) {
         lastSeq = tx.seq();
         if (tx.reverses() != 0) reversed.add(tx.reverses());
         for (Posting p : tx.postings()) balances.merge(p.holding(), p.change(), Math::addExact);
-        tell(l -> l.committed(tx));
+        tell(l -> l.committed(tx, here));
     }
 
     /** Applies the transactions other servers added. Must hold the lock. */
@@ -309,7 +310,7 @@ public final class Bank implements AutoCloseable {
                     gap[0] = new IOException("The ledger skips from #" + lastSeq + " to #" + tx.seq());
                     return false;
                 }
-                apply(tx);
+                apply(tx, false);
                 return true;
             });
             if (gap[0] != null) throw gap[0];
@@ -333,7 +334,7 @@ public final class Bank implements AutoCloseable {
             synchronized (this) {
                 if (inDoubt != null) settleDoubt();
                 for (Transaction tx : newer) {
-                    if (tx.seq() == lastSeq + 1) apply(tx);
+                    if (tx.seq() == lastSeq + 1) apply(tx, false);
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -349,7 +350,7 @@ public final class Bank implements AutoCloseable {
         Transaction tx = inDoubt;
         boolean saved = ledger.arrived(tx);
         inDoubt = null;
-        if (saved && tx.seq() == lastSeq + 1) apply(tx);
+        if (saved && tx.seq() == lastSeq + 1) apply(tx, true);
         String text = "Transaction #" + tx.seq() + " that was in doubt " + (saved ? "was saved after all" : "was not saved")
             + ". Payments continue.";
         LOGGER.warn(text);

@@ -12,6 +12,14 @@ public interface BankListener {
     /** A transaction is final. Called once per transaction, in ledger order, also for other servers' ones. */
     default void committed(Transaction transaction) {}
 
+    /**
+     * Like {@link #committed(Transaction)}, saying where it came from.
+     *
+     * @param here true if this server made it (also once an unconfirmed one turns out saved),
+     *             false if it was read from a ledger other servers share
+     */
+    default void committed(Transaction transaction, boolean here) { committed(transaction); }
+
     /** A payment was refused and changed nothing. */
     default void refused(Refusal refusal) {}
 

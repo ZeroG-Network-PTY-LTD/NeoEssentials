@@ -50,7 +50,8 @@ import java.util.zip.CRC32;
  * <ul>
  *   <li>{@code transactions/<day>.log}: every transaction
  *   <li>{@code accounts/<kind>-<id>.log}: a statement per account, for players the id is the UUID
- *   <li>{@code reasons/<kind of reason>/<month>.log}: transactions by the first part of their reason
+ *   <li>{@code reasons/<kind of reason>/<month>.log}: transactions by the first part of their reason;
+ *       a mod's reasons ({@code mymod:quest.reward}) under {@code mod-<modid>}
  *   <li>{@code refused/<day>.log}: refused payments and why; a flood of identical ones becomes a count
  *   <li>{@code balances/<day>.txt}: every balance and the money in circulation, once a day
  *   <li>{@code imports/}: one report per import of old data, problems included
@@ -334,7 +335,7 @@ public final class Records implements BankListener, AutoCloseable {
             "# Bank transactions on " + day + ". Times are in " + zone + ".",
             pad("# time", 28) + pad("transaction", 12) + pad("reason", 20) + lpad("amount", 16) + "  "
                 + pad("from -> to", 38) + pad("caused by", 23) + "balances before -> after, note"));
-        String kind = safe(tx.reason().contains(".") ? tx.reason().substring(0, tx.reason().indexOf('.')) : tx.reason());
+        String kind = kind(tx.reason());
         String month = MONTH.format(day);
         append(folder.resolve("reasons").resolve(kind).resolve(month + ".log"), tx.seq(), shared, () -> List.of(
             "# Bank transactions with a reason starting with '" + kind + "', " + month + ". Times are in " + zone + "."));
@@ -343,6 +344,16 @@ public final class Records implements BankListener, AutoCloseable {
         for (Posting p : tx.postings()) accounts.add(p.holding().account());
         for (AccountId account : accounts) statement(account, tx, head, beforeAfter);
         seq = tx.seq();
+    }
+
+    /**
+     * The folder under {@code reasons/}: the first part of a built-in reason, or {@code mod-<modid>}
+     * for a mod's, so a mod id can't land in a built-in kind's folder.
+     */
+    static String kind(String reason) {
+        int colon = reason.indexOf(':');
+        if (colon > 0) return "mod-" + safe(reason.substring(0, colon));
+        return safe(reason.contains(".") ? reason.substring(0, reason.indexOf('.')) : reason);
     }
 
     private void oldHistory(OldHistory h) throws IOException {

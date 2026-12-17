@@ -3,6 +3,7 @@ package com.zerog.neoessentials.bank;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * A request to move money. One payment can have several moves (price to the seller, tax to the
@@ -18,8 +19,11 @@ public final class Payment {
     final List<Move> moves = new ArrayList<>();
     String note = "";
 
+    /** NeoEssentials' own reasons have no namespace; a mod's start with its mod id, as {@code mymod:quest.reward}. */
+    private static final Pattern REASON = Pattern.compile("([a-z][a-z0-9_]{1,63}:)?[a-z0-9_]+(\\.[a-z0-9_]+)*");
+
     private Payment(String reason, String by) {
-        if (!reason.matches("[a-z0-9_]+(\\.[a-z0-9_]+)*")) throw new IllegalArgumentException("Bad reason code: " + reason);
+        if (reason.length() > 128 || !REASON.matcher(reason).matches()) throw new IllegalArgumentException("Bad reason code: " + reason);
         this.reason = reason;
         this.by = Objects.requireNonNull(by);
     }

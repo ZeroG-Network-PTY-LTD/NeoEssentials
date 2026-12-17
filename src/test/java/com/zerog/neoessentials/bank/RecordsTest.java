@@ -83,6 +83,22 @@ class RecordsTest {
         assertTrue(balances.contains("Money in circulation: $99.50 in 2 accounts"), balances);
     }
 
+    /** A mod's reason ({@code mymod:quest.reward}, through the economy API) gets its own folder, away from built-in kinds. */
+    @Test void aModsReasonIsFiledUnderItsModId() throws IOException {
+        try (Bank bank = bank()) {
+            Records records = records(bank);
+            BankTest.withAliceAndBob(bank);
+            assertTrue(bank.pay(Payment.of("mymod:quest.reward", "mymod").move(AccountId.SERVER, ALICE, COINS, 500).note("Quest 7")).ok());
+            records.close();
+        }
+        assertEquals(List.of(3L), numbers(Path.of("reasons", "mod-mymod", "2026-12.log")));
+        String line = read("transactions/" + DAY + ".log").lines().filter(l -> Records.seqOf(l) == 3).findFirst().orElseThrow();
+        assertTrue(line.contains("mymod:quest.reward") && line.contains("by mymod") && line.contains("\"Quest 7\""), line);
+        assertEquals("mod-mymod", Records.kind("mymod:quest.reward"));
+        assertEquals("shop", Records.kind("shop.buy"));
+        assertFalse(Records.kind("mod:x").equals(Records.kind("mod.x")), "a mod id can't land in a built-in kind's folder");
+    }
+
     @Test void theDaysBalancesWaitForTheFirstTransaction() throws IOException {
         try (Bank bank = bank()) {
             Records records = records(bank);
