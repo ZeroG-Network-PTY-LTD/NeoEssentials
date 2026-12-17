@@ -1,0 +1,47 @@
+# NeoEssentials example add-on
+
+A small NeoForge 1.21.1 mod (`neoessentials_example`) that uses the NeoEssentials economy API the way
+any other mod would: it compiles against the API jar only, never against NeoEssentials itself. Copy
+this folder anywhere and build it on its own. The API is explained in `docs/economy-api.md` of the
+NeoEssentials repository.
+
+## What it shows
+
+| File | What |
+| --- | --- |
+| `ExampleAddon` | The mod class. Without NeoEssentials it logs one line and does nothing. |
+| `NeoEssentialsCompat` | The only entry to API code, so the API classes are never loaded without NeoEssentials. Registers everything below. |
+| `ExamplePayCommand` | `/examplepay <payer> <payee> <amount> [note]` (op level 2): one payment with two moves, the amount to the payee and a 5% fee to the server, with the reason `neoessentials_example:command.transfer`. |
+| `PaymentListeners` | Logs every committed transaction (`TransactionCommittedEvent`), and cancels any payment whose note contains `blocked-by-example` (`PaymentAttemptEvent`). |
+| `XpLevelsReward` | A crate reward type, `neoessentials_example:xp_levels`. |
+| `FixedPrices` | An item price source for `/sell` and `/worth`: amethyst shards at 7.25, echo shards at 150. |
+
+## Building
+
+1. In the NeoEssentials repository, put the API jar in Maven local:
+   `./gradlew publishApiPublicationToMavenLocal`
+2. Here: `./gradlew build`. The jar is `build/libs/neoessentials_example-1.0.0.jar`.
+
+The API version is `neoessentials_api_version` in `gradle.properties`. The dependency is
+`compileOnly`: at run time the API classes come with the NeoEssentials mod jar.
+
+## Trying it
+
+Put this jar and the NeoEssentials jar in a server's `mods/` folder.
+
+```
+/examplepay Alice Bob 20 thanks          -> paid, Alice -21.00, Bob +20.00, server +1.00
+/examplepay Alice Bob 10 blocked-by-example  -> refused (CANCELLED), nothing changes
+/worth amethyst_shard                    -> $7.25 each
+```
+
+The payments are in `neoessentials/bank/records/reasons/mod-neoessentials_example/`, the refused one in
+`neoessentials/bank/records/refused/`, and the log shows `[example] tx #...` for every transaction.
+
+A crate reward in `config/neoessentials/crates.json`:
+
+```json
+{ "id": "xp5", "weight": 1, "custom": [ { "type": "neoessentials_example:xp_levels", "levels": 5 } ] }
+```
+
+A config with `levels` outside 1 to 100 is refused when crates.json is read, and that crate is left out.
