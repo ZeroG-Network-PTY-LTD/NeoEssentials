@@ -2,8 +2,8 @@ package com.zerog.neoessentials.auctionhouse;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
-import com.zerog.neoessentials.mixin.PlayerListSaver;
 import com.zerog.neoessentials.util.ItemComponentsJson;
+import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -74,10 +74,6 @@ final class Goods {
 
     /** Saves the player's file now, so a crash can't roll their inventory back behind the lot records. */
     static void save(ServerPlayer player) {
-        try {
-            ((PlayerListSaver) player.server.getPlayerList()).neoessentials$save(player);
-        } catch (RuntimeException e) {
-            LOGGER.error("Could not save the player file of {} after an auction hand-over; the next autosave will", player.getGameProfile().getName(), e);
-        }
+        SaveNow.player(player);
     }
 }

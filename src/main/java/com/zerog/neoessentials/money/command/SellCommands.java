@@ -12,6 +12,7 @@ import com.zerog.neoessentials.money.Amounts;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.ItemNames;
 import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -33,7 +34,8 @@ import java.util.Optional;
  * {@code /sell}, {@code /worth} and {@code /setworth}. The server buys items at their price times
  * the seller's multiplier. Selling is check, pay, then take the items, all in one server tick:
  * the items are only taken once the payment is final, and nothing else can touch the inventory
- * between the check and the taking.
+ * between the check and the taking. The player's file is saved right after, so a crash can't give
+ * the items back while the payment stays in the ledger.
  */
 final class SellCommands {
     private SellCommands() {}
@@ -232,6 +234,7 @@ final class SellCommands {
         Inventory inv = player.getInventory();
         sale.slots().forEach((slot, n) -> inv.getItem(slot).shrink(n));
         inv.setChanged();
+        SaveNow.player(player);
         return true;
     }
 

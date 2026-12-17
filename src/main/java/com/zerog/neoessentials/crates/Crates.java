@@ -16,6 +16,7 @@ import com.zerog.neoessentials.storage.StorageManager;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.Place;
 import com.zerog.neoessentials.util.ResourceUtil;
+import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -217,6 +218,7 @@ public final class Crates {
             return false;
         }
         CrateItems.give(player, CrateItems.keyItem(crate, amount, serial, server.registryAccess()));
+        SaveNow.player(player);
         return true;
     }
 
@@ -298,7 +300,8 @@ public final class Crates {
     }
 
     /**
-     * Records the hand-over, then gives the reward. Money that can't be paid now is recorded as
+     * Records the hand-over, then gives the reward and saves the player's file, so a crash can't
+     * take back an item the journal says was given. Money that can't be paid now is recorded as
      * owed and paid at the next join.
      */
     void handOver(ServerPlayer player, Pending p, boolean earlier) {
@@ -343,6 +346,8 @@ public final class Crates {
                 what.add("FAILED /" + line);
             }
         }
+        // The item, and anything the commands gave.
+        SaveNow.player(player);
         if (reward.broadcastRare()) {
             String template = !reward.broadcastMessage().isEmpty() ? reward.broadcastMessage()
                 : "&6{player} &7won a rare reward from &6" + chatName(p.crate()) + "&7!";

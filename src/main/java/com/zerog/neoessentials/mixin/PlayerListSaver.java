@@ -6,9 +6,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Saves one player's file right away. The auction house hands items over and takes them in
- * while its own records are saved at once; without this a crash would roll the player's
- * inventory back to the last autosave and leave the two disagreeing.
+ * Saves one player's file right away. Trades (auction house, shops, {@code /sell}, crates) move
+ * items while the bank's ledger and their own records are saved at once; without this a crash
+ * would roll the player's inventory back to the last autosave and leave the two disagreeing.
+ * Used through {@link com.zerog.neoessentials.util.SaveNow}.
  */
 @Mixin(PlayerList.class)
 public interface PlayerListSaver {

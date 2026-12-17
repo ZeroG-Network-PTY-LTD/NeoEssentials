@@ -3,6 +3,7 @@ package com.zerog.neoessentials.shop;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.shop.events.ShopTransactionEvent;
 import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +26,8 @@ import java.util.UUID;
  * goods still come up short, the money is undone with a second payment. When the database
  * does not confirm a payment, no goods move and the trade log says how an admin can undo it.
  * Items that don't fit are dropped (at the customer, or at the shop's chest), never deleted.
+ * After the goods moved, the customer's file and the chest's chunk are saved at once, as the
+ * payment already is, so a crash can't roll the goods back behind it.
  */
 final class Trades {
     private static final String SHOP = "commands.neoessentials.shop.";
@@ -108,6 +111,8 @@ final class Trades {
             }
             chest.ifPresent(c -> dropAtChest(server, shop, Items.put(c, goods)));
         }
+        SaveNow.player(player);
+        if (chest.isPresent()) saveChest(server, shop);
 
         recordSale(shops, key, price);
         String shown = ShopMoney.format(price);
@@ -191,6 +196,7 @@ final class Trades {
             }
             // NPC shops have unlimited stock: what they buy is gone, like an admin sign shop's.
         }
+        SaveNow.player(player);
         recordNpcSale(shops, shopId, price);
         String shownPrice = ShopMoney.format(price);
         ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") " + (customerBuys ? "bought" : "sold")
@@ -272,6 +278,11 @@ final class Trades {
             ShopLifecycle.change("Chest of sign shop " + shop.key() + " was full; dropped " + stack.getCount() + "x " + Items.id(stack) + " beside it");
             level.ifPresent(l -> l.addFreshEntity(new ItemEntity(l, shop.chest().x() + 0.5, shop.chest().y() + 1.0, shop.chest().z() + 0.5, stack)));
         }
+    }
+
+    private static void saveChest(MinecraftServer server, SignShop shop) {
+        ShopBlocks.level(server, shop.chest().dimension())
+            .ifPresent(level -> SaveNow.blocks(level, ShopBlocks.chestHalves(level, ShopBlocks.pos(shop.chest()))));
     }
 
     private static void warnLowStock(MinecraftServer server, SignShop shop, int remaining, String itemName) {
