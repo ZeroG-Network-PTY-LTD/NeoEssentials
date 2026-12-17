@@ -1,48 +1,12 @@
 package com.zerog.neoessentials.auctionhouse.gui;
-import com.zerog.neoessentials.auctionhouse.AuctionItem;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ItemLore;
-import java.util.List;
-/** Shared helpers for building ItemStacks used by Auction House GUI menus. */
+/** Buttons shared by the auction house menus and other paged menus (crates, leaderboards, random teleport). */
 public final class AuctionGuiHelper {
     private AuctionGuiHelper() {}
-    public static ItemStack buildListingStack(AuctionItem ai) {
-        ItemStack base = ai.getItemStack().copy();
-        if (base.isEmpty()) return ItemStack.EMPTY;
-        base.set(net.minecraft.core.component.DataComponents.LORE, new ItemLore(List.of(
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.seller", ai.getOwner())).withStyle(ChatFormatting.GRAY),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.price", String.format("%.2f", ai.getPrice()))).withStyle(ChatFormatting.GOLD),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.time", ai.getTimeLeft())).withStyle(ChatFormatting.DARK_PURPLE),
-            Component.empty(),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.click_to_buy")).withStyle(ChatFormatting.YELLOW)
-        )));
-        return base;
-    }
-    public static ItemStack buildPersonalListingStack(AuctionItem ai) {
-        ItemStack base = ai.getItemStack().copy();
-        if (base.isEmpty()) return ItemStack.EMPTY;
-        base.set(net.minecraft.core.component.DataComponents.LORE, new ItemLore(List.of(
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.price", String.format("%.2f", ai.getPrice()))).withStyle(ChatFormatting.GOLD),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.time", ai.getTimeLeft())).withStyle(ChatFormatting.DARK_PURPLE),
-            Component.empty(),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.click_to_manage")).withStyle(ChatFormatting.YELLOW)
-        )));
-        return base;
-    }
-    public static ItemStack buildExpiredStack(AuctionItem ai) {
-        ItemStack base = ai.getItemStack().copy();
-        if (base.isEmpty()) return ItemStack.EMPTY;
-        base.set(net.minecraft.core.component.DataComponents.LORE, new ItemLore(List.of(
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.original_price", String.format("%.2f", ai.getPrice()))).withStyle(ChatFormatting.GOLD),
-            Component.empty(),
-            Component.literal(MessageUtil.localize("commands.neoessentials.ah.gui.click_to_collect")).withStyle(ChatFormatting.GREEN)
-        )));
-        return base;
-    }
     public static ItemStack prevPageItem() {
         return named(headWithTexture(HeadTextures.GUI_PREVIOUS_PAGE),
                 Component.translatable("spectatorMenu.previous_page").withStyle(ChatFormatting.WHITE));

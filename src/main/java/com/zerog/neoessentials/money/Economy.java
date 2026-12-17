@@ -276,6 +276,11 @@ public final class Economy {
         return lines;
     }
 
+    /** All transactions, newest first, until the visitor returns false. For features that settle their own records. */
+    public void transactionsNewestFirst(java.util.function.Predicate<Transaction> visitor) throws IOException {
+        bank.transactionsNewestFirst(visitor);
+    }
+
     /**
      * Undoes a transaction by paying everything back, as a new transaction. Refused if the money
      * was spent since. Reads the whole ledger to check it wasn't undone before, so it runs off the
