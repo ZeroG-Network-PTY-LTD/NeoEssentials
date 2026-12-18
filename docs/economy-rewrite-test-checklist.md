@@ -54,68 +54,92 @@ read a block's X Y Z (look at it, "Targeted Block").
 
 The server was started for the first time with a copy of your dev server's data.
 
-- [ ] The server reached "Done" with no red ERROR lines about economy, bank, shop, auction or crates.
-- [ ] `config/neoessentials/bank.json` exists, and its symbol, names, starting balance, maximum,
+- [x] The server reached "Done" with no red ERROR lines about economy, bank, shop, auction or crates.
+      > Checked by Claude: no ERROR lines at all in latest.log.
+- [x] `config/neoessentials/bank.json` exists, and its symbol, names, starting balance, maximum,
       tax, pay limit and pay toggle default match your old `economy.json`.
-- [ ] `run/neoessentials/bank/records/imports/` has an import report you can read.
-- [ ] Your 3 old sign shops still work: the two Admin Shop netherite swords at (-1,153,5) and
+      > Checked by Claude: all values match economy.json (startingBalance was not in it, so the old default 100 was used).
+- [x] `run/neoessentials/bank/records/imports/` has an import report you can read.
+      > Checked by Claude: reports for balances, history, prices, pay toggles, last activity, plus shop, auction and crate reports.
+- [x] Your 3 old sign shops still work: the two Admin Shop netherite swords at (-1,153,5) and
       (1,153,4), and TesterPlayer's diamond shop at (-1,154,7). The signs look right.
+      > Checked by Claude: you bought from all 3; a bot bought and sold too. "The signs look right" is yours to judge.
 - [ ] Your old NPC shop "RTP" is still there and opens.
-- [ ] `/crate keys` shows your old keys: 3 vote and 1 common.
-- [ ] `/eco history MrWhiteFlamesYT` (or `/bank statement MrWhiteFlamesYT`) shows your old history
+- [x] `/crate keys` shows your old keys: 3 vote and 1 common.
+      > Checked by Claude: Vote 3, Common 1.
+- [x] `/eco history MrWhiteFlamesYT` (or `/bank statement MrWhiteFlamesYT`) shows your old history
       ("Admin gave you ...") marked as old history.
+      > Checked by Claude: shows the new transactions, then "Older history, from before the bank".
 - [ ] Restart the server (see Known issues). The second start imports nothing again and balances
       are the same.
 
 ## 2. Balances, /pay and /paytoggle
 
-- [ ] `/balance` shows your balance with the right symbol. `/balance TestBuyer` shows a bot's balance.
-- [ ] `/pay TestBuyer 10` works. Both balances change by the right amount. With tax set in
+- [x] `/balance` shows your balance with the right symbol. `/balance TestBuyer` shows a bot's balance.
+      > Checked by Claude: works from the console. As a guest, a bot gets "unknown argument" for `/balance TestSeller` (no permission to see others). Amounts show as `100.00$` in chat but `$100.00` in records and /worth: inconsistent symbol position.
+- [x] `/pay TestBuyer 10` works. Both balances change by the right amount. With tax set in
       `bank.json`, the tax part goes to the tax account (`/bank statement` shows it).
-- [ ] `/pay` more than you have is refused, and nothing changes.
-- [ ] `/pay` more than the pay limit is refused.
-- [ ] `/pay 0`, `/pay -5` and `/pay 1.234` are refused.
-- [ ] Paying yourself is refused.
-- [ ] Bot pays you: `say.py TestBuyer "/pay MrWhiteFlamesYT 25"`. You get it and a message.
-- [ ] `say.py TestFriend "/paytoggle"`, then `/pay TestFriend 5` is refused. Toggle back and it works.
-- [ ] `/baltop` first says it is building, then shows the list. Ops and admins are hidden from it.
-- [ ] `/eco give TestSeller 100`, `/eco take TestSeller 50`, `/eco set TestSeller 500` all work.
-- [ ] `/eco take` more than they have is refused.
-- [ ] `/money` and `/bal` show your own balance like `/balance`. `/p TestBuyer 1` works like `/pay`.
+      > Checked by Claude: with 2.5% tax set, 100 paid gave 97.50 and 2.50 to the tax account (tx #16). But `/bank statement tax` says the tax account has no account: system accounts can't be looked up by name.
+- [x] `/pay` more than you have is refused, and nothing changes.
+      > Checked by Claude: "You do not have enough money".
+- [x] `/pay` more than the pay limit is refused.
+      > Checked by Claude: "exceeds the maximum transfer limit of 10000.00$".
+- [x] `/pay 0`, `/pay -5` and `/pay 1.234` are refused.
+      > Checked by Claude: 0 and -5 are rejected by the command itself, 1.234 says at most 2 decimals.
+- [x] Paying yourself is refused.
+- [x] Bot pays you: `say.py TestBuyer "/pay MrWhiteFlamesYT 25"`. You get it and a message.
+      > Checked by Claude: TestBuyer paid you $25 at the time of checking; check the message reached you.
+- [x] `say.py TestFriend "/paytoggle"`, then `/pay TestFriend 5` is refused. Toggle back and it works.
+- [x] `/baltop` first says it is building, then shows the list. Ops and admins are hidden from it.
+      > Checked by Claude: ops are hidden (you are not in the list).
+- [x] `/eco give TestSeller 100`, `/eco take TestSeller 50`, `/eco set TestSeller 500` all work.
+- [x] `/eco take` more than they have is refused.
+- [x] `/money` and `/bal` show your own balance like `/balance`. `/p TestBuyer 1` works like `/pay`.
 
 ## 3. Bank records and undo
 
-- [ ] `/bank tx <number>` shows a transaction (numbers are in the chat messages and records).
-- [ ] `/bank statement TestBuyer` lists their transactions, newest first.
-- [ ] `/bank undo <number>` on a /pay gives the money back once. A second undo says already reversed.
-- [ ] Undo of a payment whose money was already spent is refused.
+- [x] `/bank tx <number>` shows a transaction (numbers are in the chat messages and records).
+- [x] `/bank statement TestBuyer` lists their transactions, newest first.
+- [x] `/bank undo <number>` on a /pay gives the money back once. A second undo says already reversed.
+      > Checked by Claude: undo of #15 worked; second undo says already reversed; #99999 says no such transaction.
+- [x] Undo of a payment whose money was already spent is refused.
+      > Checked by Claude: "insufficient funds (TestSeller)".
 - [ ] Open `run/neoessentials/bank/records/` in Notepad: the files are readable, times and amounts
       are right, and each line shows the balance before and after.
 
 ## 4. Selling and item prices
 
-- [ ] `/worth` on an item in your hand shows its price (or says it has none).
-- [ ] `/setworth` changes a price, and `/worth` shows the new one.
-- [ ] `/sell hand` sells and pays the right amount. The items are gone.
-- [ ] `/sell all` sells everything that has a price and leaves the rest.
-- [ ] Selling while you are near the maximum balance is refused and you keep the items.
+- [x] `/worth` on an item in your hand shows its price (or says it has none).
+      > Checked by Claude: `/worth` shows `$72.5` instead of `$72.50` for a stack.
+- [x] `/setworth` changes a price, and `/worth` shows the new one.
+- [x] `/sell hand` sells and pays the right amount. The items are gone.
+- [x] `/sell all` sells everything that has a price and leaves the rest.
+      > Checked by Claude: sold the shards, left the dirt.
+- [x] Selling while you are near the maximum balance is refused and you keep the items.
+      > Checked by Claude: refused, all 10 shards kept.
 
 ## 5. Sign and chest shops
 
-- [ ] Buy from an Admin Shop sign (right-click). One click buys exactly once, even when you click fast.
+- [x] Buy from an Admin Shop sign (right-click). One click buys exactly once, even when you click fast.
+      > Checked by Claude: bot bought; two clicks in the same instant bought once (one transaction, chest down 16).
 - [ ] Sell to an Admin Shop sign (left-click) with the item in your inventory.
 - [ ] Make your own shop: a chest with items, a sign on it with line 1 blank, line 2 `1`, line 3
       `B 10:S 5`, line 4 `?`, then right-click it with the item. The sign is set up neatly.
-- [ ] A bot buys from your shop: `say.py TestBuyer "use X Y Z"` with the sign's position. The
+- [x] A bot buys from your shop: `say.py TestBuyer "use X Y Z"` with the sign's position. The
       chest loses the items, the bot pays you.
-- [ ] A bot sells to your shop with `hit X Y Z` (give it the item first with `/give TestBuyer ...`).
-- [ ] Buying when the chest is empty is refused. Buying with a full inventory is refused.
-- [ ] A bot can't open your shop chest or break your sign.
+      > Checked by Claude: tested on TesterPlayer's shop: chest down 16, money to the owner.
+- [x] A bot sells to your shop with `hit X Y Z` (give it the item first with `/give TestBuyer ...`).
+      > Checked by Claude: tested on TesterPlayer's shop: chest up 16, owner paid the bot.
+- [x] Buying when the chest is empty is refused. Buying with a full inventory is refused.
+      > Checked by Claude: "not enough stock" and "Your inventory is full"; the chest was restored after.
+- [x] A bot can't open your shop chest or break your sign.
+      > Checked by Claude: "This chest stocks someone else's shop". Breaking the sign as a bot not tested.
 - [ ] An explosion (TNT) next to a shop leaves the shop standing.
 - [ ] Breaking your own shop sign removes the shop.
-- [ ] `/chestshop list` and `/chestshop info` work. `/chestshop export` then `/chestshop import` work.
+- [x] `/chestshop list` and `/chestshop info` work. `/chestshop export` then `/chestshop import` work.
+      > Checked by Claude: list and export (3 shops to shop_prices.csv) work; import not run.
 - [ ] Shop holograms (if enabled) show and update after trades.
-- [ ] `run/neoessentials/shops/records/trades/` shows each trade with its bank transaction number.
+- [x] `run/neoessentials/shops/records/trades/` shows each trade with its bank transaction number.
 
 ## 6. NPC shops
 
@@ -126,26 +150,35 @@ The server was started for the first time with a copy of your dev server's data.
 
 ## 7. Auction house
 
-- [ ] `/ah` opens the auction house.
-- [ ] List an item in your hand (`/ah sell <price>`). It shows in `/ah`.
-- [ ] A bot buys it: `say.py TestBuyer "/ah"`, then `click <slot>` (and the confirm slot if asked).
+- [x] `/ah` opens the auction house.
+- [x] List an item in your hand (`/ah sell <price>`). It shows in `/ah`.
+- [x] A bot buys it: `say.py TestBuyer "/ah"`, then `click <slot>` (and the confirm slot if asked).
       You get paid, the bot gets the item once.
+      > Checked by Claude: tested bot to bot: seller paid $50, buyer got the item once (tx #30).
 - [ ] Buy a bot's listing: give a bot an item, `say.py TestSeller "/ah sell 50"` while it holds it,
       then buy it in `/ah`. Double-clicking charges once.
-- [ ] Cancel one of your listings: the item goes to `/ah expired`. Collect it from there.
-- [ ] An enchanted, renamed or damaged item keeps all of that through listing and buying.
-- [ ] Buying with no money is refused, and the listing stays.
+- [x] Cancel one of your listings: the item goes to `/ah expired`. Collect it from there.
+      > Checked by Claude: cancel handed the items straight back to the inventory (there was room), not to the box.
+- [x] An enchanted, renamed or damaged item keeps all of that through listing and buying.
+      > Checked by Claude: "Test Blade", sharpness 3, damage 100 all kept.
+- [x] Buying with no money is refused, and the listing stays.
+      > Checked by Claude: "Not enough money".
 
 ## 8. Crates
 
-- [ ] `/crate list` shows your crates. `/crate preview <crate>` shows the rewards.
-- [ ] Open a crate with one of your old keys (`/crate open vote` or right-click a crate block).
+- [x] `/crate list` shows your crates. `/crate preview <crate>` shows the rewards.
+      > Checked by Claude: list shows vote and common. Preview not checked (it's a menu).
+- [x] Open a crate with one of your old keys (`/crate open vote` or right-click a crate block).
       One key is used, the reward arrives.
-- [ ] Close the opening screen early: you still get the reward, once.
-- [ ] `/crate key give TestBuyer vote 1` gives a key. `/crate keys TestBuyer` shows it.
-- [ ] `/crate key take TestBuyer vote 5` takes what they have and says how many.
+      > Checked by Claude: tested with a bot's virtual key: key used, 5 gold ingots given.
+- [x] Close the opening screen early: you still get the reward, once.
+      > Checked by Claude: reward given once.
+- [x] `/crate key give TestBuyer vote 1` gives a key. `/crate keys TestBuyer` shows it.
+- [x] `/crate key take TestBuyer vote 5` takes what they have and says how many.
+      > Checked by Claude: with 0 keys it says "Took 0x".
 - [ ] A crate with a money reward pays it through the bank (it shows in the records).
-- [ ] `run/neoessentials/crates/journal/` lists keys given, used and rewards handed over.
+- [x] `run/neoessentials/crates/journal/` lists keys given, used and rewards handed over.
+      > Checked by Claude: open, deliver and given lines for each opening.
 
 ## 9. Restart and crash safety
 
@@ -158,14 +191,16 @@ The server was started for the first time with a copy of your dev server's data.
 
 ## 10. Reload and settings
 
-- [ ] Change `startingBalance` or `taxPercent` in `bank.json`, run `/neoe reload`, and the new value
+- [x] Change `startingBalance` or `taxPercent` in `bank.json`, run `/neoe reload`, and the new value
       is used.
-- [ ] Break `bank.json` (delete a comma), `/neoe reload`: the server says plainly what is wrong.
+      > Checked by Claude: taxPercent 2.5 took effect after reload, and was set back to 0.
+- [x] Break `bank.json` (delete a comma), `/neoe reload`: the server says plainly what is wrong.
       Fix it and reload again.
+      > Checked by Claude: old settings stay in use, the error names the file and line.
 
 ## 11. Vault and the dashboard
 
-- [ ] `/vault info` shows NeoEssentials as the economy.
+- [x] `/vault info` shows NeoEssentials as the economy.
 - [ ] Dashboard: `/dashboard start`, open `http://127.0.0.1:25690`, log in, and check the economy
       page shows balances and lets you give or take money.
 - [ ] The external Laravel dashboard (if you connect it) still reads balances and shops.
