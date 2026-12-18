@@ -152,7 +152,7 @@ The server was started for the first time with a copy of your dev server's data.
 - [ ] Do some payments and a shop trade, then restart normally. Balances, shops, listings and keys
       are all still right.
 - [ ] Crash test: do a `/sell` and a shop buy, then close the SERVER window with the X (a hard
-      kill). Start it again with `testing\\start-server.bat`. Your items and money match: nothing doubled,
+      kill). Start it again with `testing\start-server.bat`. Your items and money match: nothing doubled,
       nothing lost.
 - [ ] After the restart, `run/neoessentials/bank/records/` has no gaps and no repeated lines.
 
