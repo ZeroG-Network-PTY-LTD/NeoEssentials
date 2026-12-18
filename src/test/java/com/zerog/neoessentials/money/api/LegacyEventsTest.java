@@ -53,6 +53,22 @@ class LegacyEventsTest {
         }
     }
 
+    /** Like a throwing PaymentAttemptEvent listener: refused, nothing changed, and nothing thrown at the payer. */
+    @Test void anOldListenerThatThrowsRefusesWithNothingChanged() throws Exception {
+        try (TestEconomy e = TestEconomy.inFolder(dir).withAliceAndBob()) {
+            e.bus.addListener(EconomyWithdrawEvent.class, event -> { throw new NullPointerException("an old mod's bug"); });
+            long seq = e.bank.lastSeq();
+            var out = e.onServer(() -> e.gate.pay(pay(ALICE, BOB, 500), false));
+            assertEquals(new Rejected(Reason.CANCELLED, AccountId.player(ALICE)), out.result());
+            assertEquals(seq, e.bank.lastSeq());
+            assertEquals(10_000, e.balance(ALICE));
+            assertEquals(1, e.refused.size());
+            // Off the server thread too, where Vault pays.
+            assertEquals(Reason.CANCELLED, ((Rejected) e.gate.pay(pay(ALICE, BOB, 500), false).result()).why());
+            assertEquals(seq, e.bank.lastSeq());
+        }
+    }
+
     /** Vault and the old synchronous APIs may pay from any thread; the old events still fire there, the new one can't. */
     @Test void offTheServerThreadOnlyTheOldEventsFire() throws Exception {
         try (TestEconomy e = TestEconomy.inFolder(dir).withAliceAndBob()) {

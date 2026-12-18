@@ -48,6 +48,9 @@ Optional<BigDecimal> taxes = economy.balance(AccountRef.tax(), "coins");   // "c
 - `balance(uuid)` is the player's balance in the main currency.
 - `balance(account, currencyId)` is any account in any currency.
 - Both are empty when there is no such account, no such currency, or the economy is off.
+- A player's account is their holding in the main currency. Their holding in another currency
+  opens with that currency's starting balance (from `bank.json`) at their first payment in it.
+  Until then `balance(player, "gems")` is empty.
 - Reading never opens an account.
 - Both work on any thread.
 
@@ -103,12 +106,14 @@ PaymentRequest sale = PaymentRequest.builder(PaymentReason.of("mymod", "market.s
 ```
 
 - `move(from, to, amount)` moves the main currency. `move(from, to, amount, currencyId)` moves
-  another currency.
+  another currency. A player with an account gets a holding in that currency at their first
+  payment in it, with the currency's starting balance.
 - `note(text)` is free text for people reading the records, up to 500 characters. Line breaks
   become spaces.
 - `causedBy(uuid)` records the player who caused the payment. Without it, your mod id is recorded.
 - `openMissingAccounts()` opens the account of every player in the payment who has none, with the
-  starting balance, before paying. It only happens if the payment is allowed.
+  starting balance. It happens as part of the payment: if the payment is cancelled or refused
+  (not enough money, above the maximum), no account is opened.
 
 `build()` throws `IllegalArgumentException` when there are no moves, more than 32 moves, an amount
 of zero or less, a move from an account to itself, an `AccountRef.Other` account, a note over 500
@@ -127,8 +132,10 @@ economy.pay(request).thenAccept(result -> {
 ```
 
 `payNow` throws `IllegalStateException` off the server thread, and inside a
-`PaymentAttemptEvent` listener. `pay` works from any thread. Called on the server thread, its
-future is already complete.
+`PaymentAttemptEvent` listener. Nothing else makes it throw: another mod's listener that throws
+before the payment refuses it with `CANCELLED`, one that throws after it is logged. `pay` works
+from any thread. Called on the server thread, its future is already complete. While the economy is
+off, both give `Refused` with `ECONOMY_OFF`; the future of `pay` never fails for that.
 
 ## The result
 
@@ -162,7 +169,7 @@ if (result instanceof PaymentResult.Completed done) {
 | `NO_ACCOUNT` | A player in the payment has no account, and the request did not ask to open one. `account()` names them. |
 | `INSUFFICIENT_FUNDS` | A payer doesn't have enough. `account()` names them. |
 | `ABOVE_MAXIMUM` | A player would go above the maximum balance in `bank.json`. |
-| `CANCELLED` | A mod cancelled it in `PaymentAttemptEvent`, or in an old deposit or withdraw event. `message()` is that mod's message. |
+| `CANCELLED` | A mod cancelled it in `PaymentAttemptEvent`, or in an old deposit or withdraw event, or a listener of those threw. `message()` is that mod's message. |
 | `STORAGE_FAILED` | The ledger could not be written. |
 | `OTHER` | Anything else. `message()` says what. |
 
@@ -206,8 +213,9 @@ payment the other way, with a note saying why. Never try to fix a balance any ot
 Optional<BigDecimal> price = economy.sellPrice(stack, player.getUUID());
 ```
 
-The price for the whole stack, after the seller's sell multiplier, rounded down to whole units of
-the main currency. Empty if the item has no price or the economy is off. Server thread only. Mods
+The price for the whole stack, after the seller's sell multiplier, rounded down to the main
+currency's decimals (with two decimals, 7.25 stays 7.25). Empty if the item has no price or the
+economy is off. Server thread only. Mods
 can add prices; see [registries.md](registries.md).
 
 ## History and single transactions
@@ -226,7 +234,8 @@ economy.history(player.getUUID(), 20).thenAcceptAsync(records -> {
 - Both read storage on a NeoEssentials thread, never on your thread, and complete there. Use
   `thenAcceptAsync(..., server)` to come back to the server thread.
 - They fail with `EconomyUnavailableException` while the economy is off or once it stops. A storage
-  error fails them with the `IOException` as the cause.
+  error fails them with the `IOException` as the cause. (Payments don't fail that way: they are
+  refused with `ECONOMY_OFF`.)
 - History from before the economy rewrite (the old economy's own list) is not included.
 
 A `TransactionRecord` has:

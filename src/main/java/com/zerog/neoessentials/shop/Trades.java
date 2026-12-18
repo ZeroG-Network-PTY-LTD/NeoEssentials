@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.shop;
 
 import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.shop.events.ShopTransactionEvent;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.SaveNow;
@@ -30,7 +31,8 @@ import java.util.UUID;
  * payment already is, so a crash can't roll the goods back behind it.
  *
  * <p>Other mods hear of each trade through {@link ShopApiEvents}: once before the money moves (and
- * may stop it), once after the goods moved and the old {@code ShopTransactionEvent}.
+ * may stop it), once after the goods moved and the old {@code ShopTransactionEvent}. A listener of
+ * the old event that throws is logged, so it can't keep the new one from firing.
  */
 @SuppressWarnings("deprecation") // ShopTransactionEvent still fires for old listeners
 final class Trades {
@@ -132,7 +134,7 @@ final class Trades {
         } else {
             player.sendSystemMessage(MessageUtil.component(SHOP + "sell_success_simple", quantity, itemName, Economy.symbol(), plain(shown)));
         }
-        Shops.get().sign(key).ifPresent(now -> NeoForge.EVENT_BUS.post(new ShopTransactionEvent(EventCopy.of(now), player.getUUID(),
+        Shops.get().sign(key).ifPresent(now -> ApiEvents.after(NeoForge.EVENT_BUS, new ShopTransactionEvent(EventCopy.of(now), player.getUUID(),
             customerBuys ? ShopTransactionEvent.Type.BUY : ShopTransactionEvent.Type.SELL, price, quantity)));
         ShopApiEvents.done(trade, seq);
     }
@@ -214,7 +216,7 @@ final class Trades {
             + " " + amount + "x " + listing.itemId() + (listing.components() == null ? "" : " (with data)") + " for " + shownPrice
             + (customerBuys ? " from " : " to ") + "the server at " + key + " (" + shop.name() + ")" + transaction(seq));
         player.sendSystemMessage(MessageUtil.component(SHOP + (customerBuys ? "npc_bought" : "npc_sold"), amount, label, shownPrice));
-        NeoForge.EVENT_BUS.post(new ShopTransactionEvent(null, player.getUUID(),
+        ApiEvents.after(NeoForge.EVENT_BUS, new ShopTransactionEvent(null, player.getUUID(),
             customerBuys ? ShopTransactionEvent.Type.BUY : ShopTransactionEvent.Type.SELL, price, amount));
         ShopApiEvents.done(trade, seq);
         return true;
@@ -250,7 +252,7 @@ final class Trades {
         player.sendSystemMessage(MessageUtil.component(SHOP + "cmd_bought", label, shown));
         Shops shops = Shops.get();
         Optional<SignShop> sign = shops == null || signKey == null ? Optional.empty() : shops.sign(signKey);
-        NeoForge.EVENT_BUS.post(new ShopTransactionEvent(sign.map(EventCopy::of).orElse(null), player.getUUID(),
+        ApiEvents.after(NeoForge.EVENT_BUS, new ShopTransactionEvent(sign.map(EventCopy::of).orElse(null), player.getUUID(),
             ShopTransactionEvent.Type.BUY, price, 1));
         ShopApiEvents.done(trade, ((ShopMoney.Paid) outcome).seq());
     }

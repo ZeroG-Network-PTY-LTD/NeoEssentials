@@ -40,8 +40,24 @@ In `neoforge.mods.toml`, make NeoEssentials optional:
 ```
 
 Keep every use of the API in one class of your own (for example `NeoEssentialsCompat`) and only call
-it after `ModList.get().isLoaded("neoessentials")`. Then the JVM never loads the API classes when
-NeoEssentials is missing.
+it after checking that the API is there. `ModList.get().isLoaded("neoessentials")` alone is not
+enough: NeoEssentials builds from before the API match `[1.0.9,)` too and don't have it, so your
+mod would crash while loading. Also check the class, as
+[developers/README.md](developers/README.md#keeping-neoessentials-optional) shows:
+
+```java
+if (ModList.get().isLoaded("neoessentials")) {
+    try {
+        Class.forName("com.zerog.neoessentials.api.economy.NeoEssentialsEconomy", false, MyMod.class.getClassLoader());
+        NeoEssentialsCompat.register();
+    } catch (ClassNotFoundException tooOld) {
+        // NeoEssentials without the economy API
+    }
+}
+```
+
+The example add-on in [examples/neoessentials-example-addon](../examples/neoessentials-example-addon/)
+does this.
 
 ## Versions
 
@@ -80,6 +96,10 @@ switch (result) {
 - `give` pays from the server account and opens the player's account if needed. `charge` pays to
   the server account. `transfer` pays between players. `PaymentRequest.builder` makes a payment of
   up to 32 moves, such as a price with tax: all moves happen or none.
+- An account opened for a payment (`give`, `openMissingAccounts()`) is only opened if the payment
+  then goes through.
+- Moves can use any currency of `bank.json`. A player's holding in a currency other than the main
+  one opens with that currency's starting balance at their first payment in it.
 - The reason is `yourmodid:some.path`. The namespace `neoessentials` is NeoEssentials' own. The
   reason shows in the readable records, which file your payments under `reasons/mod-yourmodid/`.
 - `causedBy(uuid)` records the player who caused the payment; without it, your mod id is recorded.
@@ -87,6 +107,8 @@ switch (result) {
 - A refused payment changed nothing. `Refused.refusal()` says why (`INSUFFICIENT_FUNDS`,
   `NO_ACCOUNT`, `ABOVE_MAXIMUM`, `CANCELLED`, `ECONOMY_OFF`, ...), `account()` which account if
   one is to blame, and `message()` is text you may show.
+- While the economy is off, `payNow` and the future of `pay` give `Refused` with `ECONOMY_OFF`;
+  they don't throw or fail.
 - Order for a sale: check your goods, pay, and only after `Completed` hand them over. To undo,
   pay the other way with a note.
 - Don't pay from inside a `PaymentAttemptEvent` listener: that throws.
@@ -108,9 +130,15 @@ All on `NeoForge.EVENT_BUS`, on the server thread.
 | `crate.CrateEvent.Open` / `.KeyUsed` / `.RewardGiven` | Before opening / key spent / reward handed over | `Open` |
 
 A listener that throws in a cancellable event cancels it. A listener that throws in an after-event
-is logged; the change stands. After-events never undo anything: to make up for something, make a
-new payment. A payment inside a `TransactionCommittedEvent` listener is told after the current one,
-not in the middle of it.
+is logged; the change stands and the feature still hands over. NeoForge's bus stops posting an
+event at a listener that throws, so the listeners after it miss that one event: catch your own
+exceptions. After-events never undo anything: to make up for something, make a new payment. A
+payment inside a `TransactionCommittedEvent` listener is told after the current one, not in the
+middle of it.
+
+When you cancel a `PaymentAttemptEvent`, your message reaches a mod that paid through this API and
+the refused records. NeoEssentials' own features (pay, shops, auction, crates) show the player
+their general "cancelled" text; send your reason to the player yourself.
 
 Payments made off the server thread (Vault, the old API) don't fire `PaymentAttemptEvent`, as
 listeners expect the server thread. They still fire the old deposit and withdraw events.
@@ -130,6 +158,7 @@ static void register(RegisterEconomyExtensionsEvent event) {
 
 - Price sources are asked from the highest priority down; the first price above zero wins. The worth
   table is at priority 0 and comes before other sources at 0. A source that throws is skipped.
+- A bad, reserved or repeated id is logged and left out; registering doesn't throw.
 - A crate reward type is used in `crates.json` as `"custom": [ { "type": "mymod:xp_levels", "levels": 5 } ]`.
   Crates with an unknown type or a part `validate` refuses are left out at load, with the reason in
   the log. `Later` is owed and given at the next join; `Failed` is not tried again and shows in the
@@ -137,15 +166,16 @@ static void register(RegisterEconomyExtensionsEvent event) {
 
 ## From the old API
 
-The old classes keep working and are deprecated:
+The old classes keep working and are deprecated. [developers/migrating.md](developers/migrating.md)
+has every method:
 
 | Old | New |
 | --- | --- |
 | `EconomyAPI.getBalance(uuid)`, `EconomyService.getBalance` | `api().balance(uuid)` |
-| `EconomyAPI.addBalance`, `EconomyService.deposit` | `payNow(PaymentRequest.give(...))` |
-| `EconomyAPI.removeBalance`, `EconomyService.withdraw` | `payNow(PaymentRequest.charge(...))` |
-| `EconomyAPI.pay`, `EconomyService.transfer` | `payNow(PaymentRequest.transfer(...))` |
-| `EconomyAPI.getTransactions` | `history(uuid, limit)` |
+| `EconomyAPI.deposit`, `EconomyService.deposit` | `payNow(PaymentRequest.give(...))` |
+| `EconomyAPI.withdraw`, `EconomyService.withdraw` | `payNow(PaymentRequest.charge(...))` |
+| `EconomyAPI.payPlayer` | `payNow(PaymentRequest.transfer(...))`, or the builder with a move to `AccountRef.tax()` for a tax |
+| `EconomyAPI.getTransactionHistory` | `history(uuid, limit)` |
 | `setBalance`, `resetBalance`, `deleteAccount` | none: features don't set balances |
 | `EconomyDepositEvent`, `EconomyWithdrawEvent` | `PaymentAttemptEvent` |
 | `EconomyTransactionEvent` | `TransactionCommittedEvent` with reason `neoessentials:pay` |

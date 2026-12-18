@@ -80,8 +80,12 @@ public abstract class AuctionEvent extends Event {
     }
 
     /**
-     * A lot was paid for. After a crash, the same sale may be reported again; tell them apart by
-     * {@link AuctionLotView#lotId()} and {@link #transaction()}.
+     * A lot was paid for. Fired at most once per sale, on the server that saved it. A sale whose
+     * saving failed right after the payment is reported when it is settled from the bank's
+     * ledger, about ten minutes later, with the item in the buyer's box. Rare storage failures (a
+     * crash right after saving, a database that saved without answering) can leave a sale
+     * unreported; {@code TransactionCommittedEvent} with reason {@code neoessentials:auction.buy}
+     * still tells of every payment.
      */
     public static class Sold extends AuctionEvent {
         /** Where the item is. */
@@ -89,9 +93,7 @@ public abstract class AuctionEvent extends Event {
             /** In the buyer's inventory. */
             HANDED_OVER,
             /** In the buyer's collection box ({@code /ah expired}). */
-            IN_BOX,
-            /** Paid, but the sale could not be saved yet; it reaches the buyer's box by itself. */
-            PENDING
+            IN_BOX
         }
 
         private final UUID buyer;

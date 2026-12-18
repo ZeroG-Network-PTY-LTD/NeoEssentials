@@ -90,7 +90,7 @@ public final class Economy implements EconomyAccess {
         // The leaderboard refresh goes with the after-events: server.execute would run it at once
         // on the server thread, still under the bank's lock.
         this.after = new AfterEvents(NeoForge.EVENT_BUS, tx -> Convert.transaction(tx, currencies()), Economy::leaderboardChanged);
-        this.gate = new PaymentGate(bank, NeoForge.EVENT_BUS, server::isSameThread, this::ensureAccount, records::refused, after,
+        this.gate = new PaymentGate(bank, NeoForge.EVENT_BUS, server::isSameThread, currency, this::startingUnits, records::refused, after,
             Clock.systemDefaultZone());
         bank.addListener(new BankListener() {
             @Override public void committed(Transaction transaction) {
@@ -143,6 +143,14 @@ public final class Economy implements EconomyAccess {
     }
 
     public long startingBalance() { return currency.toUnitsRounded(settings.main().startingBalance()); }
+
+    /** What a new holding of any currency starts with, from bank.json. */
+    long startingUnits(Currency of) {
+        for (BankSettings.CurrencySettings c : settings.currencies()) {
+            if (c.id().equals(of.id())) return of.toUnitsRounded(c.startingBalance());
+        }
+        return 0;
+    }
     public double taxPercent(UUID player) { return rules.taxPercent(player); }
     public long payLimit(UUID player) { return rules.payLimit(player, currency); }
     public BigDecimal sellMultiplier(UUID player) { return rules.sellMultiplier(player); }

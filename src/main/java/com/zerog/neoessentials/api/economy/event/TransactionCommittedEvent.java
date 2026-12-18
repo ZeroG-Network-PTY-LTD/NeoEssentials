@@ -11,7 +11,10 @@ import net.neoforged.bus.api.Event;
  *
  * <p>Not cancellable: the money has moved. It fires right after the payment, before the feature
  * that paid hands over its goods, so keep listeners quick. A listener that throws is logged and
- * changes nothing. Payments made in a listener are delivered as their own events afterwards.
+ * changes nothing, but NeoForge's bus stops posting at it, so the listeners after it miss that
+ * transaction: catch your own exceptions. Don't move the goods of the trade that paid; the
+ * feature hands them over after this event. Payments made in a listener are delivered as their
+ * own events afterwards.
  */
 public class TransactionCommittedEvent extends Event {
     /** Which server made the transaction. */

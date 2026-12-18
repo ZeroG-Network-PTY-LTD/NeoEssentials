@@ -3,6 +3,9 @@ package com.zerog.neoessentials.money.api;
 import com.zerog.neoessentials.api.economy.ItemPriceSource;
 import com.zerog.neoessentials.api.economy.crate.CrateRewardType;
 import com.zerog.neoessentials.api.economy.crate.GiveResult;
+import com.zerog.neoessentials.api.economy.event.RegisterEconomyExtensionsEvent;
+import net.neoforged.bus.api.BusBuilder;
+import net.neoforged.bus.api.IEventBus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -24,18 +27,38 @@ class ExtensionsTest {
         };
     }
 
-    @Test void idsAreCheckedAndRegisteredOnce() {
+    @Test void badOrRepeatedIdsAreLeftOutWithoutThrowing() {
         Extensions e = new Extensions();
+        CrateRewardType other = (player, config, ctx) -> new GiveResult.Given("other");
         e.registerCrateRewardType("mymod:xp_levels", XP);
-        assertThrows(IllegalArgumentException.class, () -> e.registerCrateRewardType("mymod:xp_levels", XP), "repeated");
-        assertThrows(IllegalArgumentException.class, () -> e.registerCrateRewardType("neoessentials:xp", XP), "reserved");
-        assertThrows(IllegalArgumentException.class, () -> e.registerCrateRewardType("xp_levels", XP), "no namespace");
-        assertThrows(IllegalArgumentException.class, () -> e.registerCrateRewardType("MyMod:XP", XP), "not lowercase");
+        assertDoesNotThrow(() -> e.registerCrateRewardType("mymod:xp_levels", other), "repeated");
+        assertDoesNotThrow(() -> e.registerCrateRewardType("neoessentials:xp", XP), "reserved");
+        assertDoesNotThrow(() -> e.registerCrateRewardType("xp_levels", XP), "no namespace");
+        assertDoesNotThrow(() -> e.registerCrateRewardType("MyMod:XP", XP), "not lowercase");
+        assertDoesNotThrow(() -> e.registerCrateRewardType("mymod:nothing", null), "null");
         e.registerPriceSource("mymod:market", 10, NONE);
-        assertThrows(IllegalArgumentException.class, () -> e.registerPriceSource("mymod:market", 5, NONE));
-        assertThrows(IllegalArgumentException.class, () -> e.registerPriceSource("neoessentials:worth", 5, NONE));
-        assertTrue(e.crateRewardType("mymod:xp_levels").isPresent());
+        assertDoesNotThrow(() -> e.registerPriceSource("mymod:market", 5, NONE));
+        assertDoesNotThrow(() -> e.registerPriceSource("neoessentials:worth", 5, NONE));
+        assertSame(XP, e.crateRewardType("mymod:xp_levels").orElseThrow(), "the first registration stays");
+        assertTrue(e.crateRewardType("neoessentials:xp").isEmpty());
+        assertTrue(e.crateRewardType("xp_levels").isEmpty());
+        assertTrue(e.crateRewardType("MyMod:XP").isEmpty());
+        assertTrue(e.crateRewardType("mymod:nothing").isEmpty());
         assertTrue(e.crateRewardType("othermod:xp").isEmpty());
+    }
+
+    /** One mod's repeated id must not keep a later mod's listener from registering. */
+    @Test void aModsBadRegistrationDoesNotStopTheNextMod() {
+        Extensions e = new Extensions();
+        IEventBus bus = BusBuilder.builder().build();
+        bus.addListener(RegisterEconomyExtensionsEvent.class, event -> {
+            event.registerPriceSource("moda:prices", 1, NONE);
+            event.registerPriceSource("moda:prices", 1, NONE);
+        });
+        bus.addListener(RegisterEconomyExtensionsEvent.class, event -> event.registerCrateRewardType("modb:xp", XP));
+        bus.post(new RegisterEconomyExtensionsEvent(e));
+        e.freeze();
+        assertTrue(e.crateRewardType("modb:xp").isPresent());
     }
 
     @Test void nothingCanBeRegisteredAfterTheEvent() {

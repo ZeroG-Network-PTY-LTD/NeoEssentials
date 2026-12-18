@@ -7,8 +7,8 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
- * Everything that touches the NeoEssentials API starts here. Only called when NeoEssentials is
- * loaded, so without it the JVM never loads this class or the API classes it names.
+ * Everything that touches the NeoEssentials API starts here. Only called once {@link ExampleAddon}
+ * found the API, so without it the JVM never loads this class or the API classes it names.
  */
 final class NeoEssentialsCompat {
     /** The reward type id for crates.json: {@code {"type": "neoessentials_example:xp_levels", "levels": 5}}. */

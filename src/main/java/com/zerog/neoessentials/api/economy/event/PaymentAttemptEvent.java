@@ -14,8 +14,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A payment is about to be made. Cancel it to refuse it: then nothing changes, and the payer gets
- * {@link com.zerog.neoessentials.api.economy.Refusal#CANCELLED} with your message.
+ * A payment is about to be made. Cancel it to refuse it: then nothing changes, and the refusal is
+ * written to the bank's refused records with your message. A mod that paid through this API gets
+ * {@link com.zerog.neoessentials.api.economy.Refusal#CANCELLED} with your message. NeoEssentials'
+ * own features (pay, shops, auction, crates) show the player their general "cancelled" text, not
+ * your message; to tell the player why, send it yourself.
  *
  * <p>Fired on {@code NeoForge.EVENT_BUS}, on the server thread, for every payment made on the
  * server thread: NeoEssentials' own (pay, sell, shops, auction, crates, kits, {@code /eco}, the
@@ -74,7 +77,10 @@ public class PaymentAttemptEvent extends Event implements ICancellableEvent {
         return false;
     }
 
-    /** Refuses the payment. {@code message} is shown to whoever made it. */
+    /**
+     * Refuses the payment. {@code message} goes to the refused records and, for a payment made
+     * through this API, to the mod that made it.
+     */
     public void cancel(String message) {
         this.message = message == null ? "" : message;
         setCanceled(true);

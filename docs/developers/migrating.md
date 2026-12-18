@@ -158,8 +158,9 @@ Differences:
   only for payments made on the server thread.
 - Both fire for the same payment: first `PaymentAttemptEvent`, then the old ones. If you listen to
   both, you see each payment twice.
-- A listener of `PaymentAttemptEvent` that throws counts as a cancel. An exception from an old
-  event listener goes up to whoever made the payment, as before. In both cases nothing changed.
+- A listener that throws counts as a cancel, for both the new and the old events: the payment is
+  refused with `CANCELLED` and nothing changed. Before the API, an exception from an old event
+  listener went up to whoever made the payment; now it is logged.
 
 Before:
 

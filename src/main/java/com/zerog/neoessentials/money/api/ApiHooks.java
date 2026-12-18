@@ -22,9 +22,11 @@ public final class ApiHooks {
         Extensions extensions = new Extensions();
         try {
             NeoForge.EVENT_BUS.post(new RegisterEconomyExtensionsEvent(extensions));
-        } catch (RuntimeException e) {
-            // A mod's mistake (a repeated id) must not stop the server; what was registered before it stays.
-            LOGGER.error("A mod failed while registering economy extensions", e);
+        } catch (Throwable t) {
+            // A mod's bug must not stop the server. What was registered stays; the listeners after
+            // the one that threw never ran (NeoForge's bus stops there). Bad ids don't throw: Extensions logs them.
+            ApiEvents.rethrowIfFatal(t);
+            LOGGER.error("A mod failed while registering economy extensions; mods whose listeners come after it registered nothing", t);
         }
         extensions.freeze();
         Extensions.use(extensions);

@@ -11,6 +11,7 @@ import com.zerog.neoessentials.chat.IgnoreManager;
 import com.zerog.neoessentials.economy.events.EconomyTransactionEvent;
 import com.zerog.neoessentials.money.Amounts;
 import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -111,7 +112,8 @@ final class PayCommands {
         if (receiving != null) {
             receiving.sendSystemMessage(MessageUtil.info("commands.neoessentials.pay.received_fee", netText, sender.getGameProfile().getName(), feeText, symbol));
         }
-        NeoForge.EVENT_BUS.post(new EconomyTransactionEvent(EconomyTransactionEvent.Type.PAY, sender.getUUID(), recipient.uuid(),
+        // After the fact: a listener that throws is logged, the payment stands.
+        ApiEvents.after(NeoForge.EVENT_BUS, new EconomyTransactionEvent(EconomyTransactionEvent.Type.PAY, sender.getUUID(), recipient.uuid(),
             economy.amount(net), MessageUtil.localize("commands.neoessentials.transaction.pay_description", feeText)));
         return 1;
     }

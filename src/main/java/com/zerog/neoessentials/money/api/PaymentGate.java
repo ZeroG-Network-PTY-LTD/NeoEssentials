@@ -8,6 +8,7 @@ import com.zerog.neoessentials.bank.AccountId;
 import com.zerog.neoessentials.bank.Bank;
 import com.zerog.neoessentials.bank.BankListener;
 import com.zerog.neoessentials.bank.Currency;
+import com.zerog.neoessentials.bank.Holding;
 import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.bank.PaymentResult.Reason;
@@ -20,13 +21,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 
 /**
  * The way every payment reaches the bank, so other mods get their say first. In order:
@@ -36,12 +36,14 @@ import java.util.function.Consumer;
  * <li>{@link PaymentAttemptEvent}, on the server thread only.</li>
  * <li>The old {@link EconomyDepositEvent} and {@link EconomyWithdrawEvent} per player, on the
  * calling thread, as before.</li>
- * <li>Open missing accounts, if asked.</li>
- * <li>The bank.</li>
+ * <li>The bank, which opens missing holdings (see {@link #openings}) only if the payment then
+ * goes through.</li>
  * <li>On the server thread: {@link AfterEvents#drain}, so listeners hear of the transaction before
  * the caller moves goods.</li>
  * </ol>
- * A cancel at 2 or 3 changes nothing and is written to the refused records with the message.
+ * A cancel at 2 or 3 changes nothing and is written to the refused records with the message. A
+ * listener that throws counts as a cancel, and nothing a listener throws at 5 reaches the caller:
+ * the money has moved, so the caller must go on and hand over.
  */
 public final class PaymentGate {
     private static final Logger LOGGER = LoggerFactory.getLogger(PaymentGate.class);
@@ -52,7 +54,8 @@ public final class PaymentGate {
     private final Bank bank;
     private final IEventBus bus;
     private final BooleanSupplier onServerThread;
-    private final BiPredicate<UUID, String> ensureAccount;
+    private final Currency main;
+    private final ToLongFunction<Currency> startingUnits;
     private final Consumer<BankListener.Refusal> refusedLog;
     private final AfterEvents after;
     private final Clock clock;
@@ -60,23 +63,25 @@ public final class PaymentGate {
     private boolean asking;
 
     /**
-     * @param ensureAccount opens a player's account if missing; true if they have one afterwards
+     * @param main          the currency whose holding makes a player's account
+     * @param startingUnits what a new holding of a currency starts with
      * @param refusedLog    where a cancelled payment is recorded
      */
-    public PaymentGate(Bank bank, IEventBus bus, BooleanSupplier onServerThread, BiPredicate<UUID, String> ensureAccount,
+    public PaymentGate(Bank bank, IEventBus bus, BooleanSupplier onServerThread, Currency main, ToLongFunction<Currency> startingUnits,
                        Consumer<BankListener.Refusal> refusedLog, AfterEvents after, Clock clock) {
         this.bank = bank;
         this.bus = bus;
         this.onServerThread = onServerThread;
-        this.ensureAccount = ensureAccount;
+        this.main = main;
+        this.startingUnits = startingUnits;
         this.refusedLog = refusedLog;
         this.after = after;
         this.clock = clock;
     }
 
     /**
-     * @param openMissing open the account of each player in the payment who has none, after the
-     *                    events allowed it
+     * @param openMissing open the account of each player in the payment who has none, if the
+     *                    events allow it and the bank then makes the payment
      * @throws IllegalStateException inside a {@link PaymentAttemptEvent} listener
      */
     public Outcome pay(Payment payment, boolean openMissing) {
@@ -91,14 +96,40 @@ public final class PaymentGate {
         }
         Outcome legacy = legacyEvents(payment, currencies);
         if (legacy != null) return legacy;
-        if (openMissing) {
-            for (UUID player : players(payment)) {
-                if (!ensureAccount.test(player, payment.by())) LOGGER.warn("Could not open the account of {} for a payment", player);
+        PaymentResult result = bank.pay(payment, openings(payment, openMissing, currencies));
+        if (serverThread) tellListeners();
+        return new Outcome(result, "");
+    }
+
+    /**
+     * What the bank opens if the payment goes through, each with its currency's starting balance:
+     * a player with an account (a holding in the main currency) gets the holdings in the
+     * payment's other currencies they lack; a player without one gets the main holding and those
+     * only with {@code openMissing}, else the bank refuses with no account.
+     */
+    private Map<Holding, Long> openings(Payment payment, boolean openMissing, Map<String, Currency> currencies) {
+        Map<Holding, Long> open = new LinkedHashMap<>();
+        for (Payment.Move m : payment.moves()) {
+            for (AccountId account : List.of(m.from(), m.to())) {
+                if (account.playerUuid().isEmpty()) continue;
+                boolean hasAccount = bank.balance(account, main).isPresent();
+                if (!hasAccount && !openMissing) continue;
+                open.putIfAbsent(new Holding(account, main.id()), startingUnits.applyAsLong(main));
+                Currency currency = currencies.get(m.currency());
+                open.putIfAbsent(new Holding(account, currency.id()), startingUnits.applyAsLong(currency));
             }
         }
-        PaymentResult result = bank.pay(payment);
-        if (serverThread) after.drain();
-        return new Outcome(result, "");
+        return open;
+    }
+
+    /** The money has moved: a listener's failure must not keep the caller from handing over. */
+    private void tellListeners() {
+        try {
+            after.drain();
+        } catch (Throwable t) {
+            ApiEvents.rethrowIfFatal(t);
+            LOGGER.error("Telling listeners of a payment failed; the payment stands", t);
+        }
     }
 
     private Map<String, Currency> currencies() {
@@ -123,8 +154,9 @@ public final class PaymentGate {
         try {
             if (!bus.post(event).isCanceled()) return null;
             return event.cancelMessage().isEmpty() ? "Another mod stopped this payment." : event.cancelMessage();
-        } catch (RuntimeException e) {
-            LOGGER.error("A PaymentAttemptEvent listener failed; the payment is refused and nothing changed", e);
+        } catch (Throwable t) {
+            ApiEvents.rethrowIfFatal(t);
+            LOGGER.error("A PaymentAttemptEvent listener failed; the payment is refused and nothing changed", t);
             return "A check of another mod failed, so the payment was refused.";
         } finally {
             asking = false;
@@ -145,9 +177,16 @@ public final class PaymentGate {
                 if (c.getValue() == 0) continue;
                 BigDecimal amount = currencies.get(c.getKey()).toAmount(Math.abs(c.getValue()));
                 EconomyEvent event = c.getValue() > 0 ? new EconomyDepositEvent(player, amount) : new EconomyWithdrawEvent(player, amount);
-                if (bus.post(event).isCanceled()) {
-                    return refuse(payment, e.getKey(), "Another mod stopped this payment.");
+                boolean cancelled;
+                try {
+                    cancelled = bus.post(event).isCanceled();
+                } catch (Throwable t) {
+                    // As with PaymentAttemptEvent: nothing has changed yet, so refusing is safe.
+                    ApiEvents.rethrowIfFatal(t);
+                    LOGGER.error("A {} listener failed; the payment is refused and nothing changed", event.getClass().getSimpleName(), t);
+                    return refuse(payment, e.getKey(), "A check of another mod failed, so the payment was refused.");
                 }
+                if (cancelled) return refuse(payment, e.getKey(), "Another mod stopped this payment.");
             }
         }
         return null;
@@ -158,14 +197,5 @@ public final class PaymentGate {
         String note = payment.note().isEmpty() ? "cancelled: " + message : payment.note() + "; cancelled: " + message;
         refusedLog.accept(new BankListener.Refusal(clock.instant(), payment.reason(), payment.by(), note, payment.moves(), vetoed));
         return new Outcome(vetoed, message);
-    }
-
-    private static Set<UUID> players(Payment payment) {
-        Set<UUID> players = new LinkedHashSet<>();
-        for (Payment.Move m : payment.moves()) {
-            m.from().playerUuid().ifPresent(players::add);
-            m.to().playerUuid().ifPresent(players::add);
-        }
-        return players;
     }
 }

@@ -73,7 +73,10 @@ public final class PaymentRequest {
     public String note() { return note; }
     /** The player who caused the payment, if one did. Without one, the mod id is recorded as the cause. */
     public Optional<UUID> causedBy() { return Optional.ofNullable(causedBy); }
-    /** Whether players without an account get one (with the starting balance) before the payment. */
+    /**
+     * Whether players without an account get one (with the starting balance), and with it a
+     * holding in each currency of the payment. Opened only if the payment then goes through.
+     */
     public boolean openMissingAccounts() { return openMissingAccounts; }
 
     @Override public String toString() {
@@ -97,7 +100,12 @@ public final class PaymentRequest {
             return move(from, to, amount, null);
         }
 
-        /** @param currency a currency id, or null for the main currency */
+        /**
+         * A move in any currency of the bank. A player's holding in it is opened by their first
+         * payment in it, if they have an account.
+         *
+         * @param currency a currency id, or null for the main currency
+         */
         public Builder move(AccountRef from, AccountRef to, BigDecimal amount, String currency) {
             moves.add(new Move(Objects.requireNonNull(from), Objects.requireNonNull(to), currency, Objects.requireNonNull(amount)));
             return this;
@@ -115,7 +123,10 @@ public final class PaymentRequest {
             return this;
         }
 
-        /** Opens the account of every player in the payment who has none, before paying. */
+        /**
+         * Opens the account of every player in the payment who has none, with the starting
+         * balance, as part of making it: a refused payment opens nothing.
+         */
         public Builder openMissingAccounts() {
             openMissingAccounts = true;
             return this;

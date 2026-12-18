@@ -7,7 +7,7 @@ import org.slf4j.Logger;
 
 /**
  * The mod class. It never names a NeoEssentials class itself: everything that does is behind
- * {@link NeoEssentialsCompat}, which is only loaded when NeoEssentials is installed.
+ * {@link NeoEssentialsCompat}, which is only loaded when the economy API is installed.
  */
 @Mod(ExampleAddon.MOD_ID)
 public final class ExampleAddon {
@@ -15,10 +15,25 @@ public final class ExampleAddon {
     static final Logger LOGGER = LogUtils.getLogger();
 
     public ExampleAddon() {
-        if (ModList.get().isLoaded("neoessentials")) {
-            NeoEssentialsCompat.register();
-        } else {
+        if (!ModList.get().isLoaded("neoessentials")) {
             LOGGER.info("NeoEssentials is not installed; the example add-on does nothing.");
+        } else if (!economyApiInstalled()) {
+            LOGGER.warn("This NeoEssentials has no economy API (it is older than the API); the example add-on does nothing.");
+        } else {
+            NeoEssentialsCompat.register();
+        }
+    }
+
+    /**
+     * NeoEssentials builds from before the API have the same mod id and match the version range,
+     * so the mod id alone is not enough: calling into the API there would crash while loading.
+     */
+    private static boolean economyApiInstalled() {
+        try {
+            Class.forName("com.zerog.neoessentials.api.economy.NeoEssentialsEconomy", false, ExampleAddon.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
         }
     }
 }

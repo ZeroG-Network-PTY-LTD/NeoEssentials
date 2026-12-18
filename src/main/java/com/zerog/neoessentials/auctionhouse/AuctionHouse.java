@@ -77,8 +77,6 @@ public final class AuctionHouse {
     private final Map<Long, ItemStack> stacks = new ConcurrentHashMap<>();
     private int ticks;
     private boolean settling;
-    /** Claim tokens whose sale this server already reported to other mods, so settling doesn't report it again. */
-    private final Set<String> reportedSales = ConcurrentHashMap.newKeySet();
 
     private AuctionHouse(MinecraftServer server, LotStore store, Market market, AuctionLog log, AuctionSettings settings) {
         this.server = server;
@@ -275,7 +273,8 @@ public final class AuctionHouse {
                 Market.Change change = market.settle(lot, claim != null);
                 if (change instanceof Market.Change.Done d) {
                     boolean wasPaid = d.after().state() == Lot.State.WAITING && "bought".equals(d.after().why());
-                    if (wasPaid && reportedSales.add(lot.claim().token())) {
+                    // The one report of a sale that could not be saved when it was paid; Done means this server saved the settling.
+                    if (wasPaid) {
                         AuctionApiEvents.sold(d.after(), stack(d.after()), lot.claim().buyer(), lot.claim().buyerName(), claim.tax(),
                             claim.transaction(), ItemState.IN_BOX);
                     }
@@ -437,7 +436,7 @@ public final class AuctionHouse {
                     + " by itself, at the latest when the claim is settled from the ledger " + SETTLE_AFTER.toMinutes() + " minutes from now",
                     lot.seller(), buyer.getUUID());
                 buyer.sendSystemMessage(MessageUtil.warning("commands.neoessentials.ah.gui.paid_unsettled"));
-                reportSold(lot, stack, buyer, p.tax(), seq, ItemState.PENDING);
+                // Not reported yet: settleOldClaims reports it once, on whichever server saves the settling.
             }
             case PAID_HANDOUT_UNKNOWN -> {
                 log.write("problem", what + ": " + sellerText + " to " + buyerText + tax + tx + ", recorded in the buyer's box, but the database did not"
@@ -452,7 +451,6 @@ public final class AuctionHouse {
     }
 
     private void reportSold(Lot lot, ItemStack stack, ServerPlayer buyer, long tax, long seq, ItemState state) {
-        if (lot.claim() != null) reportedSales.add(lot.claim().token());
         AuctionApiEvents.sold(lot, stack, buyer.getUUID(), buyer.getGameProfile().getName(), tax, seq, state);
     }
 

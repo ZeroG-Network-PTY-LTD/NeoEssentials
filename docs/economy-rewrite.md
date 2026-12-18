@@ -217,6 +217,19 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   listener's message in the note.
 - The leaderboard refresh after a payment now runs after the payment on the server thread instead of
   inside it.
+- A listener of the old deposit or withdraw event that throws now refuses the payment (`CANCELLED`,
+  logged), as one of the new `PaymentAttemptEvent` does. Before, the exception went up to whoever
+  paid. Listeners that throw after a payment (new or old events) are logged and never stop the
+  feature from handing over.
+- `/sell` takes the items before paying and puts them back if the payment is refused, so a mod
+  reacting to the payment can't change which items are taken.
+- Accounts opened for a payment (`openMissingAccounts`, `PaymentRequest.give`) are opened by the
+  bank only if the payment then goes through. A player's holding in a currency other than the main
+  one opens at their first payment in it, with that currency's starting balance.
+- An auction sale whose saving failed after the payment is reported to other mods once, when it is
+  settled from the ledger, instead of at once and again at settling.
+- A bad or repeated id in `RegisterEconomyExtensionsEvent` is logged and left out instead of
+  throwing, so it can't keep other mods' registrations from running.
 - New translation keys for trades cancelled by another mod: `commands.neoessentials.shop.trade_cancelled`,
   `commands.neoessentials.ah.cancelled_by_mod`, `commands.neoessentials.crate.open_cancelled`.
 

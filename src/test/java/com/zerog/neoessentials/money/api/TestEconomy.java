@@ -49,6 +49,8 @@ final class TestEconomy implements EconomyAccess, AutoCloseable {
     final PaymentGate gate;
     final List<BankListener.Refusal> refused = new CopyOnWriteArrayList<>();
     final AtomicInteger leaderboardRefreshes = new AtomicInteger();
+    /** What new holdings start with, by currency; none unless a test says so. */
+    final Map<Currency, Long> startingUnits = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Thread serverThread;
     final ExecutorService server = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "test-server");
@@ -68,9 +70,7 @@ final class TestEconomy implements EconomyAccess, AutoCloseable {
         bank.addListener(new BankListener() {
             @Override public void refused(Refusal refusal) { refused.add(refusal); }
         });
-        gate = new PaymentGate(bank, bus, this::onServerThread,
-            (player, by) -> bank.openAccount(AccountId.player(player), COINS, 0, by).ok() || bank.balance(AccountId.player(player), COINS).isPresent(),
-            refused::add, after, Clock.systemUTC());
+        gate = new PaymentGate(bank, bus, this::onServerThread, COINS, c -> startingUnits.getOrDefault(c, 0L), refused::add, after, Clock.systemUTC());
     }
 
     /** Opens accounts for Alice ($100.00) and Bob ($0.00): transactions 1 and 2. */

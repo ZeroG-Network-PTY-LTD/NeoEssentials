@@ -18,7 +18,21 @@
  *     side = "BOTH"
  * }</pre>
  * Keep every use of this package in one class of your own and only touch that class after
- * {@code ModList.get().isLoaded("neoessentials")}, so the JVM never loads it without NeoEssentials.
+ * checking that the API is there. {@code ModList.get().isLoaded("neoessentials")} alone is not
+ * enough: NeoEssentials builds from before this API match that version range too and don't have
+ * it. Check the class as well, from a class that never names an API type:
+ * <pre>{@code
+ * static boolean apiInstalled() {
+ *     if (!ModList.get().isLoaded("neoessentials")) return false;
+ *     try {
+ *         Class.forName("com.zerog.neoessentials.api.economy.NeoEssentialsEconomy", false,
+ *             MyMod.class.getClassLoader());
+ *         return true;
+ *     } catch (ClassNotFoundException e) {
+ *         return false;
+ *     }
+ * }
+ * }</pre>
  * Check {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#isAtLeast(int, int)} before
  * using anything added after 1.0.
  *
@@ -65,10 +79,10 @@
  * <thead><tr><th>Old</th><th>New</th></tr></thead>
  * <tbody>
  * <tr><td>{@code EconomyAPI.getBalance(uuid)}, {@code EconomyService.getBalance}</td><td>{@code api().balance(uuid)}</td></tr>
- * <tr><td>{@code EconomyAPI.addBalance}, {@code EconomyService.deposit}</td><td>{@code payNow(PaymentRequest.give(...))}</td></tr>
- * <tr><td>{@code EconomyAPI.removeBalance}, {@code EconomyService.withdraw}</td><td>{@code payNow(PaymentRequest.charge(...))}</td></tr>
- * <tr><td>{@code EconomyAPI.pay}, {@code EconomyService.transfer}</td><td>{@code payNow(PaymentRequest.transfer(...))}</td></tr>
- * <tr><td>{@code EconomyAPI.getTransactions}</td><td>{@code history(uuid, limit)}</td></tr>
+ * <tr><td>{@code EconomyAPI.deposit}, {@code EconomyService.deposit}</td><td>{@code payNow(PaymentRequest.give(...))}</td></tr>
+ * <tr><td>{@code EconomyAPI.withdraw}, {@code EconomyService.withdraw}</td><td>{@code payNow(PaymentRequest.charge(...))}</td></tr>
+ * <tr><td>{@code EconomyAPI.payPlayer}</td><td>{@code payNow(PaymentRequest.transfer(...))}, or the builder with a move to {@code AccountRef.tax()} for a tax</td></tr>
+ * <tr><td>{@code EconomyAPI.getTransactionHistory}</td><td>{@code history(uuid, limit)}</td></tr>
  * <tr><td>{@code EconomyAPI.setBalance}, {@code EconomyService.setBalance}, {@code resetBalance}, {@code deleteAccount}</td><td>none: features don't set balances</td></tr>
  * <tr><td>{@code EconomyDepositEvent}, {@code EconomyWithdrawEvent}</td><td>{@code PaymentAttemptEvent}</td></tr>
  * <tr><td>{@code EconomyTransactionEvent}</td><td>{@code TransactionCommittedEvent} with reason {@code neoessentials:pay}</td></tr>

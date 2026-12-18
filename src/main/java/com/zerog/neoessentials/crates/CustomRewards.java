@@ -7,6 +7,7 @@ import com.zerog.neoessentials.api.economy.crate.GiveResult;
 import com.zerog.neoessentials.api.economy.crate.RewardContext;
 import com.zerog.neoessentials.crates.CrateDefinition.Reward;
 import com.zerog.neoessentials.crates.CrateState.Pending;
+import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.money.api.Extensions;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
@@ -51,8 +52,9 @@ final class CustomRewards {
                 if (type.isEmpty()) return "reward " + reward.id() + ": unknown reward type " + typeId + "; is the mod installed?";
                 try {
                     type.get().validate(part.deepCopy());
-                } catch (RuntimeException e) {
-                    return "reward " + reward.id() + ", " + typeId + ": " + e.getMessage();
+                } catch (Throwable t) {
+                    ApiEvents.rethrowIfFatal(t);
+                    return "reward " + reward.id() + ", " + typeId + ": " + t.getMessage();
                 }
             }
         }
@@ -65,7 +67,8 @@ final class CustomRewards {
         try {
             String text = Extensions.current().crateRewardType(typeId).map(t -> t.describe(part.deepCopy())).orElse("");
             return text == null || text.isBlank() ? typeId : typeId + " (" + text + ")";
-        } catch (RuntimeException e) {
+        } catch (Throwable t) {
+            ApiEvents.rethrowIfFatal(t);
             return typeId;
         }
     }
@@ -84,9 +87,11 @@ final class CustomRewards {
         GiveResult result;
         try {
             result = type.get().give(player, part.deepCopy(), new RewardContext(p.id(), p.crate(), p.rewardId(), late));
-        } catch (RuntimeException e) {
-            LOGGER.error("Crate reward type {} failed for reward #{}", typeId, p.id(), e);
-            result = new GiveResult.Failed(String.valueOf(e));
+        } catch (Throwable t) {
+            // Also errors such as a missing class: the rest of the reward must still be handed over.
+            ApiEvents.rethrowIfFatal(t);
+            LOGGER.error("Crate reward type {} failed for reward #{}", typeId, p.id(), t);
+            result = new GiveResult.Failed(String.valueOf(t));
         }
         if (result instanceof GiveResult.Given g) return "custom " + typeId + ": " + g.what();
         if (result instanceof GiveResult.Later l) return owe(book, p, part, typeId, l.why());

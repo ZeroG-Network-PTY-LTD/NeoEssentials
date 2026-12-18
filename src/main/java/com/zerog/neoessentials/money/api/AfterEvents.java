@@ -60,8 +60,9 @@ public final class AfterEvents implements BankListener {
             if (any) {
                 try {
                     changed.run();
-                } catch (RuntimeException e) {
-                    LOGGER.debug("Could not run the follow-up of committed transactions", e);
+                } catch (Throwable t) {
+                    ApiEvents.rethrowIfFatal(t);
+                    LOGGER.debug("Could not run the follow-up of committed transactions", t);
                 }
             }
         } finally {
@@ -73,8 +74,9 @@ public final class AfterEvents implements BankListener {
         TransactionRecord record;
         try {
             record = convert.apply(item.transaction());
-        } catch (RuntimeException e) {
-            LOGGER.error("Could not describe transaction #{} for the API", item.transaction().seq(), e);
+        } catch (Throwable t) {
+            ApiEvents.rethrowIfFatal(t);
+            LOGGER.error("Could not describe transaction #{} for the API", item.transaction().seq(), t);
             return;
         }
         ApiEvents.after(bus, new TransactionCommittedEvent(record,

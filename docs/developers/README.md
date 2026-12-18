@@ -182,10 +182,10 @@ public final class NeoEssentialsCompat {
 may keep it in a field.
 
 The economy can be off: turned off in the config, a broken `bank.json`, or the server is starting
-or stopping. Then reads return empty, payments are refused with `ECONOMY_OFF`, and futures fail
-with `EconomyUnavailableException`. `isAvailable()` tells you right now, and
-`unavailableReason()` says why. `EconomyStateEvent.Started` and `.Stopping` tell you when it
-changes.
+or stopping. Then reads return empty, payments are refused with `ECONOMY_OFF` (also the future of
+`pay`), and the futures of `history` and `transaction` fail with `EconomyUnavailableException`.
+`isAvailable()` tells you right now, and `unavailableReason()` says why.
+`EconomyStateEvent.Started` and `.Stopping` tell you when it changes.
 
 ## The server-thread rule
 

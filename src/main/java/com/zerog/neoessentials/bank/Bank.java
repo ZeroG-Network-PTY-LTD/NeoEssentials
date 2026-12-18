@@ -139,7 +139,19 @@ public final class Bank implements AutoCloseable {
     }
 
     public synchronized PaymentResult pay(Payment payment) {
-        PaymentResult result = tryPay(payment);
+        return pay(payment, Map.of());
+    }
+
+    /**
+     * Makes a payment, first opening each holding of {@code openIfMissing} that doesn't exist yet
+     * with its opening units, as an {@code account.open} transaction like {@link #openAccount}.
+     * The payment is checked as if those holdings were open before anything is written, all under
+     * the lock, so a refused payment opens nothing. Only the storage failing between an opening
+     * and the payment, or another server sharing the ledger spending the payer's money in that
+     * moment, can leave an opening behind.
+     */
+    public synchronized PaymentResult pay(Payment payment, Map<Holding, Long> openIfMissing) {
+        PaymentResult result = tryPay(payment, openIfMissing);
         if (result instanceof Rejected why) {
             BankListener.Refusal refusal = new BankListener.Refusal(clock.instant(), payment.reason, payment.by, payment.note, payment.moves, why);
             tell(l -> l.refused(refusal));
@@ -147,7 +159,7 @@ public final class Bank implements AutoCloseable {
         return result;
     }
 
-    private PaymentResult tryPay(Payment payment) {
+    private PaymentResult tryPay(Payment payment, Map<Holding, Long> openIfMissing) {
         if (payment.moves.isEmpty()) return new Rejected(Reason.INVALID_PAYMENT, null);
         Map<Holding, Long> changes = new LinkedHashMap<>();
         try {
@@ -160,7 +172,45 @@ public final class Bank implements AutoCloseable {
         } catch (ArithmeticException overflow) {
             return new Rejected(Reason.INVALID_PAYMENT, null);
         }
+        for (Map.Entry<Holding, Long> o : openIfMissing.entrySet()) {
+            if (!currencies.containsKey(o.getKey().currency())) return new Rejected(Reason.UNKNOWN_CURRENCY, null);
+            if (o.getValue() < 0 || o.getKey().account().isSystem()) return new Rejected(Reason.INVALID_PAYMENT, o.getKey().account());
+        }
+        Map<Holding, Long> toOpen = missing(openIfMissing);
+        if (!toOpen.isEmpty()) {
+            Rejected problem = check(changes, toOpen);
+            // Another server may have just paid or opened one of them; don't refuse on old news.
+            if (problem != null && ledger.shared() && catchUpQuietly()) {
+                toOpen = missing(openIfMissing);
+                problem = check(changes, toOpen);
+            }
+            if (problem != null) return problem;
+            Rejected notOpened = open(toOpen, payment.by);
+            if (notOpened != null) return notOpened;
+        }
         return commit(() -> check(changes), payment.reason, payment.by, payment.note, 0, changes);
+    }
+
+    private Map<Holding, Long> missing(Map<Holding, Long> holdings) {
+        Map<Holding, Long> missing = new LinkedHashMap<>();
+        holdings.forEach((holding, units) -> {
+            if (!balances.containsKey(holding)) missing.put(holding, units);
+        });
+        return missing;
+    }
+
+    /** @return null once every holding is open, else why the payment can't go on */
+    private Rejected open(Map<Holding, Long> toOpen, String by) {
+        for (Map.Entry<Holding, Long> o : toOpen.entrySet()) {
+            Holding holding = o.getKey();
+            PaymentResult opened = commit(() -> balances.containsKey(holding) ? new Rejected(Reason.ACCOUNT_EXISTS, holding.account()) : null,
+                "account.open", by, "", 0, opening(Map.of(holding, o.getValue())));
+            // The payment was not made either way; the bank pauses until the doubt is settled.
+            if (opened instanceof Unconfirmed) return new Rejected(Reason.STORAGE_FAILED, holding.account());
+            // ACCOUNT_EXISTS: another server opened it first, which is just as good.
+            if (opened instanceof Rejected no && no.why() != Reason.ACCOUNT_EXISTS) return no;
+        }
+        return null;
     }
 
     /**
@@ -221,11 +271,17 @@ public final class Bank implements AutoCloseable {
     }
 
     private Rejected check(Map<Holding, Long> changes) {
+        return check(changes, Map.of());
+    }
+
+    /** @param assumed balances of holdings that don't exist yet, checked as if they did */
+    private Rejected check(Map<Holding, Long> changes, Map<Holding, Long> assumed) {
         for (Map.Entry<Holding, Long> e : changes.entrySet()) {
             Holding holding = e.getKey();
             AccountId account = holding.account();
             long change = e.getValue();
             Long current = balances.get(holding);
+            if (current == null) current = assumed.get(holding);
             if (current == null && !account.isSystem()) return new Rejected(Reason.NO_ACCOUNT, account);
             long after;
             try {

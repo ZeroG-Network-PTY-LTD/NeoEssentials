@@ -9,8 +9,12 @@ There are two kinds:
 - **Before-events** can be cancelled. If one is cancelled, nothing has changed: no money moved, no
   item moved, no key was spent. A listener that throws counts as a cancel.
 - **After-events** tell you what happened. They can't be cancelled and can't undo anything. A
-  listener that throws is logged, and the change stands. To make up for something, make a new
-  payment the other way.
+  listener that throws is logged, the change stands and the feature still hands over its goods.
+  To make up for something, make a new payment the other way.
+
+NeoForge's bus stops posting an event at a listener that throws (an exception or an error such as
+`NoClassDefFoundError`): the listeners after it don't get that one event. That is how every
+NeoForge event works. So catch your own exceptions, or another mod's listener misses the event.
 
 Package names below are short for `com.zerog.neoessentials.api.economy.*`.
 
@@ -115,7 +119,8 @@ transactions of other servers sharing the database. Not for the one-time import 
 When it fires:
 
 - For a payment made on the server thread: right after the payment, before the feature that paid
-  hands over its goods. Keep your listener quick.
+  hands over its goods. Keep your listener quick, and don't move the goods of that trade (such as
+  the items being sold); the feature takes or hands them over itself.
 - For anything else (payments from other threads, other servers): at the start of the next server
   tick.
 - What is still waiting when the economy stops is posted before it closes.
@@ -195,13 +200,16 @@ one), `seller()`, `sellerName()`, `item()`, `itemId()`, `count()`, `price()`, `c
 
 - `Listing` has `seller()`, the player. `Buying` has `buyer()`, the player.
 - `Sold` has `buyer()` (a UUID), `buyerName()`, `tax()`, `transaction()` and `itemState()`:
-  `HANDED_OVER` (in the buyer's inventory), `IN_BOX` (in the buyer's collection box, `/ah expired`)
-  or `PENDING` (paid, but the sale could not be saved yet; it reaches the box by itself).
+  `HANDED_OVER` (in the buyer's inventory) or `IN_BOX` (in the buyer's collection box,
+  `/ah expired`).
 - `Cancelled` has `toBox()`: true if the item went to the seller's collection box because the
   inventory was full.
 
-After a crash the same sale may be reported again. Tell them apart by `lot().lotId()` and
-`transaction()`.
+`Sold` fires at most once per sale. A sale whose saving failed right after the payment is reported
+when it is settled from the bank's ledger, about ten minutes later, as `IN_BOX`. Rare storage
+failures (a crash right after saving, a database that saved without answering) can leave a sale
+unreported. For a count you can rely on, use `TransactionCommittedEvent` with reason
+`neoessentials:auction.buy`.
 
 With servers sharing a MySQL database, each auction event fires only on the server whose change
 was saved, so once across the servers.

@@ -9,7 +9,7 @@ NeoEssentials repository.
 
 | File | What |
 | --- | --- |
-| `ExampleAddon` | The mod class. Without NeoEssentials it logs one line and does nothing. |
+| `ExampleAddon` | The mod class. It checks the mod id and then the API class itself: NeoEssentials builds from before the API (such as 1.0.9) have the same mod id but no API. Without the API it logs one line and does nothing. |
 | `NeoEssentialsCompat` | The only entry to API code, so the API classes are never loaded without NeoEssentials. Registers everything below. |
 | `ExamplePayCommand` | `/examplepay <payer> <payee> <amount> [note]` (op level 2): one payment with two moves, the amount to the payee and a 5% fee to the server, with the reason `neoessentials_example:command.transfer`. |
 | `PaymentListeners` | Logs every committed transaction (`TransactionCommittedEvent`), and cancels any payment whose note contains `blocked-by-example` (`PaymentAttemptEvent`). |

@@ -22,8 +22,16 @@ import java.util.concurrent.CompletableFuture;
  * <li>{@link #history} and {@link #transaction} read storage on a NeoEssentials thread and complete
  * there; use {@code thenAcceptAsync(x, server)} to come back to the server thread.</li>
  * </ul>
- * Futures fail with {@link EconomyUnavailableException} while the economy is off or once it
- * stops. Storage errors fail them with the {@link java.io.IOException} as the cause.
+ * While the economy is off, or once it stops, payments are refused with
+ * {@link Refusal#ECONOMY_OFF} (the future of {@link #pay} completes normally with that), and the
+ * futures of {@link #history} and {@link #transaction} fail with
+ * {@link EconomyUnavailableException}. Storage errors fail those with the
+ * {@link java.io.IOException} as the cause.
+ *
+ * <h2>Currencies</h2>
+ * A player's account is their holding in the main currency. Their holding in another currency
+ * is opened, with that currency's starting balance from {@code bank.json}, by their first payment
+ * in it; until then {@link #balance(AccountRef, String)} is empty for it.
  */
 public interface EconomyApi {
     /** Whether the economy runs right now. This is the truth at any moment. */
@@ -44,7 +52,10 @@ public interface EconomyApi {
      */
     Optional<BigDecimal> balance(UUID player);
 
-    /** Any account's balance in a currency. Empty when there is no such account, currency or economy. */
+    /**
+     * Any account's balance in a currency. Empty when there is no such account, currency or
+     * economy, and for a player's currency other than the main one before their first payment in it.
+     */
     Optional<BigDecimal> balance(AccountRef account, String currencyId);
 
     /** Whether a player accepts payments from other players ({@code /paytoggle}). False while the economy is off. */
@@ -54,7 +65,9 @@ public interface EconomyApi {
     String format(BigDecimal amount);
 
     /**
-     * Makes a payment now. Every move in it happens, or none does.
+     * Makes a payment now. Every move in it happens, or none does. Other mods' listeners never
+     * make it throw: one that throws before the payment refuses it with {@link Refusal#CANCELLED},
+     * one that throws after it is logged.
      *
      * @throws IllegalStateException off the server thread, or inside a
      *         {@link com.zerog.neoessentials.api.economy.event.PaymentAttemptEvent} listener
@@ -69,8 +82,8 @@ public interface EconomyApi {
 
     /**
      * What {@code /sell} would pay this seller for the whole stack, after the seller's sell
-     * multiplier, rounded down to whole units of the main currency. Empty if the item has no price
-     * or the economy is off.
+     * multiplier, rounded down to the main currency's decimals (so {@code 7.25} stays {@code 7.25}
+     * with two decimals). Empty if the item has no price or the economy is off.
      *
      * @throws IllegalStateException off the server thread
      */

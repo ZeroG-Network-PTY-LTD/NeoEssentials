@@ -15,7 +15,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,7 +22,8 @@ import java.util.regex.Pattern;
 
 /**
  * What mods registered in {@link RegisterEconomyExtensionsEvent} for one server start: crate
- * reward types and item price sources. Frozen when the event ends.
+ * reward types and item price sources. Frozen when the event ends. A bad or repeated id is logged
+ * and left out.
  */
 public final class Extensions implements RegisterEconomyExtensionsEvent.Registrar {
     private static final Logger LOGGER = LoggerFactory.getLogger(Extensions.class);
@@ -49,23 +49,38 @@ public final class Extensions implements RegisterEconomyExtensionsEvent.Registra
     }
 
     @Override public synchronized void registerCrateRewardType(String id, CrateRewardType type) {
-        check(id);
-        Objects.requireNonNull(type);
-        if (rewardTypes.containsKey(id)) throw new IllegalArgumentException("Crate reward type " + id + " is already registered");
+        if (!usable(id, type, "crate reward type")) return;
+        if (rewardTypes.containsKey(id)) {
+            skip(id, "crate reward type", "it is already registered");
+            return;
+        }
         rewardTypes.put(id, type);
     }
 
     @Override public synchronized void registerPriceSource(String id, int priority, ItemPriceSource source) {
-        check(id);
-        Objects.requireNonNull(source);
-        if (!priceIds.add(id)) throw new IllegalArgumentException("Price source " + id + " is already registered");
+        if (!usable(id, source, "price source")) return;
+        if (!priceIds.add(id)) {
+            skip(id, "price source", "it is already registered");
+            return;
+        }
         sources.add(new Source(id, priority, sources.size(), source));
     }
 
-    private void check(String id) {
+    /**
+     * A bad registration is logged and left out, not thrown: an exception would stop the event at
+     * this listener, and the mods whose listeners come later would register nothing.
+     */
+    private boolean usable(String id, Object what, String kind) {
         if (frozen) throw new IllegalStateException("Register economy extensions during RegisterEconomyExtensionsEvent only");
-        if (id == null || !ID.matcher(id).matches()) throw new IllegalArgumentException("An id must look like modid:name: " + id);
-        if (id.startsWith(PaymentReason.NEOESSENTIALS + ":")) throw new IllegalArgumentException("The namespace neoessentials is reserved: " + id);
+        if (id == null || !ID.matcher(id).matches()) return skip(id, kind, "an id must look like modid:name, in lowercase");
+        if (id.startsWith(PaymentReason.NEOESSENTIALS + ":")) return skip(id, kind, "the namespace neoessentials is reserved");
+        if (what == null) return skip(id, kind, "it is null");
+        return true;
+    }
+
+    private static boolean skip(String id, String kind, String why) {
+        LOGGER.error("The {} {} is left out: {}", kind, id, why, new IllegalArgumentException("registered here"));
+        return false;
     }
 
     /** Ends registration. */
@@ -93,8 +108,9 @@ public final class Extensions implements RegisterEconomyExtensionsEvent.Registra
             Optional<BigDecimal> price;
             try {
                 price = s.source().price(one, seller);
-            } catch (RuntimeException e) {
-                LOGGER.error("Price source {} failed, asking the next one", s.id(), e);
+            } catch (Throwable t) {
+                ApiEvents.rethrowIfFatal(t);
+                LOGGER.error("Price source {} failed, asking the next one", s.id(), t);
                 continue;
             }
             if (price != null && price.isPresent() && price.get().signum() > 0) return price;

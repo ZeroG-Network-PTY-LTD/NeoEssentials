@@ -10,7 +10,9 @@ import net.neoforged.bus.api.Event;
  * each time. Registering after the event has ended throws {@link IllegalStateException}.
  *
  * <p>Ids are {@code modid:name}, lowercase. The namespace {@code neoessentials} is reserved, and
- * an id can be registered once.
+ * an id can be registered once. A bad, reserved or repeated id is logged as an error and left
+ * out; it does not throw, so other mods' listeners still run. Don't throw from your listener
+ * either: NeoForge's bus would skip every listener after yours.
  */
 public class RegisterEconomyExtensionsEvent extends Event {
     /** Where registrations go. Implemented by NeoEssentials; mods don't use it. */
@@ -28,9 +30,7 @@ public class RegisterEconomyExtensionsEvent extends Event {
 
     /**
      * A reward type that crates.json can use as {@code {"type": "<id>", ...}} in a reward's
-     * {@code "custom"} list.
-     *
-     * @throws IllegalArgumentException for a bad, reserved or repeated id
+     * {@code "custom"} list. A bad, reserved or repeated id is logged and left out.
      */
     public void registerCrateRewardType(String id, CrateRewardType type) {
         registrar.registerCrateRewardType(id, type);
@@ -40,8 +40,7 @@ public class RegisterEconomyExtensionsEvent extends Event {
      * A price source for {@code /sell} and {@code /worth}.
      *
      * @param priority higher is asked first; the {@code /setworth} table has 0 and answers before
-     *                 other sources with 0
-     * @throws IllegalArgumentException for a bad, reserved or repeated id
+     *                 other sources with 0. A bad, reserved or repeated id is logged and left out.
      */
     public void registerPriceSource(String id, int priority, ItemPriceSource source) {
         registrar.registerPriceSource(id, priority, source);

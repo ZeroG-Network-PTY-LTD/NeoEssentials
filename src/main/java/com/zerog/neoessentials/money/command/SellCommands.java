@@ -34,10 +34,11 @@ import java.util.Optional;
 /**
  * {@code /sell}, {@code /worth} and {@code /setworth}. The server buys items at their price times
  * the seller's multiplier. Prices come from {@link ItemPricing}: other mods' price sources and the
- * {@code /setworth} table, which is all {@code /setworth} edits. Selling is check, pay, then take the items, all in one server tick:
- * the items are only taken once the payment is final, and nothing else can touch the inventory
- * between the check and the taking. The player's file is saved right after, so a crash can't give
- * the items back while the payment stays in the ledger.
+ * {@code /setworth} table, which is all {@code /setworth} edits. Selling is check, take the items,
+ * pay, all in one server tick; if the payment is not final the items go back. Taking first matters:
+ * other mods' listeners run during the payment ({@code TransactionCommittedEvent}) and may move
+ * items, so the slots checked are only right until then. The player's file is saved right after,
+ * so a crash can't give the items back while the payment stays in the ledger.
  */
 final class SellCommands {
     private SellCommands() {}
@@ -228,8 +229,8 @@ final class SellCommands {
     }
 
     /**
-     * Pays, then takes the items. If the payment is not final (refused, or unconfirmed by the
-     * database), no item is taken.
+     * Takes the items, then pays. If the payment is not final (refused, or unconfirmed by the
+     * database), the items go back.
      */
     private static boolean complete(CommandSourceStack source, Economy economy, ServerPlayer player, Sale sale) {
         // Items worth less than one unit in total are not taken for nothing.
@@ -237,16 +238,36 @@ final class SellCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.sell.nothing_to_sell"));
             return false;
         }
-        PaymentResult result = economy.payOut(player.getUUID(), sale.units(), "sell", player.getUUID().toString(), sale.what());
+        Inventory inv = player.getInventory();
+        Map<Integer, ItemStack> taken = new LinkedHashMap<>();
+        sale.slots().forEach((slot, n) -> taken.put(slot, inv.removeItem(slot, n)));
+        PaymentResult result;
+        try {
+            result = economy.payOut(player.getUUID(), sale.units(), "sell", player.getUUID().toString(), sale.what());
+        } catch (RuntimeException | Error e) {
+            putBack(inv, taken);
+            throw e;
+        }
         if (!result.ok()) {
+            putBack(inv, taken);
             Talk.notDone(source, economy, result, "commands.neoessentials.economy.storage_failed");
             return false;
         }
-        Inventory inv = player.getInventory();
-        sale.slots().forEach((slot, n) -> inv.getItem(slot).shrink(n));
         inv.setChanged();
         SaveNow.player(player);
         return true;
+    }
+
+    /** Back where each part came from; if that slot holds something else now, anywhere, or dropped if full. */
+    private static void putBack(Inventory inv, Map<Integer, ItemStack> taken) {
+        taken.forEach((slot, part) -> {
+            ItemStack there = inv.getItem(slot);
+            if (there.isEmpty()) inv.setItem(slot, part);
+            else if (ItemStack.isSameItemSameComponents(there, part) && there.getCount() + part.getCount() <= there.getMaxStackSize()) {
+                there.grow(part.getCount());
+            } else inv.placeItemBackInInventory(part);
+        });
+        inv.setChanged();
     }
 
     // Prices

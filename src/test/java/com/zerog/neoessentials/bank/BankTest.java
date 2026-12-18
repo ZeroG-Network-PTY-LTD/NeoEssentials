@@ -122,6 +122,34 @@ class BankTest {
         }
     }
 
+    @Test void aRefusedPaymentOpensNoneOfItsAccounts() throws IOException {
+        try (Bank bank = withAliceAndBob(open())) {
+            AccountId carol = AccountId.player(new UUID(0, 3));
+            long seq = bank.lastSeq();
+            // Carol would start with 100 and get 999,950: above the maximum of 1,000,000.
+            rejected(Reason.ABOVE_MAXIMUM, carol, bank.pay(Payment.of("gift", "t").move(AccountId.SERVER, carol, COINS, 999_950),
+                Map.of(new Holding(carol, COINS.id()), 100L)));
+            assertEquals(seq, bank.lastSeq(), "nothing written");
+            assertTrue(bank.balance(carol, COINS).isEmpty(), "no account opened");
+            // Bob has 0, so he can't pay Carol 1 even though Carol's account could be opened.
+            rejected(Reason.INSUFFICIENT_FUNDS, BOB, bank.pay(pay(BOB, carol, 1), Map.of(new Holding(carol, COINS.id()), 100L)));
+            assertEquals(seq, bank.lastSeq());
+            assertTrue(bank.balance(carol, COINS).isEmpty());
+        }
+    }
+
+    @Test void holdingsToOpenAreOpenedFirstWhenThePaymentGoesThrough() throws IOException {
+        try (Bank bank = withAliceAndBob(open())) {
+            long seq = bank.lastSeq();
+            PaymentResult paid = bank.pay(Payment.of("gift", "t").move(AccountId.SERVER, ALICE, GEMS, 5),
+                Map.of(new Holding(ALICE, GEMS.id()), 3L, new Holding(ALICE, COINS.id()), 777L));
+            assertTrue(paid.ok(), paid.toString());
+            assertEquals(seq + 2, bank.lastSeq(), "one opening, then the payment; the existing coins holding is left alone");
+            assertEquals(8, bank.balance(ALICE, GEMS).orElseThrow());
+            assertEquals(10_000, balance(bank, ALICE));
+        }
+    }
+
     @Test void loweringTheMaximumDoesNotTrapMoney() throws IOException {
         withAliceAndBob(open()).close();
         try (Bank bank = new Bank(new FileLedger(dir), AccountRules.between(0, 100), List.of(COINS), Clock.systemUTC())) {

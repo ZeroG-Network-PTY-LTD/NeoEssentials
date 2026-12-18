@@ -16,12 +16,13 @@ Both are registered in `RegisterEconomyExtensionsEvent`, on `NeoForge.EVENT_BUS`
   lowercase letters, digits or `_`. The name may use lowercase letters, digits, `_`, `.`, `/` and
   `-`.
 - The namespace `neoessentials` is reserved.
-- Each id can be registered once per start. A bad, reserved or repeated id throws
-  `IllegalArgumentException`.
+- Each id can be registered once per start. A bad, reserved or repeated id is logged as an error
+  and left out. It doesn't throw, so the rest of your listener and other mods' listeners still run.
 
-If a listener throws, the server still starts and the error is in the log. What was registered
-before the exception stays. Everything after it is missing, also other mods' registrations whose
-listeners had not run yet. So don't let a repeated id or a bad config throw out of your listener.
+If a listener throws on its own (a bug, a bad config), the server still starts and the error is in
+the log. What was registered before the exception stays. Everything after it is missing, also
+other mods' registrations whose listeners had not run yet, because NeoForge's bus stops posting at
+the listener that threw. So catch your own exceptions in your listener.
 
 ```java
 package com.example.mymod;
