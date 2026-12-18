@@ -144,6 +144,14 @@ neoForge {
             programArguments.addAll '--username', 'TesterPlayer', '--uuid', '00000000-0000-0000-0000-00000000a002'
         }
 
+        // The owner's own client for testing the economy rewrite: joins the test server in run/
+        // straight away as MrWhiteFlamesYT (offline UUID, the one in run/ops.json and the old data).
+        clientOwner {
+            client()
+            gameDirectory = project.file('run-clientOwner')
+            programArguments.addAll '--username', 'MrWhiteFlamesYT', '--uuid', '165050d9-86e2-3846-9415-a9ba682ff149', '--quickPlayMultiplayer', 'localhost:25667'
+        }
+
         server {
             server()
             programArgument '--nogui'
