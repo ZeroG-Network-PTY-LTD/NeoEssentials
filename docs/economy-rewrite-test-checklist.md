@@ -166,6 +166,8 @@ The server was started for the first time with a copy of your dev server's data.
       > Checked by you: you checked it.
 - [x] `/npcshop create` makes a new NPC shop; `/npcshop delete` removes it.
       > Checked by you: you created and removed shops.
+      > Command items: a plain `rtp` run as the console charged and did nothing; fixed 2026-12-20
+      > (runs for the buyer, refunds if no command works). You confirmed the RTP grass block works.
 
 ## 7. Auction house
 
