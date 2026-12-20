@@ -54,6 +54,14 @@ server, then taken to the live branches.
   Users page (`roleSource: "manual"`); pinned roles are not recomputed. The default `admin` account
   (no `mcUuid`) keeps working with its password.
 - `mcUsername` is updated at every Minecraft login (name changes).
+- Authorization always follows the account as it is now: a changed role applies to open sessions at
+  their next request, and a disabled account (or one whose player lost access) ends its sessions.
+- Upgrading: accounts saved before `roleSource` existed are treated as `manual` (their role was
+  chosen by an admin or the old code) and this is saved once. Accounts the old Minecraft auto-login
+  made (email `<uuid>@minecraft`) get their `mcUuid` from that email and keep following permissions.
+  Old Discord accounts (`<discordId>@discord.link`) are taken over by the player whose Minecraft
+  account is linked to exactly that Discord id. Such placeholder-email accounts count as having no
+  password, except when an admin had issued a temporary password for them.
 
 ## In-game commands
 
@@ -84,9 +92,18 @@ Two kinds of caller:
 | POST `/api/auth/confirm/start` | `{ "minecraftName" }` | `{ requestId, matchCode, expiresIn }` (120 s). 404 `not_online` if that player is not on the server. 429 when rate-limited. |
 | GET `/api/auth/confirm/status` | `?requestId=` | `{ status: "pending" \| "denied" \| "expired" }`, or on `confirmed` the same body as `link/redeem` (browser: session + cookie; server: identity). The confirmed answer is given once; later calls say `expired`. |
 | POST `/api/auth/login` | `{ username, password }` | Unchanged shape. `username` may be the Minecraft name. Refused for accounts without a password, and without dashboard access. |
-| POST `/api/auth/password` | session; `{ currentPassword?, newPassword }` | Sets or changes the password. `currentPassword` is required only when the account already has one. Min 8 characters. Answers `{ identity }`. Accepts the session as Bearer or cookie. |
-| DELETE `/api/auth/password` | session; `{ currentPassword }` | Removes the password (back to Minecraft-only login). |
+| POST `/api/auth/password` | session; `{ currentPassword?, newPassword }` | Sets or changes the password. `currentPassword` is required only when the account already has one. Min 8 characters. Answers `{ identity }`. The session must be sent as `Authorization: Bearer` (the cookie alone is refused, against cross-site requests) and the request must be `application/json` (else 415). The account's other sessions end. |
+| DELETE `/api/auth/password` | session; `{ currentPassword }` | Removes the password (back to Minecraft-only login). 409 `no_other_login` for accounts that have no Minecraft login (nothing else could log them in). Same Bearer, JSON and session rules as POST. |
+| POST / DELETE `/api/auth/password` as a server | API key; same body plus exactly one of `"mcUuid"` or `"username"` | For the paired Laravel app, whose users signed in on its side and have no mod session. `mcUuid` finds the account by Minecraft UUID; `username` finds it by dashboard username (for accounts with no Minecraft login, such as the default `admin`). Sending both or neither is 400 `invalid_target`. `currentPassword` is still required whenever the account already has a password. Answers `{ identity }`; 404 `no_account`. |
 | GET `/api/auth/validate`, POST `/api/auth/logout` | unchanged | `validate` also returns `hasPassword`, `mcUsername`. |
+
+Added while building (2026-12-20):
+- `GET /api/auth/options` answers `{ discordLogin }`, so a login page knows whether to show Discord.
+- `confirm/start` accepts an optional `"method": "discord"`: the confirm then also runs the Discord
+  checks (enabled, linked, white/blacklist, auto-registration). Discord roles can only raise the role.
+- Answers also carry `success`, and on errors `error` (the code) and `message`.
+- `/api/auth/change-password` is removed; `/api/auth/password` replaces it.
+- Only the paired key (`externalDashboard.keyId`) counts as a server caller; other API keys get 403.
 
 ## Security rules
 
@@ -96,7 +113,9 @@ Two kinds of caller:
   The chat prompt shows the code and the requesting IP's first two parts (e.g. `203.0.x.x`), so a
   player can spot a request that is not theirs. Deny or timeout ends it. A new request for the same
   player replaces the pending one.
-- Rate limits on `confirm/start`: per IP 5 per minute; per Minecraft name 3 per minute. Server
+- Rate limits on `confirm/start`: per IP 5 per minute; per Minecraft name and IP 5 per minute; per
+  Minecraft name over all addresses 10 per minute. `/api/auth/login`: per IP 10 per minute, on top of
+  the per-account lockout. Server
   callers are rate-limited per end-user IP passed as `X-Forwarded-For`-style field `clientIp` in the
   body (Laravel sends it).
 - `link/redeem` and `confirm/status` with an API key return identity only for the paired key.
@@ -125,3 +144,13 @@ Two kinds of caller:
   Profile goes through the mod (`/api/auth/password`).
 - Removed: `/register` (route, controller, page), `EnsureAccountLinked`, the Minecraft link-code UI.
   Discord connect on Profile stays optional.
+
+## Known limits
+
+- The player's address is the one the dashboard port sees. Behind a reverse proxy that is the
+  proxy's address, so the address in the chat prompt and the per-IP rate limits then apply to the
+  proxy. Server callers pass `clientIp` for this reason; browsers behind a proxy do not.
+- Discord whitelist and blacklist apply to Discord logins only. A Minecraft login is allowed by
+  the `neoessentials.dashboard.access` permission alone.
+- Permission lookups and saving the account list are not parallel (one lock each); fine at the
+  expected load.

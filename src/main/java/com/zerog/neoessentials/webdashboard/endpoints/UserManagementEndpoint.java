@@ -24,8 +24,10 @@ import java.util.Collection;
  *   GET    /api/users/list               – list all users
  *   GET    /api/users/sessions           – list active sessions
  *   POST   /api/users/create             – create user {username, password, email, role}
- *   POST   /api/users/{id}/role          – change role {role}
- *   POST   /api/users/{id}/password      – reset password {password} or generate temp if empty
+ *   POST   /api/users/{id}/role          – change role {role}; pins it (roleSource manual).
+ *                                          {role:"PERMISSIONS"} or {roleSource:"permissions"} unpins it
+ *   POST   /api/users/{id}/password      – set password {password}, or {remove:true} to remove it
+ *                                          (409 no_other_login for accounts without a Minecraft login)
  *   POST   /api/users/{id}/enable        – enable account
  *   POST   /api/users/{id}/disable       – disable account
  *   DELETE /api/users/{id}               – delete user
@@ -174,12 +176,9 @@ public class UserManagementEndpoint implements HttpHandler {
         User result;
         boolean created;
         if (existing == null) {
-            // No mod-side password is meaningful here — the external dashboard is the actual
-            // login surface for this account; generate one only to satisfy createUser()'s
-            // validation, and mark it as requiring a change so it's obviously a placeholder if
-            // anyone ever tries to log in with it directly against this mod's own /api/auth.
-            String placeholder = auth.generateSecureRandomPassword();
-            result = auth.createUser(username, placeholder, email, role);
+            // No mod-side password: the external dashboard is the login surface for this
+            // account, so it starts without one (Minecraft login only).
+            result = auth.createPasswordlessUser(username, email, role, null);
             created = true;
         } else {
             if (existing.getRole() != role) auth.updateUserRole(existing.getId(), role);
@@ -199,13 +198,20 @@ public class UserManagementEndpoint implements HttpHandler {
     private void handleSetRole(HttpExchange exchange, String userId) throws Exception {
         JsonObject body = readBody(exchange);
         String roleStr = body.has("role") ? body.get("role").getAsString() : "VIEWER";
+        String roleSource = body.has("roleSource") ? body.get("roleSource").getAsString() : "";
+        if ("PERMISSIONS".equalsIgnoreCase(roleStr) || "permissions".equalsIgnoreCase(roleSource)) {
+            AuthenticationManager.getInstance().unpinRole(userId);
+            sendJson(exchange, 200, json(true, "Role now follows permissions"));
+            return;
+        }
         User.Role role;
         try { role = User.Role.valueOf(roleStr.toUpperCase()); }
         catch (Exception e) { throw new IllegalArgumentException("Invalid role: " + roleStr); }
 
-        AuthenticationManager.getInstance().updateUserRole(userId, role);
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Role updated for userId={} to {}", userId, role);
-        sendJson(exchange, 200, json(true, "Role updated to " + role));
+        // A role chosen here is pinned: logins no longer recompute it from permissions.
+        AuthenticationManager.getInstance().setManualRole(userId, role);
+        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Role pinned for userId={} to {}", userId, role);
+        sendJson(exchange, 200, json(true, "Role set to " + role + " (pinned)"));
     }
 
     // ── Set password ───────────────────────────────────────────────────────────
@@ -213,17 +219,24 @@ public class UserManagementEndpoint implements HttpHandler {
     private void handleSetPassword(HttpExchange exchange, String userId) throws Exception {
         // Never log the raw password value — only that a change occurred.
         JsonObject body = readBody(exchange);
-        if (body.has("password") && !body.get("password").getAsString().isEmpty()) {
+        boolean remove = body.has("remove") && body.get("remove").getAsBoolean();
+        if (remove) {
+            // Only an explicit {"remove": true} removes the password, never an empty value.
+            String error = AuthenticationManager.getInstance().removePasswordAsAdmin(userId);
+            if (error != null) {
+                sendJson(exchange, 409, "{\"success\":false,\"error\":\"no_other_login\",\"message\":"
+                    + "\"This account has no Minecraft login, so its password cannot be removed.\"}");
+                return;
+            }
+            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Password removed for userId={}", userId);
+            sendJson(exchange, 200, json(true, "Password removed"));
+        } else if (body.has("password") && !body.get("password").getAsString().isEmpty()) {
             AuthenticationManager.getInstance().updatePassword(userId, body.get("password").getAsString());
+            AuthenticationManager.getInstance().revokeOtherSessions(userId, null);
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Password updated for userId={}", userId);
             sendJson(exchange, 200, json(true, "Password updated"));
         } else {
-            // Generate temp password
-            User user = AuthenticationManager.getInstance().getUser(userId);
-            if (user == null) throw new IllegalArgumentException("User not found");
-            String temp = AuthenticationManager.getInstance().generateTempPassword(user.getUsername());
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Temporary password generated for userId={}", userId);
-            sendJson(exchange, 200, "{\"success\":true,\"message\":\"Temporary password generated\",\"tempPassword\":\"" + esc(temp) + "\"}");
+            throw new IllegalArgumentException("Send a password to set, or {\"remove\": true} to remove it.");
         }
     }
 
