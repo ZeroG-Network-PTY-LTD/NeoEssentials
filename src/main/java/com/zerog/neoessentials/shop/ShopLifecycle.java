@@ -37,12 +37,28 @@ public final class ShopLifecycle {
     private ShopLifecycle() {}
 
     /** @return false if the shops could not start; then no shop trades until the next start */
-    /** Tells the economy the shop owners' names, for owners who have not joined since it started. */
-    private static void nameOwners(Shops shops) {
+    /**
+     * Tells the economy the shop owners' names, for owners who have not joined since it started:
+     * today's shops, and the old {@code chest_shops} records, which are kept unchanged and still
+     * name owners whose shops are gone.
+     */
+    private static void nameOwners(Shops shops, DataStore store) {
         com.zerog.neoessentials.money.Economy economy = com.zerog.neoessentials.money.Economy.get();
         if (economy == null) return;
         for (SignShop shop : shops.signs()) {
             if (!shop.admin()) economy.nameHint(shop.owner(), shop.ownerName());
+        }
+        try {
+            store.getAll("chest_shops").values().forEach(old -> {
+                if (!old.has("ownerUUID") || !old.has("ownerName") || SignShop.ADMIN_NAME.equals(old.get("ownerName").getAsString())) return;
+                try {
+                    economy.nameHint(java.util.UUID.fromString(old.get("ownerUUID").getAsString()), old.get("ownerName").getAsString());
+                } catch (RuntimeException e) {
+                    // An old record without a usable owner names nobody.
+                }
+            });
+        } catch (RuntimeException e) {
+            LOGGER.debug("Could not read the old shop records for owner names", e);
         }
     }
 
@@ -58,7 +74,7 @@ public final class ShopLifecycle {
             records = newRecords;
             pricing = readPricing();
             Shops.started(shops);
-            nameOwners(shops);
+            nameOwners(shops, store);
             newRecords.change("Shops started: " + shops.signCount() + " sign shops, " + shops.npcCount() + " NPC shops");
             LOGGER.info("Shops started: {} sign shops, {} NPC shops, price rules {}", shops.signCount(), shops.npcCount(),
                 pricing.enabled() ? pricing.ruleCount() : "off");
