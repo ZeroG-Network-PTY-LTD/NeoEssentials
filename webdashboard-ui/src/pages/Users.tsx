@@ -78,14 +78,14 @@ export default function Users() {
     }
   };
 
-  const resetPassword = async (id: string, uname: string) => {
-    if (!confirm(`Generate a new temporary password for '${uname}'?`)) return;
+  const removePassword = async (id: string, uname: string) => {
+    if (!confirm(`Remove the password of '${uname}'? They can still log in with Minecraft.`)) return;
     try {
-      const result = await mcApi.setModUserPassword(id);
-      const tempPassword = (result as { tempPassword?: string }).tempPassword;
-      showToast(tempPassword ? `New temp password for ${uname}: ${tempPassword}` : `Password reset for ${uname}.`);
+      await mcApi.removeModUserPassword(id);
+      showToast(`Password removed for ${uname}.`);
+      refresh();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Reset failed.', true);
+      showToast(err instanceof Error ? err.message : 'Removing the password failed.', true);
     }
   };
 
@@ -161,7 +161,7 @@ export default function Users() {
                         {typeof u.lastLoginAt === 'number' && u.lastLoginAt > 0 ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : 'Never logged in'}
                       </p>
                     </div>
-                    <Phase status={u.role} compact />
+                    <Phase status={u.role} compact label={u.roleSource === 'manual' ? `${u.role} · PINNED` : undefined} />
                     <div className="col-span-3 flex flex-wrap items-center gap-2">
                       <select
                         value={u.role}
@@ -175,9 +175,11 @@ export default function Users() {
                           </option>
                         ))}
                       </select>
-                      <Button size="sm" onClick={() => resetPassword(u.id, u.username)}>
-                        Reset password
-                      </Button>
+                      {u.hasPassword === true && typeof u.mcUuid === 'string' && u.mcUuid !== '' && (
+                        <Button size="sm" onClick={() => removePassword(u.id, u.username)}>
+                          Remove password
+                        </Button>
+                      )}
                       <Button variant={u.enabled ? 'secondary' : 'ok'} size="sm" onClick={() => toggleEnabled(u.id, u.enabled)}>
                         {u.enabled ? 'Disable' : 'Enable'}
                       </Button>

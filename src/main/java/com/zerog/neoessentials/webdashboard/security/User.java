@@ -17,18 +17,25 @@ public class User {
     private String lastLoginIp;
     private int failedLoginAttempts;
     private long lockoutUntil;
-    private boolean requiresPasswordChange;
-    private boolean isTempPassword;
+    /** True when the account has a usable password. Accounts made by the Minecraft login start
+     *  without one; the owner may set one in Settings (see POST /api/auth/password). */
+    private boolean hasPassword;
+    /** Where {@link #role} comes from: {@link #ROLE_SOURCE_PERMISSIONS} (recomputed from in-game
+     *  permissions at every login, the default) or {@link #ROLE_SOURCE_MANUAL} (pinned by an
+     *  admin in the Users page; never recomputed). */
+    private String roleSource = ROLE_SOURCE_PERMISSIONS;
     /** True if {@link #role} was last set by the permission-driven role-sync task rather than a
      *  manual admin action — lets that task tell "should I downgrade this" apart from "an admin
      *  deliberately chose this role, leave it alone" without a separate lookup table. */
     private boolean roleSyncManaged;
-    /** The Minecraft account this dashboard user has linked (via /linkaccount or the mod's
-     *  existing in-game registration flow), or null if none. Both are always set/cleared
-     *  together — see {@link MinecraftAccountLinkManager}. */
+    /** The Minecraft account this dashboard user belongs to (set at the first Minecraft login), or
+     *  null for accounts that never logged in with Minecraft (e.g. the default admin). */
     private String mcUuid;
     private String mcUsername;
     private final Set<String> permissions;
+
+    public static final String ROLE_SOURCE_PERMISSIONS = "permissions";
+    public static final String ROLE_SOURCE_MANUAL = "manual";
 
     public enum Role {
         ADMIN,
@@ -44,6 +51,20 @@ public class User {
         CUSTOM
     }
 
+    /**
+     * The more powerful of two roles. The enum is declared strongest-first (ADMIN = 0), so the
+     * lower ordinal wins; CUSTOM is a tab-grant role, not a tier, and ranks below VIEWER here.
+     */
+    public static Role higher(Role a, Role b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return rank(a) >= rank(b) ? a : b;
+    }
+
+    private static int rank(Role role) {
+        return role == Role.CUSTOM ? -1 : Role.CUSTOM.ordinal() - role.ordinal();
+    }
+
     // Constructor for new user
     public User(String username, String passwordHash) {
         this.id = UUID.randomUUID().toString();
@@ -55,8 +76,7 @@ public class User {
         this.permissions = new HashSet<>();
         this.failedLoginAttempts = 0;
         this.lockoutUntil = 0;
-        this.requiresPasswordChange = false;
-        this.isTempPassword = false;
+        this.hasPassword = passwordHash != null && !passwordHash.isEmpty();
     }
 
     // Constructor for loaded user
@@ -72,8 +92,7 @@ public class User {
         this.permissions = permissions != null ? new HashSet<>(permissions) : new HashSet<>();
         this.failedLoginAttempts = 0;
         this.lockoutUntil = 0;
-        this.requiresPasswordChange = false;
-        this.isTempPassword = false;
+        this.hasPassword = passwordHash != null && !passwordHash.isEmpty();
     }
 
     public boolean isLockedOut() {
@@ -122,8 +141,8 @@ public class User {
         json.addProperty("lastLoginIp", lastLoginIp);
         json.addProperty("failedLoginAttempts", failedLoginAttempts);
         json.addProperty("lockoutUntil", lockoutUntil);
-        json.addProperty("requiresPasswordChange", requiresPasswordChange);
-        json.addProperty("isTempPassword", isTempPassword);
+        json.addProperty("hasPassword", hasPassword());
+        json.addProperty("roleSource", roleSource);
         json.addProperty("mcUuid", mcUuid);
         json.addProperty("mcUsername", mcUsername);
 
@@ -135,6 +154,20 @@ public class User {
         
         return json;
     }
+
+    /** The small public description of this account used by the login endpoints. */
+    public com.google.gson.JsonObject toIdentityJson() {
+        com.google.gson.JsonObject json = new com.google.gson.JsonObject();
+        json.addProperty("username", username);
+        json.addProperty("mcUuid", mcUuid);
+        json.addProperty("mcUsername", mcUsername);
+        json.addProperty("role", role.name());
+        json.addProperty("hasPassword", hasPassword());
+        return json;
+    }
+
+    /** Usable password present (flag set and a hash stored). */
+    public boolean hasPassword() { return hasPassword && passwordHash != null && !passwordHash.isEmpty(); }
 
     // Getters
     public String getId() { return id; }
@@ -148,8 +181,8 @@ public class User {
     public String getLastLoginIp() { return lastLoginIp; }
     public int getFailedLoginAttempts() { return failedLoginAttempts; }
     public long getLockoutUntil() { return lockoutUntil; }
-    public boolean requiresPasswordChange() { return requiresPasswordChange; }
-    public boolean isTempPassword() { return isTempPassword; }
+    public String getRoleSource() { return roleSource; }
+    public boolean isRoleManual() { return ROLE_SOURCE_MANUAL.equals(roleSource); }
     public boolean isRoleSyncManaged() { return roleSyncManaged; }
     public String getMcUuid() { return mcUuid; }
     public String getMcUsername() { return mcUsername; }
@@ -164,8 +197,10 @@ public class User {
     public void setLastLoginIp(String lastLoginIp) { this.lastLoginIp = lastLoginIp; }
     public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
     public void setLockoutUntil(long lockoutUntil) { this.lockoutUntil = lockoutUntil; }
-    public void setRequiresPasswordChange(boolean requiresPasswordChange) { this.requiresPasswordChange = requiresPasswordChange; }
-    public void setTempPassword(boolean isTempPassword) { this.isTempPassword = isTempPassword; }
+    public void setHasPassword(boolean hasPassword) { this.hasPassword = hasPassword; }
+    public void setRoleSource(String roleSource) {
+        this.roleSource = ROLE_SOURCE_MANUAL.equalsIgnoreCase(roleSource) ? ROLE_SOURCE_MANUAL : ROLE_SOURCE_PERMISSIONS;
+    }
     public void setRoleSyncManaged(boolean roleSyncManaged) { this.roleSyncManaged = roleSyncManaged; }
     public void setMcUuid(String mcUuid) { this.mcUuid = mcUuid; }
     public void setMcUsername(String mcUsername) { this.mcUsername = mcUsername; }

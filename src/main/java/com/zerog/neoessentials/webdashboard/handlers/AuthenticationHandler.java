@@ -3,799 +3,519 @@ package com.zerog.neoessentials.webdashboard.handlers;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import com.zerog.neoessentials.config.ConfigManager;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
+import com.zerog.neoessentials.webdashboard.DashboardAPI;
+import com.zerog.neoessentials.webdashboard.DashboardLoginChat;
+import com.zerog.neoessentials.webdashboard.security.ApiKeyManager;
 import com.zerog.neoessentials.webdashboard.security.AuthenticationManager;
-import com.zerog.neoessentials.webdashboard.security.DashboardLoginRequestManager;
+import com.zerog.neoessentials.webdashboard.security.DashboardAccountResolver;
 import com.zerog.neoessentials.webdashboard.security.DiscordAuthConfig;
 import com.zerog.neoessentials.webdashboard.security.DiscordAuthProvider;
 import com.zerog.neoessentials.webdashboard.security.DiscordUser;
+import com.zerog.neoessentials.webdashboard.security.MinecraftLogin;
 import com.zerog.neoessentials.webdashboard.security.Session;
 import com.zerog.neoessentials.webdashboard.security.User;
+import com.zerog.neoessentials.webdashboard.util.RequestBodyUtil;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
- * Handler for /api/auth endpoint
- * Manages authentication, session management, and user operations
+ * Handler for {@code /api/auth/*}: how people prove who they are to the dashboard.
+ * See docs/dashboard-login.md for the contract (the paired Laravel dashboard is built against it).
+ *
+ * <pre>
+ * POST   /api/auth/link/redeem     {token}                  one-time link from /dashboard
+ * POST   /api/auth/confirm/start   {minecraftName}          website login, player confirms in game
+ * GET    /api/auth/confirm/status  ?requestId=
+ * POST   /api/auth/login           {username, password}     optional password login
+ * POST   /api/auth/password        {currentPassword?, newPassword}   set or change own password
+ * DELETE /api/auth/password        {currentPassword}        remove own password
+ * GET    /api/auth/validate        POST /api/auth/logout
+ * GET    /api/auth/discord-status  GET /api/auth/options
+ * </pre>
+ *
+ * Two kinds of caller. A browser gets a session (body {@code sessionId} plus the
+ * {@code sessionId} cookie). The paired external dashboard (Bearer API key) gets the player's
+ * identity instead and signs the user in on its own side.
  */
 public class AuthenticationHandler implements HttpHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationHandler.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
+    private static final Pattern MINECRAFT_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    private static final String SESSION_COOKIE_MAX_AGE = "86400";
+
     @Override
     public void handle(HttpExchange exchange) throws IOException {
-        // Add CORS headers
         exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
         exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        
-        // Handle OPTIONS preflight
+
         if ("OPTIONS".equals(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(204, -1);
             return;
         }
-        
+
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
-        
+        int base = path.indexOf("/api/auth");
+        String sub = base < 0 ? path : path.substring(base + "/api/auth".length());
+        while (sub.endsWith("/") && sub.length() > 1) sub = sub.substring(0, sub.length() - 1);
+
         try {
-            if ("POST".equals(method) && path.endsWith("/login")) {
+            if ("POST".equals(method) && sub.equals("/login")) {
                 handleLogin(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/login-request")) {
-                handleLoginRequestStart(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/login-request/status")) {
-                handleLoginRequestStatus(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/logout")) {
+            } else if ("POST".equals(method) && sub.equals("/link/redeem")) {
+                handleLinkRedeem(exchange);
+            } else if ("POST".equals(method) && sub.equals("/confirm/start")) {
+                handleConfirmStart(exchange);
+            } else if ("GET".equals(method) && sub.equals("/confirm/status")) {
+                handleConfirmStatus(exchange);
+            } else if (sub.equals("/password") && ("POST".equals(method) || "DELETE".equals(method))) {
+                handlePassword(exchange, "DELETE".equals(method));
+            } else if ("POST".equals(method) && sub.equals("/logout")) {
                 handleLogout(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/validate")) {
+            } else if ("GET".equals(method) && sub.equals("/validate")) {
                 handleValidate(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/change-password")) {
-                handleChangePassword(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/link-minecraft/start")) {
-                handleLinkMinecraftStart(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/link-minecraft/status")) {
-                handleLinkMinecraftStatus(exchange);
-            } else if ("POST".equals(method) && path.endsWith("/unlink-minecraft")) {
-                handleUnlinkMinecraft(exchange);
-            } else if ("GET".equals(method) && path.endsWith("/discord-status")) {
+            } else if ("GET".equals(method) && sub.equals("/discord-status")) {
                 handleAccountDiscordStatus(exchange);
+            } else if ("GET".equals(method) && sub.equals("/options")) {
+                handleOptions(exchange);
             } else {
-                sendJsonResponse(exchange, 400, createErrorResponse("Invalid endpoint"));
+                sendError(exchange, 400, "invalid_endpoint", "Invalid endpoint");
             }
+        } catch (JsonParseException | IllegalStateException badBody) {
+            sendError(exchange, 400, "invalid_body", "The request body is not valid JSON.");
         } catch (Exception e) {
             NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Error handling authentication request", e);
-            sendJsonResponse(exchange, 500, createErrorResponse("Internal server error: " + e.getMessage()));
+            sendError(exchange, 500, "internal_error", "Internal server error");
         }
     }
+
+    // ── Password login ──────────────────────────────────────────────────────────
 
     /**
-     * POST /api/auth/change-password
-     * Body: {"oldPassword": "...", "newPassword": "..."}
-     * Allows a logged-in user to change their own password (not just admin)
-     * Clears requiresPasswordChange and isTempPassword flags after success
-     */
-    private void handleChangePassword(HttpExchange exchange) throws IOException {
-        String sessionId = getSessionIdFromCookie(exchange);
-        if (sessionId == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("No active session"));
-            return;
-        }
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        Session session = authManager.validateSession(sessionId);
-        if (session == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Invalid or expired session"));
-            return;
-        }
-        String userId = session.getUserId();
-        User user = authManager.getUser(userId);
-        if (user == null) {
-            sendJsonResponse(exchange, 404, createErrorResponse("User not found"));
-            return;
-        }
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = GSON.fromJson(requestBody, JsonObject.class);
-        if (!request.has("oldPassword") || !request.has("newPassword")) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing oldPassword or newPassword"));
-            return;
-        }
-        String oldPassword = request.get("oldPassword").getAsString();
-        String newPassword = request.get("newPassword").getAsString();
-        // Verify old password (via verifyPassword, not a raw hash comparison — hashPassword()
-        // salts with a fresh random salt every call, so comparing its output directly would
-        // never match the stored hash even for the correct password)
-        if (!authManager.verifyPassword(oldPassword, user.getPasswordHash())) {
-            sendJsonResponse(exchange, 403, createErrorResponse("Old password is incorrect"));
-            return;
-        }
-        try {
-            authManager.updatePassword(userId, newPassword);
-            user.setRequiresPasswordChange(false);
-            user.setTempPassword(false);
-            authManager.saveUsers();
-            // Debug logging for user and session state after password change
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Password changed for user '{}': requiresPasswordChange={}, isTempPassword={}",
-                user.getUsername(), user.requiresPasswordChange(), user.isTempPassword());
-            Session sessionObj = authManager.validateSession(sessionId);
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Session state after password change for '{}': active={}, requiresPasswordChange={}",
-                user.getUsername(), sessionObj != null ? sessionObj.isActive() : "null", sessionObj != null ? sessionObj.requiresPasswordChange() : "null");
-            // Invalidate the current session after password change
-            authManager.logout(sessionId);
-            JsonObject response = new JsonObject();
-            response.addProperty("success", true);
-            response.addProperty("message", "Password changed successfully. Please log in again.");
-            sendJsonResponse(exchange, 200, response);
-        } catch (IllegalArgumentException e) {
-            sendJsonResponse(exchange, 400, createErrorResponse(e.getMessage()));
-        }
-    }
-    
-    /**
-     * Resolves the dashboard-username "owner key" these four Minecraft-link/Discord-status
-     * endpoints act on — deliberately a plain username string, not a resolved mod {@link User},
-     * since the external Laravel dashboard has its own separate user accounts that may have no
-     * corresponding mod-side dashboard account at all (see
-     * {@link com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager}'s class
-     * doc). Two distinct callers use this:
-     * <ul>
-     *   <li>The bundled internal dashboard (same-origin SPA): resolves via the session cookie,
-     *       exactly like {@link #handleChangePassword} — always acts on the calling user, key
-     *       is that user's own username.</li>
-     *   <li>The external Laravel dashboard (server-to-server): authenticates with its paired
-     *       API key (Bearer {@code neo_...}, see {@link com.zerog.neoessentials.webdashboard.security.ApiKeyManager})
-     *       and must pass the target username explicitly ({@code usernameParam}) — its own
-     *       Laravel user's {@code mod_username}, which may or may not match a real mod
-     *       dashboard account.</li>
-     * </ul>
-     * Writes the error response itself and returns null on any failure.
-     *
-     * Trust boundary: on the API-key path, {@code usernameParam} is trusted as-is; this method
-     * only checks that the bearer is a valid service key, not that the caller actually
-     * authenticated as that specific user. This is intentional: the external Laravel dashboard
-     * shares one service key across all of its end-users, so per-user authorization is enforced
-     * entirely on the Laravel side, not here. A valid key can therefore act as any username; that
-     * is an accepted design tradeoff, not an unnoticed bug.
-     */
-    private String resolveOwnerKey(HttpExchange exchange, String usernameParam) throws IOException {
-        String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
-        String bearer = (authHeader != null && authHeader.startsWith("Bearer ")) ? authHeader.substring(7) : null;
-
-        if (bearer != null && com.zerog.neoessentials.webdashboard.security.ApiKeyManager.getInstance().validate(bearer) != null) {
-            if (usernameParam == null || usernameParam.isBlank()) {
-                sendJsonResponse(exchange, 400, createErrorResponse("Missing username — required when authenticating with an API key."));
-                return null;
-            }
-            return usernameParam;
-        }
-
-        String sessionId = getSessionIdFromCookie(exchange);
-        if (sessionId == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("No active session"));
-            return null;
-        }
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        Session session = authManager.validateSession(sessionId);
-        if (session == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Invalid or expired session"));
-            return null;
-        }
-        User user = authManager.getUser(session.getUserId());
-        if (user == null) {
-            sendJsonResponse(exchange, 404, createErrorResponse("User not found"));
-            return null;
-        }
-        return user.getUsername();
-    }
-
-    private String queryParam(HttpExchange exchange, String name) {
-        String query = exchange.getRequestURI().getQuery();
-        if (query == null) return null;
-        for (String param : query.split("&")) {
-            if (param.startsWith(name + "=")) {
-                return java.net.URLDecoder.decode(param.substring(name.length() + 1), StandardCharsets.UTF_8);
-            }
-        }
-        return null;
-    }
-
-    /** POST /api/auth/link-minecraft/start — generates a code for /linkaccount <code> in-game. */
-    private void handleLinkMinecraftStart(HttpExchange exchange) throws IOException {
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = requestBody != null && !requestBody.isBlank() ? GSON.fromJson(requestBody, JsonObject.class) : new JsonObject();
-        String usernameParam = request.has("username") ? request.get("username").getAsString() : null;
-
-        String ownerKey = resolveOwnerKey(exchange, usernameParam);
-        if (ownerKey == null) return;
-
-        com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager linkManager =
-            com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager.getInstance();
-        String code = linkManager.startLink(ownerKey);
-        if (code == null) {
-            sendJsonResponse(exchange, 400, createErrorResponse("This account already has a linked Minecraft account — unlink it first."));
-            return;
-        }
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-        response.addProperty("code", code);
-        response.addProperty("expiresAt", linkManager.peekExpiry(code));
-        sendJsonResponse(exchange, 200, response);
-    }
-
-    /** GET /api/auth/link-minecraft/status — polled by the Settings page while a code is showing. */
-    private void handleLinkMinecraftStatus(HttpExchange exchange) throws IOException {
-        String ownerKey = resolveOwnerKey(exchange, queryParam(exchange, "username"));
-        if (ownerKey == null) return;
-
-        com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager linkManager =
-            com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager.getInstance();
-        String mcUuid = linkManager.getLinkedUuid(ownerKey);
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-        response.addProperty("linked", mcUuid != null);
-        response.addProperty("mcUuid", mcUuid);
-        response.addProperty("mcUsername", linkManager.getLinkedUsername(ownerKey));
-        sendJsonResponse(exchange, 200, response);
-    }
-
-    /** POST /api/auth/unlink-minecraft — self-service, no code needed. */
-    private void handleUnlinkMinecraft(HttpExchange exchange) throws IOException {
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = requestBody != null && !requestBody.isBlank() ? GSON.fromJson(requestBody, JsonObject.class) : new JsonObject();
-        String usernameParam = request.has("username") ? request.get("username").getAsString() : null;
-
-        String ownerKey = resolveOwnerKey(exchange, usernameParam);
-        if (ownerKey == null) return;
-
-        com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager.getInstance().unlink(ownerKey);
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-        sendJsonResponse(exchange, 200, response);
-    }
-
-    /**
-     * GET /api/auth/discord-status — is the resolved owner's linked Minecraft account (if any)
-     * also linked to Discord via whichever companion bot is installed? Purely informational —
-     * this mod never performs Discord OAuth2 itself (see DiscordAuthProvider).
-     */
-    private void handleAccountDiscordStatus(HttpExchange exchange) throws IOException {
-        String ownerKey = resolveOwnerKey(exchange, queryParam(exchange, "username"));
-        if (ownerKey == null) return;
-
-        String mcUuid = com.zerog.neoessentials.webdashboard.security.MinecraftAccountLinkManager.getInstance().getLinkedUuid(ownerKey);
-
-        JsonObject response = new JsonObject();
-        response.addProperty("success", true);
-
-        if (mcUuid == null) {
-            response.addProperty("linked", false);
-            sendJsonResponse(exchange, 200, response);
-            return;
-        }
-
-        DiscordUser discordUser = DiscordAuthProvider.getInstance().getLinkedAccountByUuid(UUID.fromString(mcUuid));
-        boolean linked = discordUser != null && discordUser.isLinked();
-        response.addProperty("linked", linked);
-        if (linked) {
-            response.addProperty("discordUsername", discordUser.getDiscordUsername());
-        }
-        sendJsonResponse(exchange, 200, response);
-    }
-
-    /**
-     * POST /api/auth/login
-     * Body:
-     * - {"username": "admin", "password": "password"} - Standard password auth
-     * - {"username": "minecraft_name", "type": "minecraft"} - Minecraft permission auth (DEPRECATED - requires online)
-     *
-     * Supports: password-based, registration-based, and legacy Minecraft auth.
-     * Discord-linked login is a separate flow — see handleDiscordAuth (GET /api/auth/discord).
+     * POST /api/auth/login  {username, password}. {@code username} may also be the Minecraft
+     * name. Refused for accounts without a password and for players without dashboard access.
      */
     private void handleLogin(HttpExchange exchange) throws IOException {
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = GSON.fromJson(requestBody, JsonObject.class);
+        JsonObject request = RequestBodyUtil.readJsonObject(exchange);
+        String username = str(request, "username");
+        String password = str(request, "password");
+        if (username == null || username.isEmpty()) {
+            sendError(exchange, 400, "missing_username", "Missing username");
+            return;
+        }
+        if (password == null) {
+            sendError(exchange, 400, "missing_password", "Missing password");
+            return;
+        }
 
-        String ipAddress = exchange.getRemoteAddress().getAddress().getHostAddress();
+        String ip = remoteIp(exchange);
+        if (!MinecraftLogin.getInstance().tryAcquireLogin(ip)) {
+            exchange.getResponseHeaders().set("Retry-After", "60");
+            sendError(exchange, 429, "rate_limited", "Too many login attempts. Wait a minute and try again.");
+            return;
+        }
         String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
         AuthenticationManager authManager = AuthenticationManager.getInstance();
+        AuthenticationManager.AuthResult result = authManager.authenticateDetailed(username, password, ip, userAgent);
 
-        // Validate username
-        if (!request.has("username")) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing username"));
+        if (result.session() == null) {
+            switch (result.error()) {
+                case "no_password":
+                    sendError(exchange, 403, "no_password",
+                        "This account has no password. Log in with Minecraft, or set a password in Settings first.");
+                    break;
+                case "no_access":
+                    sendError(exchange, 403, "no_access", "This account no longer has dashboard access.");
+                    break;
+                case "disabled":
+                    sendError(exchange, 403, "disabled", "This account is disabled.");
+                    break;
+                default:
+                    // Old wording kept: both frontends already show it.
+                    sendError(exchange, 401, "Invalid credentials or account locked", "Invalid credentials or account locked");
+            }
             return;
         }
-        
-        String username = request.get("username").getAsString();
 
-        // The old "type":"minecraft" branch minted a session straight from this unauthenticated
-        // username string with no proof the caller owned the account — see
-        // DashboardLoginRequestManager for the safe replacement (POST /api/auth/login-request).
-
-        // Standard password-based authentication
-        if (!request.has("password")) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing password"));
-            return;
-        }
-
-        String password = request.get("password").getAsString();
-
-        Session session = authManager.authenticate(username, password, ipAddress, userAgent);
-        if (session != null) {
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Session created for user '{}': requiresPasswordChange={}",
-                username, session.requiresPasswordChange());
-        } else {
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Login failed for user '{}': no session created", username);
-        }
-
-
-        if (session == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Invalid credentials or account locked"));
-            return;
-        }
-        
+        Session session = result.session();
         JsonObject response = new JsonObject();
         response.addProperty("success", true);
         response.addProperty("sessionId", session.getSessionId());
         response.addProperty("authType", "password");
         response.add("session", session.toJson());
-        
-        // Get user details
         User user = authManager.getUser(session.getUserId());
         if (user != null) {
             response.add("user", user.toJson());
         }
-        
-        // Set session cookie
-        exchange.getResponseHeaders().add("Set-Cookie", 
-            "sessionId=" + session.getSessionId() + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400");
-        
-        sendJsonResponse(exchange, 200, response);
-    }
-    
-    /**
-     * Handle Minecraft permission-based authentication
-     * Checks if the player has the required permission to access the dashboard
-     * Works for both online and offline players (uses permission system UUID lookup)
-     */
-    private Session handleMinecraftAuth(String minecraftUsername, String ipAddress, String userAgent) {
-        try {
-            // Get server instance from DashboardAPI
-            net.minecraft.server.MinecraftServer server = com.zerog.neoessentials.webdashboard.DashboardAPI.getInstance().getServer();
-            if (server == null) {
-                NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Cannot authenticate: Server instance not available");
-                return null;
-            }
-
-            UUID playerUuid = null;
-
-            // Try to get player UUID from various sources
-            // 1. Try server's profile cache (for players who have logged in)
-            net.minecraft.server.players.NameAndId profile = server.services().nameToIdCache().get(minecraftUsername).orElse(null);
-            if (profile != null) {
-                playerUuid = profile.id();
-                NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Found player UUID from server profile cache: {}", playerUuid);
-            }
-
-            // 2. Try to get from internal permission system (might have offline data)
-            if (playerUuid == null) {
-                com.zerog.neoessentials.permissions.PermissionManager permManager =
-                    com.zerog.neoessentials.api.permissions.PermissionAPI.getManager();
-
-                if (permManager != null) {
-                    // Check if we have a user with this username in our system
-                    for (com.zerog.neoessentials.permissions.PermissionUser permUser : permManager.getUsers()) {
-                        // Try to get username from cache
-                        var cachedProfile = server.services().nameToIdCache().get(permUser.getUuid()).orElse(null);
-                        if (cachedProfile != null && cachedProfile.name().equalsIgnoreCase(minecraftUsername)) {
-                            playerUuid = permUser.getUuid();
-                            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Found player UUID from permission system: {}", playerUuid);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // 3. Try to get from LuckPerms if available
-            if (playerUuid == null && com.zerog.neoessentials.api.permissions.PermissionAPI.isUsingExternal()) {
-                try {
-                    com.zerog.neoessentials.permissions.ExternalPermissionAdapter adapter =
-                        com.zerog.neoessentials.api.permissions.PermissionAPI.getExternalAdapter();
-
-                    if (adapter instanceof com.zerog.neoessentials.permissions.LuckPermsAdapter) {
-                        // Try to get UUID from LuckPerms user manager
-                        net.luckperms.api.LuckPerms luckPerms = net.luckperms.api.LuckPermsProvider.get();
-                        net.luckperms.api.model.user.User lpUser = luckPerms.getUserManager().getUser(minecraftUsername);
-
-                        if (lpUser != null) {
-                            playerUuid = lpUser.getUniqueId();
-                            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Found player UUID from LuckPerms: {}", playerUuid);
-                        }
-                    }
-                } catch (Exception e) {
-                    NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Could not get UUID from LuckPerms: {}", e.getMessage());
-                }
-            }
-
-            // 4. Try Mojang API as last resort (requires internet connection)
-            if (playerUuid == null) {
-                try {
-                    NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Attempting to fetch UUID from Mojang API for username: {}", minecraftUsername);
-                    playerUuid = fetchUuidFromMojangAPI(minecraftUsername);
-                    if (playerUuid != null) {
-                        NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Retrieved UUID from Mojang API: {}", playerUuid);
-                    }
-                } catch (Exception e) {
-                    NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Failed to fetch UUID from Mojang API: {}", e.getMessage());
-                }
-            }
-
-            if (playerUuid == null) {
-                NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Could not find UUID for player: {} - They may have never joined the server and are not in any permission system", minecraftUsername);
-                return null;
-            }
-
-            // Check if player has dashboard access permission (works offline via permission systems)
-            boolean hasAccess = com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(
-                playerUuid, "neoessentials.dashboard.access");
-
-            if (!hasAccess) {
-                NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Player {} (UUID: {}) does not have dashboard access permission", minecraftUsername, playerUuid);
-                return null;
-            }
-
-            // Determine user role based on permissions (works offline)
-            User.Role role = User.Role.VIEWER;
-            if (com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(
-                    playerUuid, "neoessentials.dashboard.admin")) {
-                role = User.Role.ADMIN;
-            } else if (com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(
-                    playerUuid, "neoessentials.dashboard.moderator")) {
-                role = User.Role.MODERATOR;
-            }
-
-            // Get or create dashboard user
-            AuthenticationManager authManager = AuthenticationManager.getInstance();
-            User user = authManager.getUserByUsername(minecraftUsername);
-
-            if (user == null) {
-                // Auto-create user for Minecraft authentication using createUser method
-                // Use a random password since Minecraft auth doesn't use passwords
-                String randomPassword = UUID.randomUUID().toString();
-                user = authManager.createUser(minecraftUsername, randomPassword, playerUuid.toString() + "@minecraft", role);
-                NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Auto-created dashboard user for Minecraft player: {} (UUID: {}, Role: {})", minecraftUsername, playerUuid, role);
-            } else {
-                // Update existing user's role if permissions changed
-                if (user.getRole() != role) {
-                    user.setRole(role);
-                    authManager.saveUsers();
-                    NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Updated dashboard role for {} (UUID: {}): {}", minecraftUsername, playerUuid, role);
-                }
-            }
-
-            // Create session
-            Session session = authManager.createSession(user.getId(), ipAddress, userAgent);
-            NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Minecraft player {} (UUID: {}) authenticated to dashboard with role: {} (Offline-capable)", minecraftUsername, playerUuid, role);
-
-            return session;
-
-        } catch (Exception e) {
-            NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Error during Minecraft authentication for " + minecraftUsername, e);
-            return null;
-        }
+        setSessionCookie(exchange, session.getSessionId());
+        sendJson(exchange, 200, response);
     }
 
-    /**
-     * Fetch player UUID from Mojang API
-     * Used as fallback when player is not in local caches
-     */
-    private UUID fetchUuidFromMojangAPI(String username) {
-        try {
-            java.net.URL url = new java.net.URL("https://api.mojang.com/users/profiles/minecraft/" + username);
-            java.net.HttpURLConnection connection = (java.net.HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(5000);
+    // ── Link from /dashboard ────────────────────────────────────────────────────
 
-            int responseCode = connection.getResponseCode();
-            if (responseCode == 200) {
-                java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(connection.getInputStream()));
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
-                }
-                reader.close();
+    /** POST /api/auth/link/redeem  {token}. Browser: session. Paired server: identity. */
+    private void handleLinkRedeem(HttpExchange exchange) throws IOException {
+        JsonObject request = RequestBodyUtil.readJsonObject(exchange);
+        Boolean viaServer = resolveCaller(exchange);
+        if (viaServer == null) return;
+        String ip = viaServer ? callerIp(exchange, request) : remoteIp(exchange);
+        AuthenticationManager auth = AuthenticationManager.getInstance();
 
-                // Parse JSON response
-                com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(response.toString()).getAsJsonObject();
-                String uuidString = json.get("id").getAsString();
-
-                // Convert UUID string to proper UUID format (add dashes)
-                String formattedUuid = uuidString.replaceFirst(
-                    "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",
-                    "$1-$2-$3-$4-$5"
-                );
-
-                return UUID.fromString(formattedUuid);
-            } else if (responseCode == 204 || responseCode == 404) {
-                NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Player '{}' not found in Mojang database", username);
-                return null;
-            } else {
-                NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Mojang API returned unexpected status code: {}", responseCode);
-                return null;
-            }
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Error fetching UUID from Mojang API: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * POST /api/auth/login-request
-     * Body: {"username": "<claimed>", "method": "discord"|"minecraft"}
-     * Starts a dashboard login attempt for a CLAIMED username — mints no session yet. The
-     * browser shows the returned code to the user, who must run /dashboardlogin <code>
-     * in-game to prove they actually control that account, then poll login-request/status.
-     * Replaces the old GET /api/auth/discord and POST /api/auth/login {"type":"minecraft"}
-     * flows, which minted a real session straight from this same unauthenticated username
-     * string with no proof of ownership — a full account-impersonation hole.
-     */
-    private void handleLoginRequestStart(HttpExchange exchange) throws IOException {
-        String requestBody = readRequestBody(exchange);
-        JsonObject request = GSON.fromJson(requestBody, JsonObject.class);
-
-        if (!request.has("username") || request.get("username").getAsString().isEmpty()) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing username"));
+        MinecraftLogin.LinkGrant grant = MinecraftLogin.getInstance().redeemLinkToken(str(request, "token"));
+        if (grant == null) {
+            auth.logAuditEvent("LINK_REDEEM_FAILED", "unknown", ip, "Invalid, used or expired link token");
+            sendError(exchange, 400, "invalid_or_expired", "This login link is invalid or has expired. Run /dashboard again.");
             return;
         }
-        String claimedUsername = request.get("username").getAsString();
-        String authMethod = request.has("method") ? request.get("method").getAsString() : "minecraft";
-        if (!"discord".equals(authMethod) && !"minecraft".equals(authMethod)) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Invalid method"));
+        completeLogin(exchange, grant.uuid(), grant.mcName(), viaServer, ip, "minecraft", "Link", null);
+    }
+
+    // ── Website login confirmed in game ─────────────────────────────────────────
+
+    /** Outcome of the server-thread part of confirm/start. */
+    private record StartOutcome(MinecraftLogin.Started started, String error) {}
+
+    /** POST /api/auth/confirm/start  {minecraftName, [method], [clientIp]} */
+    private void handleConfirmStart(HttpExchange exchange) throws IOException {
+        JsonObject request = RequestBodyUtil.readJsonObject(exchange);
+        Boolean viaServer = resolveCaller(exchange);
+        if (viaServer == null) return;
+        String ip = viaServer ? callerIp(exchange, request) : remoteIp(exchange);
+        AuthenticationManager auth = AuthenticationManager.getInstance();
+        MinecraftLogin login = MinecraftLogin.getInstance();
+
+        String name = str(request, "minecraftName");
+        if (name == null || !MINECRAFT_NAME.matcher(name).matches()) {
+            sendError(exchange, 400, "invalid_name", "Enter a valid Minecraft name.");
+            return;
+        }
+        String method = "discord".equalsIgnoreCase(str(request, "method")) ? "discord" : "minecraft";
+
+        if (!login.tryAcquireRate(ip, name)) {
+            auth.logAuditEvent("CONFIRM_RATE_LIMITED", name, ip, "Too many login requests");
+            exchange.getResponseHeaders().set("Retry-After", "60");
+            sendError(exchange, 429, "rate_limited", "Too many attempts. Wait a minute and try again.");
+            return;
+        }
+        if ("discord".equals(method) && !DiscordAuthConfig.load().isEnabled()) {
+            sendError(exchange, 403, "discord_disabled", "Discord login is turned off on this server.");
             return;
         }
 
-        DashboardLoginRequestManager.StartedRequest started =
-            DashboardLoginRequestManager.getInstance().startLoginRequest(claimedUsername, authMethod);
+        MinecraftServer server = DashboardAPI.getInstance().getServer();
+        if (server == null) {
+            sendError(exchange, 503, "server_unavailable", "The game server is not ready.");
+            return;
+        }
 
+        // Looking up players and sending chat must happen on the server thread. The state lets a
+        // request that timed out here cancel the task before it sends a prompt nobody waits for:
+        // 0 = queued, 1 = running (must finish), 2 = cancelled.
+        AtomicInteger taskState = new AtomicInteger(0);
+        Supplier<StartOutcome> task = () -> {
+            if (!taskState.compareAndSet(0, 1)) return new StartOutcome(null, "cancelled");
+            ServerPlayer player = server.getPlayerList().getPlayerByName(name);
+            if (player == null) return new StartOutcome(null, "not_online");
+            if (!auth.getAccountResolver().hasAccess(player.getUUID())) return new StartOutcome(null, "no_access");
+            MinecraftLogin.Started started = login.startConfirm(
+                player.getUUID(), player.getGameProfile().getName(), ip, viaServer, method);
+            DashboardLoginChat.sendConfirmPrompt(player, started);
+            return new StartOutcome(started, null);
+        };
+        StartOutcome outcome;
+        CompletableFuture<StartOutcome> future = server.submit(task);
+        try {
+            outcome = future.get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException late) {
+            if (taskState.compareAndSet(0, 2)) {
+                // Never started: it will now do nothing when its turn comes.
+                future.cancel(false);
+                sendError(exchange, 503, "server_unavailable", "The game server did not answer in time.");
+                return;
+            }
+            // Already running: let it finish, so the prompt that goes out also gets its answer.
+            try {
+                outcome = future.get(5, TimeUnit.SECONDS);
+            } catch (Exception stillBusy) {
+                sendError(exchange, 503, "server_unavailable", "The game server did not answer in time.");
+                return;
+            }
+        } catch (Exception e) {
+            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "confirm/start could not reach the server thread: {}", e.toString());
+            sendError(exchange, 503, "server_unavailable", "The game server did not answer in time.");
+            return;
+        }
+
+        if (outcome.error() != null) {
+            auth.logAuditEvent("CONFIRM_REFUSED", name, ip, outcome.error());
+            if ("not_online".equals(outcome.error())) {
+                sendError(exchange, 404, "not_online", "That player is not on the server right now.");
+            } else {
+                sendError(exchange, 403, "no_access", "That player does not have dashboard access.");
+            }
+            return;
+        }
+
+        MinecraftLogin.Started started = outcome.started();
+        auth.logAuditEvent("CONFIRM_REQUESTED", name, ip, "Website login requested (" + method + ")");
         JsonObject response = new JsonObject();
         response.addProperty("success", true);
-        response.addProperty("code", started.code);
-        response.addProperty("requestId", started.requestId);
-        response.addProperty("expiresAt", started.expiresAt);
-        sendJsonResponse(exchange, 200, response);
+        response.addProperty("requestId", started.requestId());
+        response.addProperty("matchCode", started.matchCode());
+        response.addProperty("expiresIn", started.expiresInSeconds());
+        sendJson(exchange, 200, response);
     }
 
-    /**
-     * GET /api/auth/login-request/status?requestId=<id>
-     * Polled by the browser after showing the code from login-request. Only mints and returns
-     * a real session once /dashboardlogin <code> has been redeemed in-game for THIS requestId —
-     * at which point the identity used below is the in-game-VERIFIED username, never the
-     * originally-claimed one from the start call.
-     */
-    private void handleLoginRequestStatus(HttpExchange exchange) throws IOException {
-        String query = exchange.getRequestURI().getQuery();
-        String requestId = null;
-        if (query != null) {
-            for (String param : query.split("&")) {
-                if (param.startsWith("requestId=")) {
-                    requestId = param.substring("requestId=".length());
-                    break;
-                }
-            }
-        }
+    /** GET /api/auth/confirm/status?requestId= */
+    private void handleConfirmStatus(HttpExchange exchange) throws IOException {
+        Boolean viaServer = resolveCaller(exchange);
+        if (viaServer == null) return;
+        String requestId = queryParam(exchange, "requestId");
         if (requestId == null || requestId.isEmpty()) {
-            sendJsonResponse(exchange, 400, createErrorResponse("Missing requestId"));
+            sendError(exchange, 400, "missing_request_id", "Missing requestId");
             return;
         }
 
-        DashboardLoginRequestManager.PollResult poll =
-            DashboardLoginRequestManager.getInstance().pollLoginRequest(requestId);
-
-        if (poll.status == DashboardLoginRequestManager.PollResult.Status.PENDING) {
+        MinecraftLogin.Poll poll = MinecraftLogin.getInstance().poll(requestId, viaServer);
+        if (poll.status() != MinecraftLogin.Status.CONFIRMED) {
             JsonObject response = new JsonObject();
             response.addProperty("success", true);
-            response.addProperty("status", "pending");
-            sendJsonResponse(exchange, 200, response);
-            return;
-        }
-        if (poll.status == DashboardLoginRequestManager.PollResult.Status.EXPIRED) {
-            JsonObject response = new JsonObject();
-            response.addProperty("success", true);
-            response.addProperty("status", "expired");
-            sendJsonResponse(exchange, 200, response);
+            response.addProperty("status", poll.status().name().toLowerCase(Locale.ROOT));
+            sendJson(exchange, 200, response);
             return;
         }
 
-        // COMPLETED — mint the session using the verified identity, not anything from the browser.
-        String ipAddress = exchange.getRemoteAddress().getAddress().getHostAddress();
-        String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
+        String ip = viaServer ? callerIp(exchange, new JsonObject()) : remoteIp(exchange);
+        completeLogin(exchange, poll.uuid(), poll.mcName(), viaServer, ip, poll.method(), "Confirm", "confirmed");
+    }
 
-        VerifiedLoginOutcome outcome = "discord".equals(poll.method)
-            ? completeDiscordLogin(poll.minecraftUsername, ipAddress, "Discord-" + poll.minecraftUsername)
-            : completeMinecraftLogin(poll.minecraftUsername, ipAddress, userAgent);
+    // ── Shared: turn a verified Minecraft identity into an answer ───────────────
 
-        if (outcome.session == null) {
-            sendJsonResponse(exchange, outcome.httpStatus, createErrorResponse(outcome.errorMessage));
+    /**
+     * The player has proven who they are in game (link token or Confirm click). Applies the
+     * account rules (access, account, role) and answers: a session for a browser, the identity
+     * for the paired server. {@code statusField} is added as {@code status} when not null.
+     */
+    private void completeLogin(HttpExchange exchange, UUID uuid, String mcName, boolean viaServer, String ip,
+                               String method, String howLabel, String statusField) throws IOException {
+        AuthenticationManager auth = AuthenticationManager.getInstance();
+        User.Role minimumRole = null;
+        boolean allowCreate = true;
+
+        if ("discord".equals(method)) {
+            DiscordAuthConfig discord = DiscordAuthConfig.load();
+            if (!discord.isEnabled()) {
+                sendError(exchange, 403, "discord_disabled", "Discord login is turned off on this server.");
+                return;
+            }
+            DiscordAuthProvider provider = DiscordAuthProvider.getInstance();
+            if (!provider.isAvailable()) {
+                sendError(exchange, 503, "discord_unavailable",
+                    "Discord login is unavailable. Install Simple Discord Link, Mc2Discord, or DCIntegration and link your account in game.");
+                return;
+            }
+            DiscordUser discordUser = provider.getLinkedAccountByUuid(uuid);
+            if (discordUser == null || !discordUser.isLinked()) discordUser = provider.getLinkedAccount(mcName);
+            if (discordUser == null || !discordUser.isLinked()) {
+                sendError(exchange, 404, "no_discord_link", "No Discord account is linked. Link it in game with /discord link.");
+                return;
+            }
+            if (discord.isBlacklisted(discordUser.getDiscordId())) {
+                auth.logAuditEvent("LOGIN_FAILED", mcName, ip, "Discord login refused: blacklisted");
+                sendError(exchange, 403, "no_access", "Access denied");
+                return;
+            }
+            if (!discord.passesWhitelist(discordUser.getDiscordRoles())) {
+                auth.logAuditEvent("LOGIN_FAILED", mcName, ip, "Discord login refused: missing required Discord role");
+                sendError(exchange, 403, "no_access", "You do not have the required Discord role to access the dashboard");
+                return;
+            }
+            minimumRole = discord.getHighestRole(discordUser.getDiscordRoles());
+            allowCreate = discord.allowsAutoRegistration();
+        }
+
+        DashboardAccountResolver.Result resolved = auth.getAccountResolver().resolve(uuid, mcName, allowCreate, minimumRole);
+        if (!resolved.ok()) {
+            auth.logAuditEvent("LOGIN_FAILED", mcName, ip, howLabel + " login refused: " + resolved.refusal());
+            if (resolved.refusal() == DashboardAccountResolver.Refusal.NO_ACCOUNT) {
+                sendError(exchange, 403, "no_account", "No dashboard account exists for you and new accounts are turned off.");
+            } else {
+                sendError(exchange, 403, "no_access", "You do not have access to the dashboard.");
+            }
             return;
         }
 
+        User user = resolved.user();
         JsonObject response = new JsonObject();
         response.addProperty("success", true);
-        response.addProperty("status", "completed");
-        response.addProperty("sessionId", outcome.session.getSessionId());
-        response.add("session", outcome.session.toJson());
-        response.add("user", outcome.userJson);
+        if (statusField != null) response.addProperty("status", statusField);
 
-        exchange.getResponseHeaders().add("Set-Cookie",
-            "sessionId=" + outcome.session.getSessionId() + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400");
-        sendJsonResponse(exchange, 200, response);
-    }
-
-    /** Result of minting a session from an in-game-verified identity. */
-    private static class VerifiedLoginOutcome {
-        final Session session;
-        final JsonObject userJson;
-        final int httpStatus;
-        final String errorMessage;
-
-        private VerifiedLoginOutcome(Session session, JsonObject userJson, int httpStatus, String errorMessage) {
-            this.session = session;
-            this.userJson = userJson;
-            this.httpStatus = httpStatus;
-            this.errorMessage = errorMessage;
-        }
-
-        static VerifiedLoginOutcome success(Session session, JsonObject userJson) {
-            return new VerifiedLoginOutcome(session, userJson, 200, null);
-        }
-
-        static VerifiedLoginOutcome failure(int httpStatus, String errorMessage) {
-            return new VerifiedLoginOutcome(null, null, httpStatus, errorMessage);
-        }
-    }
-
-    /**
-     * Authenticate using a Discord account linked via Simple Discord Link — now only ever
-     * called with a {@code minecraftUsername} already verified in-game via /dashboardlogin,
-     * never a raw unauthenticated query/body param.
-     */
-    private VerifiedLoginOutcome completeDiscordLogin(String minecraftUsername, String ipAddress, String userAgent) {
-        DiscordAuthConfig discordConfig = DiscordAuthConfig.load();
-        if (!discordConfig.isEnabled()) {
-            return VerifiedLoginOutcome.failure(403, "Discord authentication is disabled");
-        }
-
-        DiscordAuthProvider discordProvider = DiscordAuthProvider.getInstance();
-        if (!discordProvider.isAvailable()) {
-            return VerifiedLoginOutcome.failure(503,
-                "Discord authentication unavailable. Install Simple Discord Link, Mc2Discord, or DCIntegration and link your account in-game.");
-        }
-
-        DiscordUser discordUser = discordProvider.getLinkedAccount(minecraftUsername);
-        if (discordUser == null || !discordUser.isLinked()) {
-            return VerifiedLoginOutcome.failure(404,
-                "No Discord account linked. Please link your account using /discord link in-game.");
-        }
-
-        if (discordConfig.isBlacklisted(discordUser.getDiscordId())) {
-            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Blacklisted Discord user attempted login: {} ({})",
-                discordUser.getDiscordUsername(), discordUser.getDiscordId());
-            return VerifiedLoginOutcome.failure(403, "Access denied");
-        }
-
-        if (!discordConfig.passesWhitelist(discordUser.getDiscordRoles())) {
-            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Discord user without required role attempted login: {} (roles: {})",
-                discordUser.getDiscordUsername(), discordUser.getDiscordRoles());
-            return VerifiedLoginOutcome.failure(403, "You do not have the required Discord role to access the dashboard");
-        }
-
-        User.Role dashboardRole = discordConfig.getHighestRole(discordUser.getDiscordRoles());
-
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        User user = authManager.getUserByUsername(minecraftUsername);
-
-        if (user == null) {
-            if (!discordConfig.allowsAutoRegistration()) {
-                return VerifiedLoginOutcome.failure(403, "Account not found and auto-registration is disabled");
-            }
-            String email = discordUser.getDiscordId() + "@discord.link"; // Placeholder email
-            user = authManager.createUser(minecraftUsername,
-                UUID.randomUUID().toString(), // Random password (won't be used)
-                email, dashboardRole);
-            NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Auto-created dashboard user from Discord: {} with role {}",
-                minecraftUsername, dashboardRole);
-        } else if (dashboardRole.ordinal() != user.getRole().ordinal()) {
-            user.setRole(dashboardRole);
-            NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Updated user {} role to {} based on Discord roles",
-                minecraftUsername, dashboardRole);
-        }
-
-        Session session = authManager.createSession(user.getId(), ipAddress, userAgent);
-
-        JsonObject userJson = user.toJson();
-        userJson.addProperty("discordId", discordUser.getDiscordId());
-        userJson.addProperty("discordUsername", discordUser.getDiscordUsername());
-        JsonArray discordRolesArray = new JsonArray();
-        discordUser.getDiscordRoles().forEach(discordRolesArray::add);
-        userJson.add("discordRoles", discordRolesArray);
-
-        NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Discord authentication successful: {} (Discord: {}, Role: {})",
-            minecraftUsername, discordUser.getDiscordUsername(), dashboardRole);
-
-        return VerifiedLoginOutcome.success(session, userJson);
-    }
-
-    /**
-     * Legacy Minecraft-permission-based authentication — now only ever called with a
-     * {@code minecraftUsername} already verified in-game via /dashboardlogin, never a raw
-     * unauthenticated body param.
-     */
-    private VerifiedLoginOutcome completeMinecraftLogin(String minecraftUsername, String ipAddress, String userAgent) {
-        Session session = handleMinecraftAuth(minecraftUsername, ipAddress, userAgent);
-        if (session == null) {
-            return VerifiedLoginOutcome.failure(403, "You don't have permission to access the dashboard");
-        }
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        User user = authManager.getUser(session.getUserId());
-        return VerifiedLoginOutcome.success(session, user != null ? user.toJson() : new JsonObject());
-    }
-    
-    /**
-     * POST /api/auth/logout
-     * Headers: Authorization: Bearer <sessionId>
-     */
-    private void handleLogout(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
-        if (sessionId == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Not authenticated"));
+        if (viaServer) {
+            auth.logAuditEvent("LOGIN_SUCCESS", user.getUsername(), ip,
+                howLabel + " login (" + method + "), identity returned to the paired dashboard");
+            response.add("identity", user.toIdentityJson());
+            sendJson(exchange, 200, response);
             return;
         }
-        
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        authManager.logout(sessionId);
-        
+
+        String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
+        Session session = auth.createSession(user.getId(), ip, userAgent, howLabel + " (" + method + ")");
+        if (session == null) {
+            sendError(exchange, 500, "internal_error", "Could not create a session.");
+            return;
+        }
+        response.addProperty("sessionId", session.getSessionId());
+        response.addProperty("authType", "minecraft");
+        response.add("user", user.toIdentityJson());
+        setSessionCookie(exchange, session.getSessionId());
+        sendJson(exchange, 200, response);
+    }
+
+    // ── Password set / change / remove ──────────────────────────────────────────
+
+    /**
+     * POST /api/auth/password {currentPassword?, newPassword} and
+     * DELETE /api/auth/password {currentPassword}.
+     *
+     * <p>A browser acts on its own account and must send the session as {@code Authorization:
+     * Bearer} (the cookie alone is not accepted here, so another website cannot make the browser
+     * change the password). The paired server passes exactly one of {@code mcUuid} or
+     * {@code username} and acts on that account. Both need a JSON content type. After a change
+     * the account's other sessions end.</p>
+     */
+    private void handlePassword(HttpExchange exchange, boolean remove) throws IOException {
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
+            sendError(exchange, 415, "unsupported_media_type", "Send the request as application/json.");
+            return;
+        }
+        JsonObject request = RequestBodyUtil.readJsonObject(exchange);
+        Boolean viaServer = resolveCaller(exchange);
+        if (viaServer == null) return;
+        AuthenticationManager auth = AuthenticationManager.getInstance();
+        String ip = viaServer ? callerIp(exchange, request) : remoteIp(exchange);
+
+        User user;
+        String keepSessionId = null;
+        if (viaServer) {
+            String rawUuid = str(request, "mcUuid");
+            String rawName = str(request, "username");
+            if ((rawUuid == null) == (rawName == null)) {
+                sendError(exchange, 400, "invalid_target", "Send exactly one of mcUuid or username.");
+                return;
+            }
+            if (rawUuid != null) {
+                String mcUuid = normalizeUuid(rawUuid);
+                user = mcUuid == null ? null : auth.getUserByMcUuid(mcUuid);
+            } else {
+                user = auth.getUserByUsername(rawName);
+            }
+            if (user == null) {
+                sendError(exchange, 404, "no_account", "No dashboard account matches.");
+                return;
+            }
+        } else {
+            keepSessionId = bearerSessionId(exchange);
+            Session session = auth.validateSession(keepSessionId);
+            user = session == null ? null : auth.getUser(session.getUserId());
+            if (user == null) {
+                sendError(exchange, 401, "not_authenticated", "Send your session as Authorization: Bearer.");
+                return;
+            }
+        }
+
+        String current = str(request, "currentPassword");
+        String error = remove
+            ? auth.removeOwnPassword(user, current, ip)
+            : auth.changeOwnPassword(user, current, str(request, "newPassword"), ip);
+
+        if (error != null) {
+            switch (error) {
+                case "password_too_short":
+                    sendError(exchange, 400, error, "The new password must be at least 8 characters.");
+                    break;
+                case "current_required":
+                    sendError(exchange, 400, error, "Enter your current password.");
+                    break;
+                case "no_password":
+                    sendError(exchange, 400, error, "This account has no password.");
+                    break;
+                case "no_other_login":
+                    sendError(exchange, 409, error, "This account has no Minecraft login, so its password cannot be removed.");
+                    break;
+                case "locked":
+                    sendError(exchange, 403, error, "Too many wrong passwords. Try again later.");
+                    break;
+                default:
+                    sendError(exchange, 403, "wrong_password", "The current password is not correct.");
+            }
+            return;
+        }
+
+        auth.revokeOtherSessions(user.getId(), keepSessionId);
+        JsonObject response = new JsonObject();
+        response.addProperty("success", true);
+        response.add("identity", user.toIdentityJson());
+        sendJson(exchange, 200, response);
+    }
+
+    // ── Session endpoints ───────────────────────────────────────────────────────
+
+    /** POST /api/auth/logout */
+    private void handleLogout(HttpExchange exchange) throws IOException {
+        String sessionId = sessionIdFromRequest(exchange);
+        if (sessionId == null) {
+            sendError(exchange, 401, "not_authenticated", "Not authenticated");
+            return;
+        }
+        AuthenticationManager.getInstance().logout(sessionId);
+        expireSessionCookie(exchange);
+
         JsonObject response = new JsonObject();
         response.addProperty("success", true);
         response.addProperty("message", "Logged out successfully");
-        
-        sendJsonResponse(exchange, 200, response);
+        sendJson(exchange, 200, response);
     }
-    
-    /**
-     * GET /api/auth/validate
-     * Headers: Authorization: Bearer <sessionId>
-     */
+
+    /** GET /api/auth/validate. Also returns {@code hasPassword} and {@code mcUsername}. */
     private void handleValidate(HttpExchange exchange) throws IOException {
-        String sessionId = extractSessionId(exchange);
+        String sessionId = sessionIdFromRequest(exchange);
         if (sessionId == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Not authenticated"));
+            sendError(exchange, 401, "not_authenticated", "Not authenticated");
             return;
         }
-        
+
         AuthenticationManager authManager = AuthenticationManager.getInstance();
         Session session = authManager.validateSession(sessionId);
-        
         if (session == null) {
-            sendJsonResponse(exchange, 401, createErrorResponse("Invalid or expired session"));
+            sendError(exchange, 401, "not_authenticated", "Invalid or expired session");
             return;
         }
-        
+
         JsonObject response = new JsonObject();
         response.addProperty("success", true);
         response.addProperty("valid", true);
@@ -805,20 +525,18 @@ public class AuthenticationHandler implements HttpHandler {
         response.addProperty("authType", "password");
         response.add("session", session.toJson());
 
-        // Get user details
         User user = authManager.getUser(session.getUserId());
         if (user != null) {
             response.add("user", user.toJson());
-            // Only meaningful for User.Role.CUSTOM (see webDashboard.groupPermissions) — empty
-            // for the 4 fixed roles, which both frontends still gate purely on isAdmin/role name
-            // as before. Lets a CUSTOM-role frontend know which tabs to show without guessing
-            // from the role name, using the exact same per-tab check DashboardAPI.withAuth itself
-            // enforces server-side (User.hasTabPermission), so this list can never drift from
-            // what's actually allowed.
+            response.addProperty("hasPassword", user.hasPassword());
+            response.addProperty("mcUsername", user.getMcUsername());
+            response.addProperty("mcUuid", user.getMcUuid());
+            // Only meaningful for User.Role.CUSTOM (see webDashboard.groupPermissions): lets a
+            // CUSTOM-role frontend know which tabs to show, using the same per-tab check
+            // DashboardAPI.withAuth enforces server-side, so the list cannot drift from it.
             response.add("tabs", buildCustomTabPermissions(user));
         }
-
-        sendJsonResponse(exchange, 200, response);
+        sendJson(exchange, 200, response);
     }
 
     private JsonArray buildCustomTabPermissions(User user) {
@@ -837,65 +555,165 @@ public class AuthenticationHandler implements HttpHandler {
         return tabsArray;
     }
 
-    /**
-     * Get session ID from cookie header
-     */
-    private String getSessionIdFromCookie(HttpExchange exchange) {
-        String cookieHeader = exchange.getRequestHeaders().getFirst("Cookie");
-        if (cookieHeader == null) {
-            return null;
+    /** GET /api/auth/options: what the login page may offer. Public, nothing secret. */
+    private void handleOptions(HttpExchange exchange) throws IOException {
+        boolean discord = false;
+        try {
+            discord = DiscordAuthConfig.load().isEnabled() && DiscordAuthProvider.getInstance().isAvailable();
+        } catch (Exception e) {
+            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Discord login option check failed: {}", e.getMessage());
         }
-        
-        String[] cookies = cookieHeader.split(";");
-        for (String cookie : cookies) {
-            String[] parts = cookie.trim().split("=", 2);
-            if (parts.length == 2 && "sessionId".equals(parts[0])) {
-                return parts[1];
+        JsonObject response = new JsonObject();
+        response.addProperty("success", true);
+        response.addProperty("minecraftLogin", true);
+        response.addProperty("passwordLogin", true);
+        response.addProperty("discordLogin", discord);
+        sendJson(exchange, 200, response);
+    }
+
+    /**
+     * GET /api/auth/discord-status: is the account's Minecraft account also linked to Discord via
+     * whichever companion bot is installed? Informational only. A browser asks about its own
+     * account; the paired server passes {@code mcUuid} or {@code username}.
+     */
+    private void handleAccountDiscordStatus(HttpExchange exchange) throws IOException {
+        AuthenticationManager auth = AuthenticationManager.getInstance();
+        Boolean viaServer = resolveCaller(exchange);
+        if (viaServer == null) return;
+        User user;
+        if (viaServer) {
+            String mcUuid = normalizeUuid(queryParam(exchange, "mcUuid"));
+            String username = queryParam(exchange, "username");
+            user = mcUuid != null ? auth.getUserByMcUuid(mcUuid) : (username == null ? null : auth.getUserByLoginName(username));
+        } else {
+            Session session = auth.validateSession(sessionIdFromRequest(exchange));
+            user = session == null ? null : auth.getUser(session.getUserId());
+            if (user == null) {
+                sendError(exchange, 401, "not_authenticated", "No active session");
+                return;
             }
         }
-        
+
+        JsonObject response = new JsonObject();
+        response.addProperty("success", true);
+        String mcUuid = user == null ? null : normalizeUuid(user.getMcUuid());
+        if (mcUuid == null) {
+            response.addProperty("linked", false);
+            sendJson(exchange, 200, response);
+            return;
+        }
+        DiscordUser discordUser = DiscordAuthProvider.getInstance().getLinkedAccountByUuid(UUID.fromString(mcUuid));
+        boolean linked = discordUser != null && discordUser.isLinked();
+        response.addProperty("linked", linked);
+        if (linked) {
+            response.addProperty("discordUsername", discordUser.getDiscordUsername());
+        }
+        sendJson(exchange, 200, response);
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Who is calling. Returns TRUE for the paired external dashboard (Bearer API key of the
+     * paired key), FALSE for a browser, and null after writing a 403 when the Bearer is a valid
+     * API key that is not the paired one (only the paired key may receive identities).
+     */
+    private Boolean resolveCaller(HttpExchange exchange) throws IOException {
+        ApiKeyManager.ApiKeyRecord key = bearerApiKey(exchange);
+        if (key == null) return Boolean.FALSE;
+        String pairedKeyId = ConfigManager.getExternalDashboardKeyId();
+        if (pairedKeyId != null && !pairedKeyId.isBlank() && pairedKeyId.equals(key.id)) return Boolean.TRUE;
+        sendError(exchange, 403, "forbidden", "This API key is not the paired dashboard's key.");
         return null;
     }
-    
-    /**
-     * Extract session ID from Authorization header
-     */
-    private String extractSessionId(HttpExchange exchange) {
-        String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            return authHeader.substring(7);
+
+    /** The API key record if the Authorization Bearer is a valid API key, else null (a session id is not one). */
+    private ApiKeyManager.ApiKeyRecord bearerApiKey(HttpExchange exchange) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) return null;
+        return ApiKeyManager.getInstance().validate(header.substring(7));
+    }
+
+    /** Session id from the Bearer header, else the sessionId cookie. */
+    private String sessionIdFromRequest(HttpExchange exchange) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header != null && header.startsWith("Bearer ") && !header.startsWith("Bearer neo_")) {
+            return header.substring(7);
+        }
+        String cookieHeader = exchange.getRequestHeaders().getFirst("Cookie");
+        if (cookieHeader == null) return null;
+        for (String cookie : cookieHeader.split(";")) {
+            String[] parts = cookie.trim().split("=", 2);
+            if (parts.length == 2 && "sessionId".equals(parts[0])) return parts[1];
         }
         return null;
     }
-    
-    /**
-     * Check if session has ADMIN role
-     */
-    private boolean requireAdmin(String sessionId) {
-        if (sessionId == null) {
-            return false;
-        }
-        
-        AuthenticationManager authManager = AuthenticationManager.getInstance();
-        Session session = authManager.validateSession(sessionId);
-        
-        return session != null && session.getRole() == User.Role.ADMIN;
+
+    private void setSessionCookie(HttpExchange exchange, String sessionId) {
+        exchange.getResponseHeaders().add("Set-Cookie",
+            "sessionId=" + sessionId + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + SESSION_COOKIE_MAX_AGE
+                + (cookiesAreSecure(exchange) ? "; Secure" : ""));
     }
-    
-    /**
-     * Read request body
-     */
-    private String readRequestBody(HttpExchange exchange) throws IOException {
-        try (InputStream is = exchange.getRequestBody();
-             BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-            return reader.lines().collect(Collectors.joining("\n"));
+
+    private void expireSessionCookie(HttpExchange exchange) {
+        exchange.getResponseHeaders().add("Set-Cookie",
+            "sessionId=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + (cookiesAreSecure(exchange) ? "; Secure" : ""));
+    }
+
+    /** True when the dashboard is reached over HTTPS: a https publicUrl, or a proxy saying so. */
+    private boolean cookiesAreSecure(HttpExchange exchange) {
+        String publicUrl = ConfigManager.getWebDashboardPublicUrl();
+        if (publicUrl != null && publicUrl.toLowerCase(Locale.ROOT).startsWith("https://")) return true;
+        return "https".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("X-Forwarded-Proto"));
+    }
+
+    /** Session id from the Authorization Bearer header only (never the cookie), or null. */
+    private String bearerSessionId(HttpExchange exchange) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header != null && header.startsWith("Bearer ") && !header.startsWith("Bearer neo_")) {
+            return header.substring(7);
+        }
+        return null;
+    }
+
+    private String remoteIp(HttpExchange exchange) {
+        return exchange.getRemoteAddress().getAddress().getHostAddress();
+    }
+
+    /** The end user's address for a server caller: {@code clientIp} from the body, else the caller's own. */
+    private String callerIp(HttpExchange exchange, JsonObject body) {
+        String claimed = str(body, "clientIp");
+        if (claimed != null && claimed.length() <= 45 && claimed.matches("[0-9a-fA-F.:]+")) return claimed;
+        return remoteIp(exchange);
+    }
+
+    private static String normalizeUuid(String text) {
+        if (text == null) return null;
+        try {
+            return UUID.fromString(text.trim()).toString();
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
-    
-    /**
-     * Send JSON response
-     */
-    private void sendJsonResponse(HttpExchange exchange, int statusCode, JsonObject json) throws IOException {
+
+    private static String str(JsonObject json, String key) {
+        if (json == null || !json.has(key)) return null;
+        JsonElement element = json.get(key);
+        return element.isJsonPrimitive() ? element.getAsString() : null;
+    }
+
+    private String queryParam(HttpExchange exchange, String name) {
+        String query = exchange.getRequestURI().getRawQuery();
+        if (query == null) return null;
+        for (String param : query.split("&")) {
+            if (param.startsWith(name + "=")) {
+                return java.net.URLDecoder.decode(param.substring(name.length() + 1), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    private void sendJson(HttpExchange exchange, int statusCode, JsonObject json) throws IOException {
         byte[] response = GSON.toJson(json).getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
         exchange.sendResponseHeaders(statusCode, response.length);
@@ -903,14 +721,14 @@ public class AuthenticationHandler implements HttpHandler {
             os.write(response);
         }
     }
-    
-    /**
-     * Create error response JSON
-     */
-    private JsonObject createErrorResponse(String message) {
+
+    /** {@code {success:false, error:<code>, message:<text>}}; the code is stable, the text is for people. */
+    private void sendError(HttpExchange exchange, int statusCode, String code, String message) throws IOException {
         JsonObject error = new JsonObject();
-        error.addProperty("error", message);
+        error.addProperty("success", false);
+        error.addProperty("error", code);
+        error.addProperty("message", message);
         error.addProperty("timestamp", System.currentTimeMillis());
-        return error;
+        sendJson(exchange, statusCode, error);
     }
 }

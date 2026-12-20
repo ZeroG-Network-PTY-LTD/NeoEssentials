@@ -50,6 +50,9 @@ public class DashboardUserSyncWebhook {
         payload.addProperty("username", user.getUsername());
         payload.addProperty("email", user.getEmail());
         payload.addProperty("role", user.getRole().name());
+        payload.addProperty("mcUuid", user.getMcUuid());
+        payload.addProperty("mcUsername", user.getMcUsername());
+        payload.addProperty("hasPassword", user.hasPassword());
         payload.addProperty("enabled", user.isEnabled());
         payload.addProperty("timestamp", System.currentTimeMillis());
         String body = payload.toString();
