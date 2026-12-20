@@ -242,7 +242,7 @@ public class AuthenticationHandler implements HttpHandler {
             if (player == null) return new StartOutcome(null, "not_online");
             if (!auth.getAccountResolver().hasAccess(player.getUUID())) return new StartOutcome(null, "no_access");
             MinecraftLogin.Started started = login.startConfirm(
-                player.getUUID(), player.getGameProfile().getName(), ip, viaServer, method);
+                player.getUUID(), player.getGameProfile().name(), ip, viaServer, method);
             DashboardLoginChat.sendConfirmPrompt(player, started);
             return new StartOutcome(started, null);
         };
