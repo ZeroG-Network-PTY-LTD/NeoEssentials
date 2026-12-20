@@ -4,17 +4,22 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.zerog.neoessentials.bank.AccountId;
 import com.zerog.neoessentials.bank.PaymentResult;
+import net.minecraft.commands.SharedSuggestionProvider;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Operator tools for the bank's records: {@code /bank tx <number>} shows a transaction,
- * {@code /bank statement <player> [count]} a player's newest transactions, and
+ * {@code /bank statement <player> [count]} a player's newest transactions ({@code server} and
+ * {@code tax} name the server's own accounts, {@code "system:<name>"} in quotes any other), and
  * {@code /bank undo <number>} pays a transaction back as a new one. The full records are text
  * files in {@code neoessentials/bank/records/}.
  */
@@ -28,7 +33,9 @@ final class BankCommand {
                 .then(Commands.argument("number", LongArgumentType.longArg(1))
                     .executes(ctx -> transaction(ctx.getSource(), LongArgumentType.getLong(ctx, "number")))))
             .then(Commands.literal("statement")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(Talk.ONLINE_PLAYERS)
+                .then(Commands.argument("player", StringArgumentType.string())
+                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(Stream.concat(Stream.of("server", "tax"),
+                        ctx.getSource().getServer().getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().getName())), builder))
                     .executes(ctx -> statement(ctx.getSource(), StringArgumentType.getString(ctx, "player"), 10))
                     .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
                         .executes(ctx -> statement(ctx.getSource(), StringArgumentType.getString(ctx, "player"),
@@ -49,9 +56,39 @@ final class BankCommand {
         return 1;
     }
 
+    /**
+     * {@code server}, {@code tax} or {@code system:<name>}: one of the server's own accounts. These
+     * names win over a player who happens to be called "server" or "tax"; this is an operator tool
+     * and the records name such a player by UUID anyway.
+     */
+    private static Optional<AccountId> systemAccount(String typed) {
+        if (typed.equals("server")) return Optional.of(AccountId.SERVER);
+        if (typed.equals("tax")) return Optional.of(AccountId.TAX);
+        if (typed.startsWith("system:") && typed.length() > "system:".length()) {
+            try {
+                return Optional.of(AccountId.parse(typed));
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static int systemStatement(CommandSourceStack source, Economy economy, AccountId account, int count) {
+        String header = MessageUtil.localize("commands.neoessentials.bank.statement_header", economy.name(account),
+            economy.format(economy.balance(account).orElse(0)), account);
+        Talk.read(source, economy, () -> economy.historyLines(account, count), lines -> {
+            source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.history.entry", header), false);
+            send(source, lines);
+        });
+        return 1;
+    }
+
     private static int statement(CommandSourceStack source, String typed, int count) {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
+        Optional<AccountId> system = systemAccount(typed);
+        if (system.isPresent()) return systemStatement(source, economy, system.get(), count);
         var target = Talk.target(source, typed, "commands.neoessentials.eco.player_not_found");
         if (target.isEmpty()) return 0;
         var balance = economy.balance(target.get().uuid());

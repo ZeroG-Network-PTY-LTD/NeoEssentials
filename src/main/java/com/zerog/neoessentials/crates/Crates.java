@@ -85,7 +85,7 @@ public final class Crates {
     static void start(MinecraftServer server) {
         if (running != null) return;
         if (!ConfigManager.isCratesModuleEnabled()) {
-            offReason = "The crates module is turned off in config.json (modules.cratesEnabled).";
+            offReason = "The crates module is turned off in main.json (modules.cratesEnabled).";
             LOGGER.info("Crates are turned off in config");
             return;
         }
@@ -337,7 +337,9 @@ public final class Crates {
         }
         Reward reward = Reward.fromJson(p.reward(), p.rewardId());
         List<String> what = new ArrayList<>();
-        String shown = reward.id();
+        // What the player is told they won: every part except commands, which may name ranks or
+        // permissions. A reward of only commands is shown by its id, as before.
+        List<String> shown = new ArrayList<>();
 
         if (reward.hasItem()) {
             ItemStack stack = CrateItems.stack(reward.item(), server.registryAccess());
@@ -348,18 +350,22 @@ public final class Crates {
                 player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.reward_item_denied", allowed.getErrorMessage()));
                 what.add(stack.getCount() + "x " + stack.getHoverName().getString() + " withheld: " + allowed.getErrorMessage());
             } else {
-                shown = stack.getHoverName().getString();
+                String itemName = stack.getCount() + "x " + stack.getHoverName().getString();
+                shown.add(itemName);
                 int dropped = CrateItems.give(player, stack);
-                what.add(stack.getCount() + "x " + shown + (dropped > 0 ? " (" + dropped + " dropped, inventory full)" : ""));
+                what.add(itemName + (dropped > 0 ? " (" + dropped + " dropped, inventory full)" : ""));
             }
         }
         if (reward.money() != null) {
             String paid = payMoney(player, p, reward.money());
             what.add(paid);
-            if (shown.equals(reward.id()) && !reward.hasItem()) shown = paid;
+            // Money that was not paid starts with "money ...": the player gets the money_owed
+            // message for it instead, so it is not listed as won.
+            if (!paid.startsWith("money ")) shown.add(paid);
         }
         for (JsonObject part : reward.custom()) {
             what.add(CustomRewards.give(player, p, part, earlier, Extensions.current()::crateRewardType, book));
+            shown.add(CustomRewards.forPlayer(part));
         }
         for (String command : reward.commands()) {
             String line = (command.startsWith("/") ? command.substring(1) : command).replace("{player}", name);
@@ -380,7 +386,8 @@ public final class Crates {
             for (ServerPlayer other : server.getPlayerList().getPlayers()) other.sendSystemMessage(message);
         }
         CrateDefinition crate = crate(p.crate());
-        player.sendSystemMessage(MessageUtil.success("commands.neoessentials.crate.opened", crate != null ? crate.displayName() : p.crate(), shown));
+        player.sendSystemMessage(MessageUtil.success("commands.neoessentials.crate.opened", crate != null ? crate.displayName() : p.crate(),
+            shown.isEmpty() ? reward.id() : String.join(" + ", shown)));
         try {
             book.given(p, name, what.isEmpty() ? "nothing" : String.join("; ", what));
         } catch (IOException e) {

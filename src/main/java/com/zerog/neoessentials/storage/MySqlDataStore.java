@@ -105,7 +105,7 @@ public class MySqlDataStore implements DataStore {
 
     @Override
     public boolean put(String collection, String id, JsonObject data) {
-        if (dataSource == null) return false;
+        if (dataSource == null || closedForWrites(collection, id)) return false;
         ensureTable(collection);
         String json = GSON.toJson(data);
         beginPending(collection, id, data);
@@ -150,7 +150,7 @@ public class MySqlDataStore implements DataStore {
 
     @Override
     public boolean delete(String collection, String id) {
-        if (dataSource == null) return false;
+        if (dataSource == null || closedForWrites(collection, id)) return false;
         ensureTable(collection);
         // Backgrounded like put() above, so the return value here can only report "the delete
         // was accepted", not "the row actually existed" - the same optimistic-return trade-off
@@ -220,6 +220,16 @@ public class MySqlDataStore implements DataStore {
             Thread.currentThread().interrupt();
         }
         if (dataSource != null) dataSource.close();
+    }
+
+    /**
+     * A write that arrives after close() (a late shutdown hook) can't be queued any more. Say so
+     * in the log instead of throwing into the caller, which may be a player logout.
+     */
+    private boolean closedForWrites(String collection, String id) {
+        if (!writeExecutor.isShutdown()) return false;
+        LOGGER.warn("MySqlDataStore: storage is already closed, {}/{} was not saved", collection, id);
+        return true;
     }
 
     /** Records a queued write in the cache before it is handed to writeExecutor. */

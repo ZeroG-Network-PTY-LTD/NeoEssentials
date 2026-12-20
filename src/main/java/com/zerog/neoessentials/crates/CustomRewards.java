@@ -61,6 +61,18 @@ final class CustomRewards {
         return null;
     }
 
+    /** The part as the player is told it: what its type says, or the type id if it says nothing. */
+    static String forPlayer(JsonObject part) {
+        String typeId = part.get("type").getAsString();
+        try {
+            String text = Extensions.current().crateRewardType(typeId).map(t -> t.describe(part.deepCopy())).orElse("");
+            return text == null || text.isBlank() ? typeId : text;
+        } catch (Throwable t) {
+            ApiEvents.rethrowIfFatal(t);
+            return typeId;
+        }
+    }
+
     /** The part in a few words: what its type says, or the type id. */
     static String describe(JsonObject part) {
         String typeId = part.get("type").getAsString();

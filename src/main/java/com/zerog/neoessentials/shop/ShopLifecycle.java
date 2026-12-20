@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  * economy. At the first start the old shop data is imported ({@link ShopImport}).
  *
  * <p>Files: shops in the DataStore collections {@code shop_signs} and {@code shop_npcs}, readable
- * records in {@code neoessentials/shops/records/}. Settings come from {@code shop} in config.json:
+ * records in {@code neoessentials/shops/records/}. Settings come from {@code shop} in items.json:
  * {@code confirmAbove} (default 1000, 0 never asks), {@code maxShopsPerPlayer} (default 10, below
  * 0 unlimited), {@code stockLowThreshold} (default 5), {@code csvImportPath} (default
  * {@code config/neoessentials/shop_prices.csv}) and {@code pricing} (see {@link Pricing}).
@@ -143,14 +143,14 @@ public final class ShopLifecycle {
         SignEvents.forget(player);
     }
 
-    // Settings from the shop section of config.json.
+    // Settings from the shop section of items.json.
 
     static BigDecimal confirmAbove() {
         JsonObject shop = section();
         try {
             if (shop != null && shop.has("confirmAbove")) return shop.get("confirmAbove").getAsBigDecimal();
         } catch (RuntimeException unusable) {
-            LOGGER.warn("shop.confirmAbove in config.json is not a number; using 1000");
+            LOGGER.warn("shop.confirmAbove in items.json is not a number; using 1000");
         }
         return BigDecimal.valueOf(1000);
     }
@@ -169,7 +169,7 @@ public final class ShopLifecycle {
         try {
             return Pricing.from(shop != null && shop.has("pricing") ? shop.getAsJsonObject("pricing") : null);
         } catch (RuntimeException e) {
-            LOGGER.error("shop.pricing in config.json can't be used, so prices are not adjusted: {}", e.getMessage());
+            LOGGER.error("shop.pricing in items.json can't be used, so prices are not adjusted: {}", e.getMessage());
             return Pricing.OFF;
         }
     }
@@ -179,7 +179,7 @@ public final class ShopLifecycle {
         try {
             if (shop != null && shop.has(key)) return shop.get(key).getAsInt();
         } catch (RuntimeException unusable) {
-            LOGGER.warn("shop.{} in config.json is not a whole number; using {}", key, fallback);
+            LOGGER.warn("shop.{} in items.json is not a whole number; using {}", key, fallback);
         }
         return fallback;
     }

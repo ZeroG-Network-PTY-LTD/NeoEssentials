@@ -61,7 +61,7 @@ public final class MySqlLedger implements Ledger {
     /** After a lost race: a connection holding the exclusive lock on the turn row, for the retry. */
     private Connection turn;
 
-    /** {@link #connect(String, String, String, String)} with the settings of {@code storage.mysql} in config.json. */
+    /** {@link #connect(String, String, String, String)} with the settings of {@code storage.mysql} in main.json. */
     public static MySqlLedger connect(String host, int port, String database, String username, String password,
                                       boolean useSSL, String tablePrefix) throws IOException {
         // The same URL the other NeoEssentials data uses (storage/MySqlDataStore).
@@ -90,7 +90,7 @@ public final class MySqlLedger implements Ledger {
         } catch (RuntimeException e) {
             throw new IOException("The bank is set to use MySQL but the database can't be reached (" + e.getMessage()
                 + "). The economy stays off and does not fall back to files, which would split balances in two."
-                + " Fix storage.mysql in config.json and restart.", e);
+                + " Fix storage.mysql in main.json and restart.", e);
         }
         try {
             return new MySqlLedger(pool, tablePrefix, Duration.ofSeconds(15));

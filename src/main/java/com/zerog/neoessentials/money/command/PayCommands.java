@@ -85,7 +85,7 @@ final class PayCommands {
         }
         long limit = economy.payLimit(sender.getUUID());
         if (units > limit && !PermissionAPI.hasPermission(sender.getUUID(), "neoessentials.economy.pay.bypass.limit")) {
-            source.sendFailure(MessageUtil.error("commands.neoessentials.pay.exceeds_limit", Talk.plain(economy, limit), economy.currency().symbol()));
+            source.sendFailure(MessageUtil.error("commands.neoessentials.pay.exceeds_limit", Talk.money(economy, limit), Talk.NO_SYMBOL));
             return 0;
         }
         long fee = Amounts.percent(units, economy.taxPercent(sender.getUUID()));
@@ -105,8 +105,8 @@ final class PayCommands {
             return 0;
         }
 
-        String symbol = economy.currency().symbol();
-        String gross = Talk.plain(economy, units), feeText = Talk.plain(economy, fee), netText = Talk.plain(economy, net);
+        String symbol = Talk.NO_SYMBOL;
+        String gross = Talk.money(economy, units), feeText = Talk.money(economy, fee), netText = Talk.money(economy, net);
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.pay.success_fee", gross, recipient.name(), feeText, netText, symbol), false);
         ServerPlayer receiving = source.getServer().getPlayerList().getPlayer(recipient.uuid());
         if (receiving != null) {

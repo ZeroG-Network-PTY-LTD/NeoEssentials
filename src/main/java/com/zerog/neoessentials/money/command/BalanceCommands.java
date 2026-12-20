@@ -81,8 +81,8 @@ final class BalanceCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.economy.no_account", name));
             return 0;
         }
-        String amount = Talk.plain(economy, units.getAsLong());
-        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.balance", amount, economy.currency().symbol()), false);
+        String amount = Talk.money(economy, units.getAsLong());
+        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.balance", amount, Talk.NO_SYMBOL), false);
         return 1;
     }
 
@@ -104,15 +104,15 @@ final class BalanceCommands {
         int pages = (r.entries().size() + PAGE_SIZE - 1) / PAGE_SIZE;
         int shown = Math.min(page, pages);
         long age = (System.currentTimeMillis() - r.madeAt()) / 1000;
-        String symbol = economy.currency().symbol();
+        String symbol = Talk.NO_SYMBOL;
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.baltop.header", shown, pages, age), false);
         for (int i = (shown - 1) * PAGE_SIZE; i < Math.min(shown * PAGE_SIZE, r.entries().size()); i++) {
             Entry e = r.entries().get(i);
             int rank = i + 1;
             source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.entry", rank, e.name(),
-                Talk.plain(economy, e.units()), symbol), false);
+                Talk.money(economy, e.units()), symbol), false);
         }
-        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.total", Talk.plain(economy, r.total()), symbol), false);
+        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.total", Talk.money(economy, r.total()), symbol), false);
         if (!current) source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.baltop.refreshing"), false);
         return 1;
     }

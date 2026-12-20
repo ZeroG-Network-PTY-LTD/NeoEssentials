@@ -494,6 +494,21 @@ public class NeoEssentials {
                 player.getUUID(), "neoessentials.admin.notice");
         }
 
+        /**
+         * Closes the storage backend once the server has disconnected every player and saved the
+         * worlds, so the writes their logout handlers make still reach disk. Flushes any pending
+         * debounced JsonFileDataStore writes (see JsonFileDataStore.close()).
+         */
+        @SubscribeEvent
+        public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+            try {
+                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down storage backend...");
+                com.zerog.neoessentials.storage.StorageManager.getInstance().shutdown();
+            } catch (Exception e) {
+                LOGGER.error("Failed to shutdown storage backend", e);
+            }
+        }
+
         @SubscribeEvent
         public static void onServerStopping(ServerStoppingEvent event) {
             NeoLog.info(LOGGER, LogCategory.GENERAL, "════════════════════════════════════════════════════════════════");
@@ -595,15 +610,8 @@ public class NeoEssentials {
                 LOGGER.error("Failed to stop the economy", e);
             }
 
-            // Shutdown the storage backend - flushes any still-pending debounced
-            // JsonFileDataStore writes (see JsonFileDataStore.close()) so nothing queued in
-            // the last debounce window is lost.
-            try {
-                NeoLog.info(LOGGER, LogCategory.GENERAL, "Shutting down storage backend...");
-                com.zerog.neoessentials.storage.StorageManager.getInstance().shutdown();
-            } catch (Exception e) {
-                LOGGER.error("Failed to shutdown storage backend", e);
-            }
+            // The storage backend is closed in onServerStopped: players are only disconnected
+            // after this event, and their logout handlers (AFK, last activity) still write to it.
 
             NeoLog.info(LOGGER, LogCategory.GENERAL, "════════════════════════════════════════════════════════════════");
             NeoLog.info(LOGGER, LogCategory.GENERAL, "NeoEssentials shutdown complete");

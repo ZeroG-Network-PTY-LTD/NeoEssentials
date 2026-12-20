@@ -103,7 +103,7 @@ public final class AuctionHouse {
     public static synchronized void start(MinecraftServer server) {
         if (running != null) return;
         if (!ConfigManager.isAuctionHouseModuleEnabled()) {
-            off("The auction house is turned off in config.json (modules.auctionHouseEnabled is false).");
+            off("The auction house is turned off in main.json (modules.auctionHouseEnabled is false).");
             return;
         }
         AuctionSettings settings;

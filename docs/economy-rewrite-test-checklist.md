@@ -43,12 +43,20 @@ read a block's X Y Z (look at it, "Targeted Block").
 - Server log: `run/logs/latest.log`.
 - Owner notes with every deliberate difference: `docs/economy-rewrite.md`.
 
-### Known issues (already found, not fixed yet)
+### Known issues
 
-- **Stopping the server can hang while players are online.** Quit your client and close the BOTS
-  window (Ctrl+C) first, then type `stop`.
-- If the economy is ever off, its message says `config.json` where it means `main.json`.
-- A crate "won" chat line lists only the money, not reward parts added by other mods.
+None open. Fixed on 2026-12-20 and checked on the test server:
+
+- Stopping the server while players are online no longer hangs (stopped in 4 seconds with the 3
+  bots online). You can type `stop` without quitting first.
+- Messages that name a config file now say the right one: `main.json` (modules, economy, storage)
+  or `items.json` (shop).
+- The crate "won" line lists every part: item with its count, money, and parts added by other
+  mods, joined with " + ". Command rewards stay hidden, as they can name ranks.
+- Chat shows money like the records do, `$1,234.50`; `/worth` and `/setworth` show `$72.50`, and
+  keep extra decimals only when the price has them (`$0.125`).
+- `/bank statement tax` and `/bank statement server` show the server's own accounts.
+- `/crate key take` says when the player has no keys, or had fewer than asked.
 
 ## 1. First start and import of your real data
 
@@ -70,16 +78,17 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] `/eco history MrWhiteFlamesYT` (or `/bank statement MrWhiteFlamesYT`) shows your old history
       ("Admin gave you ...") marked as old history.
       > Checked by Claude: shows the new transactions, then "Older history, from before the bank".
-- [ ] Restart the server (see Known issues). The second start imports nothing again and balances
+- [x] Restart the server (see Known issues). The second start imports nothing again and balances
       are the same.
+      > Checked by Claude: restarted 2026-12-20, no new import reports, TestBuyer still $20,052.00.
 
 ## 2. Balances, /pay and /paytoggle
 
 - [x] `/balance` shows your balance with the right symbol. `/balance TestBuyer` shows a bot's balance.
-      > Checked by Claude: works from the console. As a guest, a bot gets "unknown argument" for `/balance TestSeller` (no permission to see others). Amounts show as `100.00$` in chat but `$100.00` in records and /worth: inconsistent symbol position.
+      > Checked by Claude: works from the console. As a guest, a bot gets "unknown argument" for `/balance TestSeller` (no permission to see others). Amounts showed as `100.00$` in chat: fixed, now `$100.00` everywhere.
 - [x] `/pay TestBuyer 10` works. Both balances change by the right amount. With tax set in
       `bank.json`, the tax part goes to the tax account (`/bank statement` shows it).
-      > Checked by Claude: with 2.5% tax set, 100 paid gave 97.50 and 2.50 to the tax account (tx #16). But `/bank statement tax` says the tax account has no account: system accounts can't be looked up by name.
+      > Checked by Claude: with 2.5% tax set, 100 paid gave 97.50 and 2.50 to the tax account (tx #16). `/bank statement tax` now works too (fixed).
 - [x] `/pay` more than you have is refused, and nothing changes.
       > Checked by Claude: "You do not have enough money".
 - [x] `/pay` more than the pay limit is refused.
@@ -110,7 +119,7 @@ The server was started for the first time with a copy of your dev server's data.
 ## 4. Selling and item prices
 
 - [x] `/worth` on an item in your hand shows its price (or says it has none).
-      > Checked by Claude: `/worth` shows `$72.5` instead of `$72.50` for a stack.
+      > Checked by Claude: `/worth` showed `$72.5`: fixed, now `$72.50`.
 - [x] `/setworth` changes a price, and `/worth` shows the new one.
 - [x] `/sell hand` sells and pays the right amount. The items are gone.
 - [x] `/sell all` sells everything that has a price and leaves the rest.
@@ -175,7 +184,7 @@ The server was started for the first time with a copy of your dev server's data.
       > Checked by Claude: reward given once.
 - [x] `/crate key give TestBuyer vote 1` gives a key. `/crate keys TestBuyer` shows it.
 - [x] `/crate key take TestBuyer vote 5` takes what they have and says how many.
-      > Checked by Claude: with 0 keys it says "Took 0x".
+      > Checked by Claude: with 0 keys it said "Took 0x": fixed, it now says they have none.
 - [ ] A crate with a money reward pays it through the bank (it shows in the records).
 - [x] `run/neoessentials/crates/journal/` lists keys given, used and rewards handed over.
       > Checked by Claude: open, deliver and given lines for each opening.

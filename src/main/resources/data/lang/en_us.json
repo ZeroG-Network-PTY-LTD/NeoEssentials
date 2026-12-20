@@ -923,6 +923,8 @@
     "commands.neoessentials.crate.keys_none_configured":  "§7No crates are configured yet.",
     "commands.neoessentials.crate.keys_given":  "§aGave §e{0}x {1} §akey(s) to §e{2}§a.",
     "commands.neoessentials.crate.keys_taken":  "§aTook §e{0}x {1} §akey(s) from §e{2}§a.",
+    "commands.neoessentials.crate.keys_taken_all":  "§aTook §e{0}x {1} §akey(s) from §e{2}§a, all they had.",
+    "commands.neoessentials.crate.keys_none_to_take":  "§e{0} §chas no {1} §ckeys to take.",
     "commands.neoessentials.crate.key_item_given":  "§aGave §e{0}x {1} Key §aitem(s) to §e{2}§a.",
     "commands.neoessentials.crate.already_exists":  "§cA crate named §e{0} §calready exists.",
     "commands.neoessentials.crate.created":  "§aCreated crate §e{0}§a. Saved to §econfig/neoessentials/crates.json§a. Edit rewards there, or with §e/crate admin addreward§a.",

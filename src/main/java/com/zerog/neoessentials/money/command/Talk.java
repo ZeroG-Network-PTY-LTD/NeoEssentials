@@ -120,4 +120,27 @@ final class Talk {
     static String plain(Economy economy, long units) {
         return economy.amount(units).toPlainString();
     }
+
+    /**
+     * An amount as players see it everywhere, the same as in the records: {@code $1,234.50}. The
+     * language files still take the symbol as a separate argument, so callers pass {@link #NO_SYMBOL}
+     * there and the symbol is not shown twice.
+     */
+    static String money(Economy economy, long units) {
+        return economy.format(units);
+    }
+
+    /** Passed where a message wants the symbol on its own, after {@link #money} already added it. */
+    static final String NO_SYMBOL = "";
+
+    /**
+     * A price, which may be finer than the currency (0.125 per item): at least the currency's
+     * decimals, more only when the price has them. {@code $72.50}, {@code $0.125}.
+     */
+    static String price(Economy economy, java.math.BigDecimal price) {
+        java.math.BigDecimal p = price.stripTrailingZeros();
+        int scale = Math.max(economy.currency().decimals(), Math.max(0, p.scale()));
+        String digits = String.format(java.util.Locale.ROOT, "%,." + scale + "f", p.abs());
+        return (p.signum() < 0 ? "-" : "") + economy.currency().symbol() + digits;
+    }
 }

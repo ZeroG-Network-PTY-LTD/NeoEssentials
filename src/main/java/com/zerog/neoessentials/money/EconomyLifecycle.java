@@ -69,7 +69,7 @@ public final class EconomyLifecycle {
     private static void start(MinecraftServer server, String why) {
         if (Economy.get() != null) return;
         if (!ConfigManager.isEconomyEnabled()) {
-            off("The economy is turned off in config.json (modules.economyEnabled is false).");
+            off("The economy is turned off in main.json (modules.economyEnabled is false).");
             return;
         }
         BankSettings settings;
@@ -180,7 +180,7 @@ public final class EconomyLifecycle {
     public static synchronized Reloaded reload(MinecraftServer server) {
         Economy economy = Economy.get();
         if (economy == null) {
-            if (!ConfigManager.isEconomyEnabled()) return new Reloaded(true, "The economy is turned off in config.json");
+            if (!ConfigManager.isEconomyEnabled()) return new Reloaded(true, "The economy is turned off in main.json (modules.economyEnabled is false)");
             start(server, "reload");
             return Economy.get() != null ? new Reloaded(true, "Economy started") : new Reloaded(false, Economy.offReason());
         }

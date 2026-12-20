@@ -56,7 +56,7 @@
  * <li>{@code inactiveAccounts.remove} and {@code afterDays}: close the accounts of players who
  * have not joined for that many days, paying what is left back to the server account.</li>
  * </ul>
- * Where the money is stored follows {@code storage.type} in config.json: {@code json} keeps the
+ * Where the money is stored follows {@code storage.type} in main.json: {@code json} keeps the
  * ledger in {@code neoessentials/bank/ledger}, {@code mysql} in the {@code ne_bank_*} tables.
  * Readable records of every transaction are in {@code neoessentials/bank/records}.
  * Changes are read by {@code /neoe reload}, except a different currency, which needs a restart.

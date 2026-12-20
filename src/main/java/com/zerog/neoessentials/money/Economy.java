@@ -135,6 +135,9 @@ public final class Economy implements EconomyAccess {
 
     public boolean hasAccount(UUID player) { return balance(player).isPresent(); }
 
+    /** Any account's balance in the main currency; empty if it has never held any. */
+    public OptionalLong balance(AccountId account) { return bank.balance(account, currency); }
+
     /** Every player's balance in units, as of one moment. */
     public Map<UUID, Long> playerBalances() {
         Map<UUID, Long> result = new HashMap<>();
@@ -258,7 +261,11 @@ public final class Economy implements EconomyAccess {
 
     /** A player's newest transactions as chat lines, newest first. */
     public List<String> historyLines(UUID player, int limit) throws IOException {
-        AccountId account = AccountId.player(player);
+        return historyLines(AccountId.player(player), limit);
+    }
+
+    /** The same for any account, including the server's own ({@link AccountId#SERVER}, {@link AccountId#TAX}). */
+    public List<String> historyLines(AccountId account, int limit) throws IOException {
         Map<String, Currency> currencies = currencies();
         List<String> lines = new ArrayList<>();
         for (Transaction tx : bank.history(account, limit)) lines.add(Statement.line(tx, account, this::name, currencies, zone()));

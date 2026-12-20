@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.OptionalInt;
 
 /**
- * Optional price changes for sign shops, from {@code shop.pricing} in config.json. Off unless
+ * Optional price changes for sign shops, from {@code shop.pricing} in items.json. Off unless
  * {@code enabled} is true; then each part that is present and not switched off applies:
  * <ul>
  * <li>{@code supplyDemand}: player shops cost more to buy from and pay less as their chest runs

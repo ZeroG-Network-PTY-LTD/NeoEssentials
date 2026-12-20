@@ -224,6 +224,14 @@ public final class CrateCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.crate.storage_failed"));
             return 0;
         }
+        if (taken == 0) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.crate.keys_none_to_take", name, crate.chatName()));
+            return 0;
+        }
+        if (taken < amount) {
+            source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.crate.keys_taken_all", taken, crate.chatName(), name), true);
+            return 1;
+        }
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.crate.keys_taken", taken, crate.chatName(), name), true);
         return 1;
     }

@@ -43,7 +43,7 @@ public final class MySqlLotStore implements LotStore {
     private final String imports;
     private final Duration doubtTimeout;
 
-    /** Connects with the settings of {@code storage.mysql} in config.json and its own small pool. */
+    /** Connects with the settings of {@code storage.mysql} in main.json and its own small pool. */
     public static MySqlLotStore connect(String host, int port, String database, String username, String password,
                                         boolean useSSL, String tablePrefix) throws IOException {
         return connect("jdbc:mysql://" + host + ":" + port + "/" + database + "?useSSL=" + useSSL

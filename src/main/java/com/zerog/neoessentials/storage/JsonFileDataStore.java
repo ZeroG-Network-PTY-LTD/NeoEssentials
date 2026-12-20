@@ -51,6 +51,9 @@ public class JsonFileDataStore implements DataStore {
         return t;
     });
     private volatile boolean flushScheduled = false;
+    // Set by close(). A write that still arrives afterwards (a late shutdown hook) is saved at
+    // once, because the save executor no longer runs.
+    private volatile boolean closed = false;
     private final Object scheduleLock = new Object();
 
     public JsonFileDataStore(File baseDir) {
@@ -95,6 +98,7 @@ public class JsonFileDataStore implements DataStore {
     public void close() {
         // Flush any pending changes synchronously before the executor is torn down, so a
         // server shutdown never loses writes that were still waiting out the debounce delay.
+        closed = true;
         flushAllDirty();
         saveExecutor.shutdown();
         try {
@@ -110,6 +114,12 @@ public class JsonFileDataStore implements DataStore {
     /** Marks a collection dirty and schedules a single debounced flush of all dirty collections. */
     private void markDirtyAndScheduleFlush(String collection) {
         dirtyCollections.add(collection);
+        if (closed) {
+            synchronized (scheduleLock) {
+                flushAllDirty();
+            }
+            return;
+        }
         if (flushScheduled) return;
         synchronized (scheduleLock) {
             if (flushScheduled) return;

@@ -93,7 +93,7 @@ final class EcoCommand {
             Talk.notDone(source, economy, result.get(), failedKey, Talk.plain(economy, units), name);
             return 0;
         }
-        String plain = Talk.plain(economy, units), symbol = economy.currency().symbol();
+        String plain = Talk.money(economy, units), symbol = Talk.NO_SYMBOL;
         switch (action) {
             case GIVE -> source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.eco.give", plain, name, symbol), false);
             case TAKE -> source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.eco.take", plain, name, symbol), false);

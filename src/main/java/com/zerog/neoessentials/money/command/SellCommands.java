@@ -173,12 +173,11 @@ final class SellCommands {
         for (Map.Entry<BigDecimal, Integer> e : byPrice.entrySet()) units += Amounts.sale(e.getKey(), multiplier, e.getValue(), economy.currency());
         Sale sale = new Sale(slots, count, units, count + "x " + id);
         if (!complete(source, economy, player, sale)) return 0;
-        String symbol = economy.currency().symbol();
         int sold = count;
         long paid = units;
         BigDecimal shownPrice = byPrice.keySet().iterator().next();
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.item_sold", sold, id,
-            symbol + Talk.plain(economy, paid), symbol + shownPrice.stripTrailingZeros().toPlainString()), false);
+            Talk.money(economy, paid), Talk.price(economy, shownPrice)), false);
         return 1;
     }
 
@@ -218,10 +217,9 @@ final class SellCommands {
             counts.forEach((id, n) -> parts.add(n + "x " + id));
             if (!complete(source, economy, player, new Sale(slots, count, units, String.join(", ", parts)))) return 0;
         }
-        String symbol = economy.currency().symbol();
         int types = counts.size();
         long paid = units;
-        source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.inventory_sold", types, symbol + Talk.plain(economy, paid)), false);
+        source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.inventory_sold", types, Talk.money(economy, paid)), false);
         if (!skippedNamed.isEmpty()) {
             source.sendSuccess(() -> MessageUtil.warning("commands.neoessentials.sell.named_items_skipped", skippedNamed.size()), false);
         }
@@ -278,7 +276,6 @@ final class SellCommands {
         ItemStack stack = itemOrHand(source, typed);
         if (stack == null) return 0;
         String id = ItemNames.id(stack);
-        String symbol = economy.currency().symbol();
         if (price < 0) {
             if (!economy.prices().remove(id)) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_price", id));
@@ -290,7 +287,7 @@ final class SellCommands {
         BigDecimal value = BigDecimal.valueOf(price);
         economy.prices().set(id, value);
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.sell.setworth_success", id,
-            symbol + value.stripTrailingZeros().toPlainString()), true);
+            Talk.price(economy, value)), true);
         return 1;
     }
 
@@ -340,10 +337,9 @@ final class SellCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.worth.no_price", id));
             return 0;
         }
-        String symbol = economy.currency().symbol();
-        String total = price.get().multiply(BigDecimal.valueOf(amount)).stripTrailingZeros().toPlainString();
+        String total = Talk.price(economy, price.get().multiply(BigDecimal.valueOf(amount)));
         source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.worth.result", amount, id,
-            symbol + total, symbol + price.get().stripTrailingZeros().toPlainString()), false);
+            total, Talk.price(economy, price.get())), false);
         return 1;
     }
 
@@ -353,7 +349,7 @@ final class SellCommands {
         return player;
     }
 
-    /** {@code economy.allowSellNamedItems} in config.json; off unless set. */
+    /** {@code economy.allowSellNamedItems} in main.json; off unless set. */
     private static boolean allowNamed() {
         try {
             JsonObject economy = ConfigManager.getInstance().getConfig(ConfigManager.MAIN_CONFIG).getAsJsonObject("economy");
