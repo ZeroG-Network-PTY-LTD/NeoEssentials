@@ -409,6 +409,18 @@ shadowJar {
 tasks.named('assemble') { dependsOn shadowJar }
 
 
+// Unit tests. Plain JUnit, no game is started: only code without Minecraft in it belongs here.
+neoForge.addModdingDependenciesTo(sourceSets.test)
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}
+
 // --- Bundled internal dashboard UI (optional — only matters when webDashboard.mode is
 // "internal" or "both"; the shipped default remains "external") ---
 //
