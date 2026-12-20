@@ -26,12 +26,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Only ever operates on players who already have a dashboard account with a linked Minecraft
  * UUID ({@link User#getMcUuid()}) — never auto-creates a dashboard account for someone who
- * hasn't opted in. Originally this only covered accounts registered via {@code /dashboardregister}
- * ({@link DashboardRegistrationManager}), missing any account that got its {@code mcUuid} some
- * other way (login-time auto-registration, or the Settings page's "link Minecraft account" flow
- * on an account that was never run through {@code /dashboardregister} at all) — those never had
- * their role synced, ever. Scoped to {@link AuthenticationManager#getAllUsers()} directly now,
- * which covers every real account regardless of how it came to have an {@code mcUuid}.
+ * hasn't opted in. Scoped to {@link AuthenticationManager#getAllUsers()}, which covers every
+ * real account that has an {@code mcUuid}. Accounts with a pinned role ({@code roleSource:
+ * manual}) are skipped.
  *
  * <p>Runs a periodic sweep (self-heals any permission change made outside this server, e.g. a
  * raw LuckPerms edit) plus an immediate check on player join, since {@link PermissionAPI} has no
@@ -97,6 +94,9 @@ public class PermissionRoleSyncTask {
         try {
             User user = AuthenticationManager.getInstance().getUserByMcUuid(minecraftUuid.toString());
             if (user == null) return; // Not linked to a dashboard account — nothing to sync.
+
+            // An admin pinned this role in the Users page: leave it alone.
+            if (user.isRoleManual()) return;
 
             User.Role currentRole = user.getRole();
 
