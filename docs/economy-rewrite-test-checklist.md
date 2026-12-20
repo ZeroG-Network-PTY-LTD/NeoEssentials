@@ -72,7 +72,8 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] Your 3 old sign shops still work: the two Admin Shop netherite swords at (-1,153,5) and
       (1,153,4), and TesterPlayer's diamond shop at (-1,154,7). The signs look right.
       > Checked by Claude: you bought from all 3; a bot bought and sold too. "The signs look right" is yours to judge.
-- [ ] Your old NPC shop "RTP" is still there and opens.
+- [x] Your old NPC shop "RTP" is still there and opens.
+      > Checked by you: you removed and remade RTP; right-click did not open it (armor stand click event), fixed 2026-12-20, then opened.
 - [x] `/crate keys` shows your old keys: 3 vote and 1 common.
       > Checked by Claude: Vote 3, Common 1.
 - [x] `/eco history MrWhiteFlamesYT` (or `/bank statement MrWhiteFlamesYT`) shows your old history
@@ -131,9 +132,11 @@ The server was started for the first time with a copy of your dev server's data.
 
 - [x] Buy from an Admin Shop sign (right-click). One click buys exactly once, even when you click fast.
       > Checked by Claude: bot bought; two clicks in the same instant bought once (one transaction, chest down 16).
-- [ ] Sell to an Admin Shop sign (left-click) with the item in your inventory.
-- [ ] Make your own shop: a chest with items, a sign on it with line 1 blank, line 2 `1`, line 3
+- [x] Sell to an Admin Shop sign (left-click) with the item in your inventory.
+      > Checked by you: you sold a netherite sword, paid $5 (#46).
+- [x] Make your own shop: a chest with items, a sign on it with line 1 blank, line 2 `1`, line 3
       `B 10:S 5`, line 4 `?`, then right-click it with the item. The sign is set up neatly.
+      > Checked by you: you made one (amethyst shard, B 10:S 5).
 - [x] A bot buys from your shop: `say.py TestBuyer "use X Y Z"` with the sign's position. The
       chest loses the items, the bot pays you.
       > Checked by Claude: tested on TesterPlayer's shop: chest down 16, money to the owner.
@@ -142,20 +145,27 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] Buying when the chest is empty is refused. Buying with a full inventory is refused.
       > Checked by Claude: "not enough stock" and "Your inventory is full"; the chest was restored after.
 - [x] A bot can't open your shop chest or break your sign.
-      > Checked by Claude: "This chest stocks someone else's shop". Breaking the sign as a bot not tested.
-- [ ] An explosion (TNT) next to a shop leaves the shop standing.
-- [ ] Breaking your own shop sign removes the shop.
+      > Checked by Claude: "This chest stocks someone else's shop". You checked breaking it from your second account.
+- [x] An explosion (TNT) next to a shop leaves the shop standing.
+      > Checked by you: you tested it.
+- [x] Breaking your own shop sign removes the shop.
+      > Checked by you: removed at 08:06:42, in the shop change log.
 - [x] `/chestshop list` and `/chestshop info` work. `/chestshop export` then `/chestshop import` work.
       > Checked by Claude: list and export (3 shops to shop_prices.csv) work; import not run.
-- [ ] Shop holograms (if enabled) show and update after trades.
+- [x] Shop holograms (if enabled) show and update after trades.
+      > Checked by you: you checked them.
 - [x] `run/neoessentials/shops/records/trades/` shows each trade with its bank transaction number.
 
 ## 6. NPC shops
 
-- [ ] `/npcshop list` shows RTP. Right-click the NPC: the menu opens.
-- [ ] Buy and sell through the NPC menu. Money and items are right.
-- [ ] Walk more than 12 blocks away with the menu open: it closes.
-- [ ] `/npcshop create` makes a new NPC shop; `/npcshop delete` removes it.
+- [x] `/npcshop list` shows RTP. Right-click the NPC: the menu opens.
+      > Checked by you: works after the click fix.
+- [x] Buy and sell through the NPC menu. Money and items are right.
+      > Checked by you: bought a boat for $10 (#36), sold it for $5 (#37).
+- [x] Walk more than 12 blocks away with the menu open: it closes.
+      > Checked by you: you checked it.
+- [x] `/npcshop create` makes a new NPC shop; `/npcshop delete` removes it.
+      > Checked by you: you created and removed shops.
 
 ## 7. Auction house
 
@@ -164,8 +174,9 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] A bot buys it: `say.py TestBuyer "/ah"`, then `click <slot>` (and the confirm slot if asked).
       You get paid, the bot gets the item once.
       > Checked by Claude: tested bot to bot: seller paid $50, buyer got the item once (tx #30).
-- [ ] Buy a bot's listing: give a bot an item, `say.py TestSeller "/ah sell 50"` while it holds it,
+- [x] Buy a bot's listing: give a bot an item, `say.py TestSeller "/ah sell 50"` while it holds it,
       then buy it in `/ah`. Double-clicking charges once.
+      > Checked by you: tested between your two accounts: Mace for $150 each way (#47, #48), charged once each. You asked for a sign of money going up or down: added a line above the hotbar for every balance change.
 - [x] Cancel one of your listings: the item goes to `/ah expired`. Collect it from there.
       > Checked by Claude: cancel handed the items straight back to the inventory (there was room), not to the box.
 - [x] An enchanted, renamed or damaged item keeps all of that through listing and buying.

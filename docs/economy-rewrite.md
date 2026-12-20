@@ -63,6 +63,10 @@ Made at the first start from the old `economy.json`, which is left as it was.
   long. The money goes back to the server account. First check 5 minutes after start, then hourly.
   Each check first reads `bank_last_active` again and counts players online on this server as active,
   so on servers sharing MySQL a player who plays on another server is not closed here.
+- `notices.balanceChanges` (default `true`): players see a line above the hotbar whenever their
+  balance changes, for any reason, such as `+$10.00 shop sale · Balance $110.00` (green in, red
+  out). Several changes in the same tick show as one total. Older bank.json files without a
+  `notices` section count as `true`; add `"notices": { "balanceChanges": false }` to turn it off.
 
 `/neoe reload` reads it again. A different currency needs a restart. If the file is broken, the
 economy stays off and commands say why.

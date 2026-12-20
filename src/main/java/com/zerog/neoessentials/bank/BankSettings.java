@@ -19,7 +19,7 @@ import java.util.List;
  * @param mainCurrency the id of the currency used by commands, shops and Vault
  */
 public record BankSettings(int version, String mainCurrency, List<CurrencySettings> currencies,
-                           PaySettings pay, InactiveAccounts inactiveAccounts) {
+                           PaySettings pay, InactiveAccounts inactiveAccounts, Notices notices) {
     private static final int VERSION = 1;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -30,6 +30,14 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
     }
     public record PaySettings(double taxPercent, BigDecimal maximumAmount, boolean acceptByDefault) {}
     public record InactiveAccounts(boolean remove, int afterDays) {}
+    /**
+     * What players are shown. {@code balanceChanges}: a line above the hotbar whenever their
+     * balance changes, such as {@code +$10.00 shop sale · Balance $110.00}.
+     */
+    public record Notices(boolean balanceChanges) {}
+
+    /** Whether players see their balance changes. On when bank.json has no {@code notices} section (older files). */
+    public boolean showBalanceChanges() { return notices == null || notices.balanceChanges(); }
 
     public static BankSettings defaults() { return fromLegacy(new JsonObject()); }
 
@@ -43,7 +51,8 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
             new PaySettings(amount(old, "taxPercentage", "0").doubleValue(), amount(old, "maxTransferAmount", "10000"),
                 flag(old, "paytoggleDefault", true)),
             new InactiveAccounts(flag(old, "cleanupInactiveAccounts", true),
-                amount(old, "inactiveAccountCleanupDays", "30").intValue()));
+                amount(old, "inactiveAccountCleanupDays", "30").intValue()),
+            new Notices(true));
     }
 
     /**
