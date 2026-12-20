@@ -78,6 +78,12 @@ public class DashboardCommand {
         dispatcher.register(Commands.literal("dashboard")
             .requires(source -> hasDashboardAccess(source) || isAdmin(source))
             .executes(DashboardCommand::sendLoginLink)
+            // "/dashboard link" and "/dashboard login" do the same as bare "/dashboard": players
+            // guess these words, so they should not hit "unknown command".
+            .then(Commands.literal("link")
+                .executes(DashboardCommand::sendLoginLink))
+            .then(Commands.literal("login")
+                .executes(DashboardCommand::sendLoginLink))
             .then(Commands.literal("start")
                 .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::startDashboard))
