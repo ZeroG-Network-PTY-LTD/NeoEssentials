@@ -6,7 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -24,6 +26,8 @@ import net.neoforged.neoforge.items.wrapper.EmptyItemHandler;
  * item handler with no slots, so they find nothing to take and no room to put anything. Players
  * still open the chest normally, and trades reach it directly, not through the capability.
  *
+ * <p>Covers vanilla's chests and other mods' chests built on vanilla's {@code ChestBlock}.
+ *
  * <p>On by default; {@code shop.protectChestsFromAutomation} set to false in the config turns it
  * off, for owners who feed their shops with hoppers on purpose.
  */
@@ -31,11 +35,20 @@ public final class ShopChestGuard {
     private ShopChestGuard() {}
 
     /**
-     * Registers the guard. Must run in the {@code HIGH} phase of the mod bus: providers are asked in
-     * the order they were registered, and NeoForge registers its own chest handler at {@code NORMAL}.
+     * Registers the guard for every chest block: vanilla's chest and trapped chest, and other
+     * mods' chests built on vanilla's {@link ChestBlock}. Must run in the {@code HIGH} phase of
+     * the mod bus: providers are asked in the order they were registered, and NeoForge (and most
+     * mods) register their chest handlers at {@code NORMAL}. A modded chest not built on
+     * {@link ChestBlock} is not guarded.
      */
     public static void register(RegisterCapabilitiesEvent event) {
-        event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, Blocks.CHEST, Blocks.TRAPPED_CHEST);
+        Block[] chests = BuiltInRegistries.BLOCK.stream().filter(ShopChestGuard::isChest).toArray(Block[]::new);
+        event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, chests);
+    }
+
+    /** Whether a block is one the guard covers. */
+    static boolean isChest(Block block) {
+        return block instanceof ChestBlock;
     }
 
     /** No slots for a protected shop chest; null otherwise, so NeoForge's own handler answers. */

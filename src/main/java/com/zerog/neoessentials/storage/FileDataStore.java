@@ -35,7 +35,13 @@ import java.util.concurrent.TimeUnit;
  * <p>A file that can't be read (not valid, or an I/O error) is copied aside as
  * {@code <name>.corrupt-<time>} and the collection is marked unreadable. The lenient methods then
  * treat it as empty, as before; the strict ones ({@link #readAll}, {@link #read}, {@link #create})
- * throw a {@link StoreReadException} until the next start, so imports never take it for "no data".
+ * throw a {@link StoreReadException}, so imports never take it for "no data".
+ *
+ * <p>The lenient methods keep working on such a collection, and their first save replaces the
+ * broken file with what is in memory. Before that save, a note {@code <name>.unreadable} is
+ * written next to it, and while that note is there the strict reads keep throwing at every start.
+ * Otherwise the next start would read the smaller, valid file and take it for the whole
+ * collection. An admin checks the {@code .corrupt-} copy, then deletes the note.
  */
 public abstract class FileDataStore implements DataStore {
     private static final Logger LOGGER = LoggerFactory.getLogger(FileDataStore.class);
@@ -212,6 +218,13 @@ public abstract class FileDataStore implements DataStore {
     private Map<String, JsonObject> readFromDisk(String collection) {
         Map<String, JsonObject> records = new ConcurrentHashMap<>();
         File file = fileFor(collection);
+        File note = noteFor(collection);
+        if (note.exists()) {
+            unreadable.put(collection, "an earlier start could not read " + file.getName() + " and it has been saved over since. "
+                + "Check the " + file.getName() + ".corrupt- copy, then delete " + note.getName());
+            LOGGER.error("Collection '{}' is marked unreadable by {}. Imports that need it stay off until that file is deleted.",
+                collection, note.getAbsolutePath());
+        }
         if (!file.exists()) return records;
         try (Reader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
             Map<String, JsonObject> parsed = parse(reader);
@@ -237,6 +250,20 @@ public abstract class FileDataStore implements DataStore {
 
     private boolean save(String collection, Map<String, JsonObject> records) {
         File file = fileFor(collection);
+        String why = unreadable.get(collection);
+        File note = noteFor(collection);
+        if (why != null && !note.exists()) {
+            // The broken file is about to be replaced; leave a note first, so the next start
+            // still knows the collection is not whole. No note, no save.
+            try {
+                Files.writeString(note.toPath(), "This collection could not be read: " + why + System.lineSeparator()
+                    + "It was saved over with what this server had in memory. Check the .corrupt- copy, then delete this file."
+                    + System.lineSeparator(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                LOGGER.error("Could not write {}, so '{}' is not saved over", note.getAbsolutePath(), collection, e);
+                return false;
+            }
+        }
         // Write to a temp file first, then atomically replace the target: writing directly into
         // the target truncates it at once, so a crash mid-write would leave it empty or half written.
         File tmp = new File(file.getParentFile(), file.getName() + ".tmp-" + System.currentTimeMillis());
@@ -255,5 +282,9 @@ public abstract class FileDataStore implements DataStore {
 
     private File fileFor(String collection) {
         return new File(baseDir, collection + "." + extension);
+    }
+
+    private File noteFor(String collection) {
+        return new File(baseDir, collection + "." + extension + ".unreadable");
     }
 }

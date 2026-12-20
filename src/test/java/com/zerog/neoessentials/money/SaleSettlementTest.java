@@ -17,6 +17,11 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.IntFunction;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -108,5 +113,28 @@ class SaleSettlementTest {
         assertThrows(ArithmeticException.class, () -> SaleSettlement.add(nearlyFull, new BigDecimal("2"), BigDecimal.ONE, 1, COINS));
         assertThrows(ArithmeticException.class, () -> SaleSettlement.add(0, new BigDecimal("1e30"), BigDecimal.ONE, 64, COINS),
             "a price from another mod too large for the currency");
+    }
+
+    /** A stand-in for an inventory stack: an item id and a count. */
+    record Stack(String item, int count) {}
+
+    @Test void aSaleIsRefusedWhenAPreListenerMovedTheItems() {
+        Map<Integer, Stack> planned = new LinkedHashMap<>();
+        planned.put(0, new Stack("minecraft:diamond", 64));
+        planned.put(5, new Stack("minecraft:diamond", 10));
+        Map<Integer, Stack> inventory = new HashMap<>(Map.of(0, new Stack("minecraft:diamond", 64), 5, new Stack("minecraft:diamond", 32)));
+        IntFunction<Stack> now = inventory::get;
+        BiPredicate<Stack, Stack> same = (a, b) -> a.item().equals(b.item());
+        assertTrue(SaleSettlement.stillThere(planned, now, same, Stack::count), "more than planned in a slot is fine");
+
+        // A SellEvent.Pre listener empties slot 5: paying the full price would create money.
+        inventory.remove(5);
+        assertFalse(SaleSettlement.stillThere(planned, now, same, Stack::count));
+        inventory.put(5, new Stack("minecraft:diamond", 9));
+        assertFalse(SaleSettlement.stillThere(planned, now, same, Stack::count), "a shrunk stack");
+        inventory.put(5, new Stack("minecraft:dirt", 64));
+        assertFalse(SaleSettlement.stillThere(planned, now, same, Stack::count), "another item in the slot");
+        inventory.put(5, new Stack("minecraft:diamond", 10));
+        assertTrue(SaleSettlement.stillThere(planned, now, same, Stack::count));
     }
 }

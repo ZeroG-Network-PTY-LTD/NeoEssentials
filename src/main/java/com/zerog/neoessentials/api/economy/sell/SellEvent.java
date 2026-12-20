@@ -57,7 +57,8 @@ public abstract class SellEvent extends Event {
     /**
      * The items are about to be taken and paid for. Cancel it and nothing happens: the items stay
      * in the inventory and no money moves. A listener that throws counts as a cancel. Don't move
-     * the items yourself; {@code /sell} takes them after this event.
+     * the items yourself; {@code /sell} takes them after this event. If a listener (or anything it
+     * sets off) moves or shrinks one of the stacks, the sale is refused: nothing is taken or paid.
      */
     public static class Pre extends SellEvent implements ICancellableEvent {
         private String message = "";

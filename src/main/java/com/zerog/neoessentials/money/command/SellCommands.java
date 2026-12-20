@@ -246,7 +246,8 @@ final class SellCommands {
     }
 
     /**
-     * Asks other mods ({@link SellEvent.Pre}), takes the items, then pays. A refused payment gives
+     * Asks other mods ({@link SellEvent.Pre}), checks every slot still holds what was priced
+     * (refused if not), takes the items, then pays. A refused payment gives
      * them back. An unconfirmed one keeps them and writes an admin notice with the transaction
      * number and the items. A completed one is told to other mods ({@link SellEvent.Post}).
      */
@@ -257,17 +258,29 @@ final class SellCommands {
             return false;
         }
         Inventory inv = player.getInventory();
-        List<ItemStack> selling = new ArrayList<>();
-        sale.slots().forEach((slot, n) -> selling.add(inv.getItem(slot).copyWithCount(n)));
+        Map<Integer, ItemStack> planned = new LinkedHashMap<>();
+        sale.slots().forEach((slot, n) -> planned.put(slot, inv.getItem(slot).copyWithCount(n)));
         BigDecimal price = economy.amount(sale.units());
-        SellEvent.Pre pre = new SellEvent.Pre(player, selling, price);
+        SellEvent.Pre pre = new SellEvent.Pre(player, new ArrayList<>(planned.values()), price);
         if (ApiEvents.cancelled(NeoForge.EVENT_BUS, pre)) {
             source.sendFailure(pre.cancelMessage().isEmpty() ? MessageUtil.error("commands.neoessentials.sell.cancelled_by_mod")
                 : Component.literal(pre.cancelMessage()));
             return false;
         }
+        // A Pre listener (or what it set off) may have moved items; the price is only right for what was priced.
+        if (!SaleSettlement.stillThere(planned, inv::getItem, ItemStack::isSameItemSameComponents, ItemStack::getCount)) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.inventory_changed"));
+            return false;
+        }
         Map<Integer, ItemStack> taken = new LinkedHashMap<>();
         sale.slots().forEach((slot, n) -> taken.put(slot, inv.removeItem(slot, n)));
+        // Nothing runs between the check and the take, but never pay for less than was priced.
+        if (!SaleSettlement.stillThere(planned, slot -> taken.getOrDefault(slot, ItemStack.EMPTY),
+                ItemStack::isSameItemSameComponents, ItemStack::getCount)) {
+            putBack(inv, taken);
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.inventory_changed"));
+            return false;
+        }
         PaymentResult result;
         try {
             result = economy.payOut(player.getUUID(), sale.units(), "sell", player.getUUID().toString(), sale.what());

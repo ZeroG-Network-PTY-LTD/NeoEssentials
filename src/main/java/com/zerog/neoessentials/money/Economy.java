@@ -283,10 +283,11 @@ public final class Economy implements EconomyAccess {
      */
     public Optional<PaymentResult> setBalance(UUID player, long target, String reason, String by, String note, boolean openMissing) {
         // The difference must be counted on the thread that pays, or a payment in between would be counted wrong.
+        // Not taken in time: refused, and written to the refused records like any payment.
         if (!server.isSameThread()) {
-            return ServerHop.call(server, server::isSameThread, ServerHop.PAYMENT_WAIT,
-                () -> setBalance(player, target, reason, by, note, openMissing),
-                () -> Optional.of(new Rejected(Reason.CANCELLED, AccountId.player(player))));
+            String what = (note == null || note.isEmpty() ? "" : note + "; ") + "set balance to " + format(target);
+            return gate.withBalances(reason, by, what, AccountId.player(player),
+                () -> setBalance(player, target, reason, by, note, openMissing), out -> Optional.of(out.result()));
         }
         OptionalLong current = balance(player);
         if (current.isEmpty() && !openMissing) return Optional.of(new Rejected(Reason.NO_ACCOUNT, AccountId.player(player)));

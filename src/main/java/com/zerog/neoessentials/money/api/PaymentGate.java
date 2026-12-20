@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
@@ -176,6 +177,18 @@ public final class PaymentGate {
         PaymentResult result = bank.refund(original, reason, by, note);
         if (serverThread) tellListeners();
         return result;
+    }
+
+    /**
+     * Runs work that reads balances and then pays through this gate, such as setting a balance to
+     * an amount, on the server thread, from any thread, so what it reads is still right when it
+     * pays. If the server thread does not take it in time, nothing runs, the attempt is written to
+     * the refused records like a payment's, and {@code notTaken} turns that refusal into the answer.
+     *
+     * @param account whose money it is about, for the record
+     */
+    public <T> T withBalances(String reason, String by, String note, AccountId account, Supplier<T> work, Function<Outcome, T> notTaken) {
+        return onServer(work, () -> notTaken.apply(refuse(reason, by, note, List.of(), account, notTaken())));
     }
 
     // Everything below runs on the server thread.

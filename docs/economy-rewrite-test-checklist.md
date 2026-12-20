@@ -150,8 +150,10 @@ The server was started for the first time with a copy of your dev server's data.
       > Checked by you: you tested it.
 - [x] Breaking your own shop sign removes the shop.
       > Checked by you: removed at 08:06:42, in the shop change log.
-- [x] `/chestshop list` and `/chestshop info` work. `/chestshop export` then `/chestshop import` work.
-      > Checked by Claude: list and export (3 shops to shop_prices.csv) work; import not run.
+- [x] `/chestshop list` and `/chestshop info` work. `/chestshop export` works.
+      > Checked by Claude: list and export (3 shops to shop_prices.csv) work.
+- [ ] `/chestshop import` reads the exported file back: change one price in `shop_prices.csv`,
+      import it, and the shop shows the new price. Not run yet.
 - [x] Shop holograms (if enabled) show and update after trades.
       > Checked by you: you checked them.
 - [x] `run/neoessentials/shops/records/trades/` shows each trade with its bank transaction number.
@@ -180,8 +182,10 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] Buy a bot's listing: give a bot an item, `say.py TestSeller "/ah sell 50"` while it holds it,
       then buy it in `/ah`. Double-clicking charges once.
       > Checked by you: tested between your two accounts: Mace for $150 each way (#47, #48), charged once each. You asked for a sign of money going up or down: added a line above the hotbar for every balance change.
-- [x] Cancel one of your listings: the item goes to `/ah expired`. Collect it from there.
+- [x] Cancel one of your listings with room in your inventory: the item comes straight back.
       > Checked by Claude: cancel handed the items straight back to the inventory (there was room), not to the box.
+- [ ] Cancel a listing with a full inventory: the item goes to `/ah expired`. Collect it from
+      there once you have room. The collection box path has not been used yet.
 - [x] An enchanted, renamed or damaged item keeps all of that through listing and buying.
       > Checked by Claude: "Test Blade", sharpness 3, damage 100 all kept.
 - [x] Buying with no money is refused, and the listing stays.
@@ -191,9 +195,11 @@ The server was started for the first time with a copy of your dev server's data.
 
 - [x] `/crate list` shows your crates. `/crate preview <crate>` shows the rewards.
       > Checked by Claude: list shows vote and common. You checked the preview menu: works.
-- [x] Open a crate with one of your old keys (`/crate open vote` or right-click a crate block).
+- [x] Open a crate with a virtual key (`/crate open vote` or right-click a crate block).
       One key is used, the reward arrives.
       > Checked by Claude: tested with a bot's virtual key: key used, 5 gold ingots given.
+- [ ] Open a crate with an old key item made by the old version (imported, not given by the new
+      code). One key is used and the reward arrives. Not tested yet.
 - [x] Close the opening screen early: you still get the reward, once.
       > Checked by Claude: reward given once.
 - [x] `/crate key give TestBuyer vote 1` gives a key. `/crate keys TestBuyer` shows it.
@@ -231,7 +237,8 @@ The server was started for the first time with a copy of your dev server's data.
       page shows balances and lets you give or take money.
       > Login redone and tested 2026-12-20 (see docs/dashboard-login.md): `/dashboard` link,
       > website login confirmed in game, Deny, and password login all work. Economy page still to check.
-- [ ] The external Laravel dashboard (if you connect it) still reads balances and shops.
+- [ ] The external Laravel dashboard (if you connect it) still reads balances. It reads no shop
+      data, so there is nothing to check for shops.
 
 ## 12. Developer API (optional)
 
@@ -266,6 +273,8 @@ The unit tests cover the money side of these. What is left needs the game.
       nothing. A hopper pointing into the chest puts nothing in. You can still open the chest, and a
       bot can still buy from the sign.
 - [ ] A hopper minecart under the shop chest, and a dropper facing into it, move nothing either.
+- [ ] If a chest mod is installed: a shop on one of its chests is guarded too, if that chest is
+      built on the vanilla chest block. A chest that is not built on it is not guarded.
 - [ ] Set `"protectChestsFromAutomation": false` in the `shop` section of the config, run
       `/neoe reload` and `/chestshop reload`: now the hopper drains the chest. Set it back to `true`
       the same way and it stops.

@@ -156,4 +156,44 @@ class FileDataStoreTest {
             store.close();
         }
     }
+
+    @Test void aCollectionSavedOverAfterAFailedReadStaysUnknownAtTheNextStart() throws IOException {
+        Files.writeString(dir.resolve("bank_names.json"), "{ \"a\": { \"name\": \"Steve\" }, ");
+        JsonFileDataStore first = new JsonFileDataStore(dir.toFile());
+        try {
+            assertTrue(first.put("bank_names", "b", record("name", "Alex")), "lenient writes still work");
+            first.flush();
+        } finally {
+            first.close();
+        }
+        assertTrue(Files.exists(dir.resolve("bank_names.json.unreadable")), "a note is left before the broken file is replaced");
+
+        JsonFileDataStore second = new JsonFileDataStore(dir.toFile());
+        try {
+            assertEquals("Alex", second.get("bank_names", "b").get("name").getAsString());
+            assertThrows(StoreReadException.class, () -> second.readAll("bank_names"),
+                "the smaller valid file must not pass for the whole collection");
+        } finally {
+            second.close();
+        }
+
+        Files.delete(dir.resolve("bank_names.json.unreadable"));
+        JsonFileDataStore third = new JsonFileDataStore(dir.toFile());
+        try {
+            assertEquals(1, third.readAll("bank_names").size(), "an admin deleting the note accepts the file");
+        } finally {
+            third.close();
+        }
+    }
+
+    @Test void aCollectionThatWasReadFineGetsNoNote() throws IOException {
+        JsonFileDataStore store = new JsonFileDataStore(dir.toFile());
+        try {
+            store.put("homes", "a", record("x", "y"));
+            store.flush();
+        } finally {
+            store.close();
+        }
+        assertFalse(Files.exists(dir.resolve("homes.json.unreadable")));
+    }
 }

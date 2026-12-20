@@ -81,6 +81,49 @@ class BeforeHooksTest {
         }
     }
 
+    /** Setting a balance reads it first, so it runs on the server thread too; a timeout is recorded like a payment's. */
+    @Test void balanceWorkTheServerThreadDoesNotTakeInTimeIsRecordedAsRefused() throws Exception {
+        try (TestEconomy e = new TestEconomy(new FileLedger(dir), Duration.ofMillis(200)).withAliceAndBob()) {
+            CountDownLatch release = new CountDownLatch(1);
+            e.server.execute(() -> {
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            AtomicInteger ran = new AtomicInteger();
+            PaymentResult out = e.gate.withBalances("eco", "dashboard:admin", "set balance to $5.00", AccountId.player(ALICE),
+                () -> {
+                    ran.incrementAndGet();
+                    return e.gate.pay(pay(ALICE, BOB, 9_500), false).result();
+                }, PaymentGate.Outcome::result);
+            assertEquals(new Rejected(Reason.CANCELLED, AccountId.player(ALICE)), out);
+            assertEquals(1, e.refused.size(), "written to the refused records, as a payment's timeout is");
+            assertEquals("eco", e.refused.get(0).reason());
+            assertEquals("dashboard:admin", e.refused.get(0).by());
+            assertTrue(e.refused.get(0).note().startsWith("set balance to $5.00; cancelled: "), e.refused.get(0).note());
+
+            release.countDown();
+            e.onServer(() -> null);
+            assertEquals(0, ran.get(), "the called-off work never ran");
+            assertEquals(10_000, e.balance(ALICE));
+        }
+    }
+
+    @Test void balanceWorkRunsOnTheServerThread() throws Exception {
+        try (TestEconomy e = TestEconomy.inFolder(dir).withAliceAndBob()) {
+            AtomicReference<Thread> on = new AtomicReference<>();
+            PaymentResult out = e.gate.withBalances("eco", "test", "", AccountId.player(ALICE), () -> {
+                on.set(Thread.currentThread());
+                return e.gate.pay(pay(ALICE, BOB, 100), false).result();
+            }, PaymentGate.Outcome::result);
+            assertTrue(out.ok(), out.toString());
+            assertSame(e.serverThread(), on.get());
+            assertTrue(e.refused.isEmpty());
+        }
+    }
+
     // Account openings
 
     @Test void aModCanRefuseAnAccountOpening() throws Exception {

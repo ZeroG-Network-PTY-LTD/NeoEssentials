@@ -125,6 +125,9 @@ parsed. Then that part writes no done-marker and runs again at the next start:
 Only when a store collection was read and really is empty does the import fall back to the older
 single files. A done-marker is written only after the part's data is saved to disk or the database.
 A store file that can't be read is copied aside as `<name>.corrupt-<time>`. Fix or replace it, then restart.
+If the server saved over that file before it was fixed, it leaves a note `<name>.unreadable` next to
+it, and the imports that need that file stay off at every start until the note is gone. Check the
+`.corrupt-` copy, restore what is missing, then delete the note.
 
 Switching `storage.type` from `json` to `mysql` does not move the new data between them; set the
 storage type before the first start.
@@ -147,7 +150,8 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 ## Testing it by hand
 
 `run/` in this worktree is a fresh copy of the dev server's `run/` (world, config, data) taken on
-2026-12-17. It has not been started yet, so the first start shows the import.
+2026-12-17. It has been started many times since (see the test checklist), so the first-start
+import has already run there. To see the import again, take a fresh copy of the dev server's `run/`.
 
 - Start: `./gradlew runServer` in the worktree.
 - Join: `localhost:25667`. `online-mode` is off.
@@ -220,7 +224,8 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   shop going.
 - Shops are removed only after other mods (land claims) had their chance to cancel the break.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
-  player shop's chest. The old code let anyone drain a shop with a hopper. Owners who feed their
+  player shop's chest. This covers vanilla chests and other mods' chests built on the vanilla chest
+  block; a modded chest that is not built on it is not guarded. The old code let anyone drain a shop with a hopper. Owners who feed their
   shops with hoppers on purpose can set `shop.protectChestsFromAutomation` to `false` in the config
   (items.json, `shop` section). After `/neoe reload`, `/chestshop reload` applies it.
 - Old admin shops that had a chest lose the chest link (admin shops have unlimited stock). The
@@ -302,7 +307,9 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   paid. Listeners that throw after a payment (new or old events) are logged and never stop the
   feature from handing over.
 - `/sell` takes the items before paying and puts them back if the payment is refused, so a mod
-  reacting to the payment can't change which items are taken. If the database does not confirm the
+  reacting to the payment can't change which items are taken. After `SellEvent.Pre` it checks that
+  every slot still holds what was priced, and refuses the sale if a mod moved anything, so it never
+  pays for items it did not take. If the database does not confirm the
   payment, the items stay taken and an admin notice names the transaction and the items. Before,
   they went back, so a payment that was saved after all paid for items the player still had.
 - A `/sell` worth more than one payment can hold is refused with a message. `/setworth` takes prices
@@ -363,7 +370,8 @@ New translation keys are only in `en_us.json`. Other languages show the English 
   of the live server's data and compare balances with the import report.
 - The MySQL side of the safe imports: the strict reads, the one-step create used for the crate key
   claim, and waiting for queued writes before a done-marker. The JSON and YAML side is unit tested.
-  A failing database is only simulated in unit tests.
+  A failing database is only simulated in unit tests. The bookkeeping that keeps a failed MySQL
+  write and tries it again at every flush is unit tested without a database (`PendingWritesTest`).
 - Saving a chest's chunk after a trade on Minecraft versions other than 1.21.1.
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
@@ -377,3 +385,14 @@ New translation keys are only in `en_us.json`. Other languages show the English 
   failure handling are unit tested, a real trade is not.
 - The dashboard's economy and shop changes from the built-in page and the external Laravel app. The
   request handling is unit tested.
+
+## Left before merge
+
+- The branch `experimental/economy-rewrite` exists only on this computer. It has not been pushed and
+  has no pull request yet.
+- It is built for 1.21.x only. Porting to 26.1.x and 26.2.x is not planned yet. The rewrite touches
+  many files, so a port is best done once 1.21.x is merged and settled, one branch at a time, with
+  the same checklist.
+- The three changelogs (GitHub, CurseForge, Modrinth) on each branch still need an entry. Draft them
+  at merge time, from the Deliberate differences above.
+- The open items in the test checklist, and the real-data import check under Not tested.

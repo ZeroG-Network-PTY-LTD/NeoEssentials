@@ -286,6 +286,9 @@ done-marker and runs again at the next start:
 
 A store file that can't be read is copied aside as `<name>.corrupt-<time>`. Fix or replace it, then
 restart.
+If the server saved over that file before it was fixed, it leaves a note `<name>.unreadable` next
+to it, and the imports that need that file stay off at every start until the note is gone. Check the
+`.corrupt-` copy, restore what is missing, then delete the note.
 
 After the import, prices change with `/setworth`, not by editing `worth.json`.
 
@@ -344,7 +347,8 @@ the item's data. Shift+right-click it with the right item.
 - Breaking the block a sign hangs on counts as breaking the sign. Explosions leave shop blocks
   standing. Land-claim mods get their chance to cancel a break before the shop is removed.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
-  player shop's chest. To allow it, set `shop.protectChestsFromAutomation` to `false`, then run
+  player shop's chest. This covers vanilla chests and other mods' chests built on the vanilla
+  chest block. To allow it, set `shop.protectChestsFromAutomation` to `false`, then run
   `/neoe reload` and `/chestshop reload`.
 
 ### Removing a shop
