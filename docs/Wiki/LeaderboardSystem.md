@@ -137,8 +137,8 @@ startup.
 ### Custom Boards
 
 Point totals nothing in Minecraft tracks. Values are persisted through a single shared `DataStore`
-collection (`leaderboard_custom`, records keyed `"<boardId>:<uuid>"`), using the same
-single-collection, write-immediately pattern as `PayToggleManager`.
+collection (`leaderboard_custom`, records keyed `"<boardId>:<uuid>"`), written as soon as a value
+changes.
 
 ---
 

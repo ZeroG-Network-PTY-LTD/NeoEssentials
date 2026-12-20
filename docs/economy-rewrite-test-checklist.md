@@ -319,6 +319,33 @@ Needs you (a real client or your judgment):
       a number, which is read exactly; an amount typed with more than 2 decimals is now refused.
 - [ ] Read `docs/developers/events.md` and `registries.md`: are the new events and shop economies clear?
 
+## 16. Wiki, shipped config and language files, changed on 2026-12-20
+
+The wiki pages for the economy were rewritten from the code: `docs/Wiki/EconomySystem.md`, and the
+economy parts of `Storage.md`, `CommandsReference.md`, `TablistSystem.md`, `neoecrates.md` and
+`PermissionSystem.md`. The shipped `commands.txt`, `permissions_nodes.txt` and `config.json` now
+list `/bank` and its nodes, and `/pt` is only the powertool. 9 unused
+`commands.neoessentials.transaction.*` keys were removed from the language files.
+
+Can be done without you (a bot, RCON and a fresh config folder):
+
+- [ ] Start once with an empty `config/neoessentials/`: the new `config.json` has `"bank": true` in
+      `commands`, and the comment above `sellMultiplier` points at `bank.json` and the wiki, not at a
+      Java file.
+- [ ] Set `"bank": false`, restart: `/bank` is an unknown command and `/eco` still works. Set it back.
+- [ ] `/pay` between two bots still shows its message, and the old `EconomyTransactionEvent` still
+      gets its description (`commands.neoessentials.transaction.pay_description` is the one key kept).
+- [ ] The log at start has no warning about a missing translation key for the economy.
+
+Needs you (your judgment):
+
+- [ ] Read `docs/Wiki/EconomySystem.md` once. Is it clear for a server owner? Anything missing?
+- [ ] Read the economy part of `permissions_nodes.txt` and `commands.txt`. The moderator group
+      example now lists `neoessentials.economy.bank.lookup` instead of `neoessentials.economy.admin`,
+      which nothing checks. Is that what you want staff to have?
+- [ ] Decide whether `/eco` should accept target selectors (`@p`) for command blocks and quest
+      rewards. Neither the old nor the new code reads them today. The wiki says so.
+
 ## Done
 
 - [ ] Everything above is ticked or has a note. Send the notes back and they will be fixed.

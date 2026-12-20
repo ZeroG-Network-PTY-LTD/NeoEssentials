@@ -23,7 +23,9 @@ or not at all. Goods move only after the payment went through.
 | Auction settings | `config/neoessentials/auction.json` |
 | Crate definitions (unchanged) | `config/neoessentials/crates.json` |
 
-Each package has a `package-info.java` that explains how to use it from code.
+Each package has a `package-info.java` that explains how to use it from code. The server-owner
+guide is the wiki page [docs/Wiki/EconomySystem.md](Wiki/EconomySystem.md): every command,
+permission, `bank.json` and `auction.json` setting, record file and import step.
 
 ### Where the money is kept
 
@@ -85,6 +87,9 @@ Plain text, made to be opened in any editor. The ledger is the truth; these are 
   - `imports/`: one report per import of old data, with every record that could not be read.
   - `admin/<month>.log`: imports, catch-ups, storage errors, money owed.
   - `written.txt`: how far the logs got. Delete it to rebuild the transaction logs from the ledger.
+  - The reason column is 30 characters wide. A longer reason is cut there and written in full at
+    the end of the line. Logs written before 2026-12-20 used 18 characters, so a log that spans
+    the update has both widths.
 - `neoessentials/shops/records/`: `trades/`, `changes/`, `imports/`. Each trade names its bank
   transaction number.
 - `neoessentials/auction/records/`: `days/`, `players/`, `imports/`.
@@ -197,7 +202,13 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - `/pt` is only the powertool command now. Both used it before; `/paytoggle` stays.
 - `/paytoggle` accepts `neoessentials.economy.pay.toggle` (the node the default groups have) as well
   as `neoessentials.economy.paytoggle`. Before, ordinary players got "unknown command".
-- 25 translation keys that nothing used any more were removed from the language files.
+- 34 translation keys that nothing used any more were removed from the language files. The last
+  9 were the `commands.neoessentials.transaction.*` keys; only `pay_description` is still used.
+- `/bank` has its own toggle, `"bank"`, in the `commands` section of the shipped config. A
+  config without it keeps `/bank` on, like any missing toggle.
+- `/eco` takes a player name, online or offline. Target selectors such as `@p` are not accepted.
+  The old code had code for selectors, but its `word` argument could not read `@`, so they never
+  worked there either.
 
 ### Shops
 
@@ -341,8 +352,15 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 
 ## Not tested
 
-- Two real game servers sharing one MySQL database (only the ledger, the lot store, last activity and
-  the crate import were tested that way, in unit tests).
+- MySQL, all of it. The MySQL unit tests (`MySqlLedgerTest`, `MySqlLotStoreTest`) skip unless
+  `NE_BANK_TEST_MYSQL_URL` and `NE_AUCTION_TEST_MYSQL_URL` point at a database, and no run so far
+  had one. So the MySQL ledger, lot store, last activity sharing and crate key claim only compile.
+  Checklist section 13 has the checks; they need a throwaway database, never the live one.
+- Two real game servers sharing one MySQL database.
+- Importing real balances, worth prices and pay toggles. The dev copy in `run/` had none
+  (`economy_balances` was empty), so its import reports show 0 for them. Only old history, shops,
+  auctions and crates were imported from real data. Before merging, run the import once on a copy
+  of the live server's data and compare balances with the import report.
 - The MySQL side of the safe imports: the strict reads, the one-step create used for the crate key
   claim, and waiting for queued writes before a done-marker. The JSON and YAML side is unit tested.
   A failing database is only simulated in unit tests.

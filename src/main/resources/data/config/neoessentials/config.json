@@ -136,6 +136,8 @@
     "paytoggle": true,
     "eco": true,
     "baltop": true,
+    // /bank tx, /bank statement and /bank undo: operator tools for the bank records.
+    "bank": true,
     "repair": true,
     "dispose": true,
     "powertool": true,
@@ -367,17 +369,17 @@
      Economy:  in-game currency (currency, limits and tax are in bank.json)
   ---------------------------------------------------------------- */
   "economy": {
-    // The currency, starting balance, limits and pay tax are in bank.json, which the bank
-    // creates from the old economy.json on its first start. See money/package-info.java.
+    // The currency, starting balance, limits and pay tax are in config/neoessentials/bank.json,
+    // which is made from the old economy.json at the first start. The wiki page
+    // "Economy System" lists every bank.json setting.
     // Multiplier for all /sell prices  (1.0 = 100%, 0.5 = 50%, 2.0 = 200%)
     "sellMultiplier": 1.0,
     // Allow selling items that have a custom display name (renamed items)
     "allowSellNamedItems": false,
     // Use a detected external economy mod (e.g. SG Economy API) instead of NeoEssentials'
-    // own internal balances, registered at higher priority into the Vault service registry
-    // (see vault/VaultManager.java). Off by default — an operator has to explicitly opt in,
-    // since silently switching which mod controls player money is higher-stakes than the
-    // equivalent external-permissions toggle.
+    // own bank for Vault. That mod is then registered in the Vault service registry ahead of
+    // NeoEssentials. Off by default, because switching which mod holds player money is a big
+    // step that an owner should choose on purpose. See the "Economy System" wiki page.
     "useExternalEconomy": false
   },
 

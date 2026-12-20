@@ -1,4 +1,4 @@
-    "useExternalPermissions": true,# NeoEssentials Permission Nodes - Complete Reference
+# NeoEssentials Permission Nodes - Complete Reference
 # Last Updated: January 1, 2026
 # Config Version: 5
 #
@@ -28,18 +28,72 @@ neoessentials.debug - Debug mode access (default: false)
 ## ═══════════════════════════════════════════════════════════
 ## ECONOMY PERMISSIONS
 ## ═══════════════════════════════════════════════════════════
-neoessentials.economy.balance - Check own balance (default: true)
-neoessentials.economy.balance.others - Check others' balance (default: false)
-neoessentials.economy.pay - Send payments (default: true)
-neoessentials.economy.paytoggle - Toggle payment acceptance (default: true)
-neoessentials.economy.baltop - View balance leaderboard (default: true)
-neoessentials.economy.admin - Economy administration (default: false)
-neoessentials.economy.admin.give - Give money to players (default: false)
-neoessentials.economy.admin.take - Take money from players (default: false)
-neoessentials.economy.admin.set - Set player balance (default: false)
-neoessentials.economy.history - View transaction history (default: true)
-neoessentials.economy.transaction - View own transactions (default: true)
-neoessentials.economy.transaction.others - View others' transactions (default: false)
+# Most economy commands also work for OP level 2 (OP level 3 for /vault and the shop admin
+# tools) and always from the console. The economy, shops, auction house and crates are
+# described on the "Economy System" wiki page.
+
+### Balance, /pay and /baltop
+neoessentials.economy.balance - Check own balance with /balance, /bal, /money (default: true)
+neoessentials.economy.balance.others - Check another player's balance with /balance <player> (default: false)
+neoessentials.economy.pay - Send payments with /pay and /p (default: true)
+neoessentials.economy.pay.offline - Pay players who are offline (default: false)
+neoessentials.economy.pay.bypass.limit - Ignore the /pay limit (pay.maximumAmount in bank.json) (default: false)
+neoessentials.economy.pay.toggle - Toggle receiving payments with /paytoggle (default: true)
+neoessentials.economy.paytoggle - Also allows /paytoggle (older name, still accepted) (default: true)
+neoessentials.economy.baltop - View the balance leaderboard with /baltop (default: true)
+neoessentials.economy.baltop.exempt - Leave this player out of /baltop (default: false)
+neoessentials.economy.taxexempt - Pay no /pay tax (default: false)
+
+### Graded limits (the highest tier a player has wins)
+# OPs only get these when permissions.opsBypassEconomyModifierPermissions is on.
+# LuckPerms meta can set the same values: neoessentials.max-balance, neoessentials.pay-limit,
+# neoessentials.tax-exempt, neoessentials.tax-rate, neoessentials.sell-multiplier.
+neoessentials.economy.maxbalance.500000 - Maximum balance of at least 500,000 (default: false)
+neoessentials.economy.maxbalance.1000000 - Maximum balance of at least 1,000,000 (default: false)
+neoessentials.economy.maxbalance.5000000 - Maximum balance of at least 5,000,000 (default: false)
+neoessentials.economy.maxbalance.10000000 - Maximum balance of at least 10,000,000 (default: false)
+neoessentials.economy.maxbalance.50000000 - Maximum balance of at least 50,000,000 (default: false)
+neoessentials.economy.maxbalance.100000000 - Maximum balance of at least 100,000,000 (default: false)
+neoessentials.economy.paylimit.25000 - /pay limit of at least 25,000 (default: false)
+neoessentials.economy.paylimit.50000 - /pay limit of at least 50,000 (default: false)
+neoessentials.economy.paylimit.100000 - /pay limit of at least 100,000 (default: false)
+neoessentials.economy.paylimit.500000 - /pay limit of at least 500,000 (default: false)
+neoessentials.economy.paylimit.1000000 - /pay limit of at least 1,000,000 (default: false)
+neoessentials.economy.sellmultiplier.125 - /sell multiplier of at least 1.25x (default: false)
+neoessentials.economy.sellmultiplier.150 - /sell multiplier of at least 1.5x (default: false)
+neoessentials.economy.sellmultiplier.175 - /sell multiplier of at least 1.75x (default: false)
+neoessentials.economy.sellmultiplier.200 - /sell multiplier of at least 2x (default: false)
+neoessentials.economy.sellmultiplier.250 - /sell multiplier of at least 2.5x (default: false)
+neoessentials.economy.sellmultiplier.300 - /sell multiplier of at least 3x (default: false)
+
+### Admin: /eco and /bank
+neoessentials.economy.eco - /eco give, take, set, reset and history (default: false)
+neoessentials.economy.bank.lookup - /bank tx and /bank statement: look up bank transactions (default: false)
+neoessentials.economy.bank.undo - /bank undo: pay a transaction back (also needs bank.lookup) (default: false)
+
+### Worth and /sell
+neoessentials.worth - Check an item's sell value with /worth (default: true)
+neoessentials.sell - Use /sell (default: true)
+neoessentials.sell.hand - Sell the held item with /sell or /sell hand (default: true)
+neoessentials.sell.bulk - Sell the whole inventory with /sell inventory, all or invent (default: true)
+neoessentials.setworth - Set or remove item prices with /setworth (default: false)
+
+### Sign shops and NPC shops
+neoessentials.shop.use - Buy and sell at sign shops and NPC shops (default: true)
+neoessentials.shop.create - Create player sign shops, /chestshop convert (default: true)
+neoessentials.shop.create.admin - Create and manage admin sign shops (default: false)
+neoessentials.shop.setprice - Change prices on your own shops with /chestshop setprice (default: true)
+neoessentials.shop.list.others - /chestshop list <player> (default: false)
+neoessentials.shop.admin.setprice - Change prices on any shop (default: false)
+neoessentials.shop.admin.remove - Remove any shop, and open any shop's chest (default: false)
+neoessentials.shop.admin.reload - /chestshop reload (default: false)
+neoessentials.shop.admin.csv.export - /chestshop export (default: false)
+neoessentials.shop.admin.csv.import - /chestshop import (default: false)
+neoessentials.shop.npc.manage - Create, edit and remove NPC shops with /npcshop (default: false)
+
+### Auction house and Vault
+# /ah needs no permission node. /ah reload needs OP level 2.
+neoessentials.vault.admin - /vault info and /vault convert (default: false)
 
 ## ═══════════════════════════════════════════════════════════
 ## TELEPORTATION PERMISSIONS
@@ -398,7 +452,7 @@ neoessentials.permissions.* - All permission system permissions
 # MODERATOR GROUP (Staff):
 # Inherits from default, plus:
 # - neoessentials.economy.balance.others
-# - neoessentials.economy.admin
+# - neoessentials.economy.bank.lookup
 # - neoessentials.item.*
 # - neoessentials.chat.mute
 # - neoessentials.chat.socialspy
@@ -434,7 +488,6 @@ neoessentials.permissions.* - All permission system permissions
 # ❌ neoessentials.items.repair      → ✅ neoessentials.item.repair
 # ❌ neoessentials.teleportation.home → ✅ neoessentials.teleport.home
 # ❌ neoessentials.utils.afk          → ✅ neoessentials.afk
-# ❌ neoessentials.economy.paytoggle  → ✅ neoessentials.economy.pay.toggle
 
 ## ═══════════════════════════════════════════════════════════
 ## WEB DASHBOARD PERMISSIONS

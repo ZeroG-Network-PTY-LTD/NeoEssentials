@@ -96,7 +96,7 @@ All color and formatting tags are supported in `header`, `footer`, `playerFormat
 | `{server_name}` | Plain server name (`general.serverName` in config.json) |
 | `{server_motd}` | Configured MOTD (`/motd` if set, otherwise `server.properties`) |
 | `{x}` `{y}` `{z}` | Viewing player's block coordinates |
-| `{balance}` | Economy balance (requires EconomyManager) |
+| `{balance}` | Economy balance (needs the economy to be on) |
 | `{prefix}` | Permission group prefix |
 | `{suffix}` | Permission group suffix |
 | `{group}` | Permission group name |
@@ -668,7 +668,9 @@ Staff with `neoessentials.vanish.see` always see all players.
 - Group prefix/suffix support full color syntax.
 
 ### Economy System
-`{balance}` pulls from `EconomyManager.getBalance(uuid)` and is formatted to two decimal places.
+`{balance}` is the player's balance in the bank's main currency, shown with two decimal places. It
+shows `0` while the economy is off or for a player without an account. See
+[Economy System](EconomySystem).
 
 ---
 

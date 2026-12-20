@@ -21,15 +21,17 @@ crate" server setup. The two systems work fully independently too.
 
 A player can hold crate keys two ways, fully independently of each other:
 
-- **Virtual balance** (`/crate key give\|take`): a non-transferable per-player count
-  (`CrateKeyManager`, mirrors how the economy balance works). Can't be given away, dropped, or
-  stolen. It's only ever spent by that specific player.
+- **Virtual balance** (`/crate key give\|take`): a non-transferable per-player count, kept in
+  the crate journal (see [Where crate data is kept](#where-crate-data-is-kept)). Can't be given
+  away, dropped, or stolen. It's only ever spent by that specific player. `/crate key take` takes
+  as many as the player has, up to the amount, and says how many.
 - **Physical key item** (`/crate key giveitem`): a real, giveable `ItemStack` tagged to one
   crate. Holding a valid one is by itself enough to open that crate (right-clicking a crate
   block, or holding it when using `/crate open`). It doesn't touch or require any virtual
   balance. Consuming the item (shrinking the stack by one) is what prevents reuse, so it's safe
   to give, drop, or trade between players like any other item. Whoever ends up holding it can
-  redeem it.
+  redeem it. New key items carry a serial, and a batch opens at most as many crates as it had
+  keys, so a copied key item opens nothing. Old key items still work.
 
 `/crate admin setkey <crate>` sets the key item to *whatever you're holding*: any vanilla or
 modded item, with its full NBT/components (enchantments, custom model data, existing lore, etc.)
@@ -61,8 +63,9 @@ channel with different animation capabilities:
   out a batch of keys over time and each one can show a different frame. Falls back to
   `"&6" + displayName + " Key"` if not set.
 
-Right-clicking a crate block prefers a valid physical key in your hand first, and only falls
-back to your virtual balance if you aren't holding one.
+Right-clicking a crate block uses the key item in your main hand if it is one for that crate,
+and otherwise a virtual key. A key item for that crate that can't be used (a copy, or one already
+used up) is refused; it does not fall back to virtual keys.
 
 ---
 
@@ -99,8 +102,9 @@ commands are convenience helpers on top, not a full editor.
 | `animation` | string | `sequential` | Opening animation: `roulette`, `sequential`, or `instant` |
 | `keyItem` | item | (none) | The physical key item (`item`, `count`, optional `components`). Set in game with `/crate admin setkey`. |
 | `rewards` | list | empty | The reward pool. Each entry is described below. |
-| `rewards[].id` | string | random 8-character ID | Reward ID, used in logs and by `/crate admin addreward` |
-| `rewards[].weight` | number | (required) | Relative chance. Doesn't need to add up to 100. |
+| `rewards[].id` | string | from its position (`reward1`, `reward2`, ...) | Reward ID, used in logs and by `/crate admin addreward` |
+| `rewards[].weight` | number | `1.0` | Relative chance. Doesn't need to add up to 100. |
+| `rewards[].money` | number | (none) | Money paid through the bank when this reward is won. An amount that rounds to less than the currency's smallest unit is not paid, and the player is told. Money the bank refuses is owed and paid at the next join. |
 | `rewards[].item` | item | (none) | The item given to the winner, with full data (`item`, `count`, `components`) |
 | `rewards[].commands` | list of strings | empty | Commands run when this reward is won. They run from the server console, and `{player}` is replaced with the winner's name. A leading `/` is optional. |
 | `rewards[].broadcastRare` | boolean | `false` | Announce server-wide when this reward is won |
@@ -191,6 +195,20 @@ nodes](PermissionSystem.md#per-item-spawnitem-nodes)), the same gate `/item` and
 respect. If a player wins a blacklisted or permission-gated item, that item is withheld with a
 chat notice and the attempt is logged. Any reward commands or the rare-reward broadcast still
 run normally.
+
+## Where crate data is kept
+
+- Crate definitions: `config/neoessentials/crates.json`.
+- Keys, rewards still to hand over and crate blocks: the journal `neoessentials/crates/journal/`,
+  one text line per key given, taken or used, per reward won and handed over, and per crate block
+  set or removed. This is local to each server, also with MySQL.
+- A reward is written as won when the crate opens and as handed over before it is given. A crash
+  or disconnect in between leaves it waiting, and it is handed over at the next join. Closing the
+  opening screen early hands it over at once.
+- At the first start the old `crate_keys`, `crate_blocks`, `crate_block_holograms` and
+  `crate_history` records are imported once and only read. Reports are in
+  `neoessentials/crates/imports/`. On servers sharing MySQL only one server imports the old keys.
+  See [Economy System](EconomySystem#first-start-import-of-the-old-data).
 
 ## Placeholders
 

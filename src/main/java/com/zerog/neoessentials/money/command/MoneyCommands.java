@@ -5,8 +5,10 @@ import com.zerog.neoessentials.config.ConfigManager;
 import net.minecraft.commands.CommandSourceStack;
 
 /**
- * Registers the economy commands, each only if enabled in the command settings. They are
- * registered even while the economy is off, and then say why it is off.
+ * Registers the economy commands, each only if its toggle in the {@code commands} settings is on.
+ * Nothing is registered when the economy module is switched off ({@code modules.economyEnabled}).
+ * With the module on, the commands are registered even if the economy failed to start (for
+ * example a broken {@code bank.json} or a failed balance import), and then say why it is off.
  */
 public final class MoneyCommands {
     private MoneyCommands() {}
