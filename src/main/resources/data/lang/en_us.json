@@ -1669,6 +1669,8 @@
     "commands.neoessentials.shop.confirm_prompt": "§eBuy §f{0} §efor §f{1}§e? Click again within 5 seconds to confirm.",
     "commands.neoessentials.shop.npc_lore_command": "§dRuns a command when bought",
     "commands.neoessentials.shop.cmd_bought": "§aYou bought §f{0} §afor §f{1}§a.",
+    "commands.neoessentials.shop.cmd_failed_refunded": "§c{0} did not work, so your money was paid back.",
+    "commands.neoessentials.shop.cmd_failed": "§c{0} did not work. Please tell a staff member.",
     "commands.neoessentials.shop.cmd_no_permission": "§cYou don't have permission to buy §f{0}§c.",
     "commands.neoessentials.shop.cmd_not_configured": "§cThis shop hasn't been set up yet.",
     "commands.neoessentials.shop.cmd_unavailable": "§cThis purchase isn't available right now - please tell staff. You were not charged.",

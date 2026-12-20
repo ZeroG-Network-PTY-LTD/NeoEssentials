@@ -244,7 +244,11 @@ final class Trades {
         ShopMoney.Outcome outcome = ShopMoney.settle(true, player.getUUID(), null, price, Deal.COMMAND, note,
             SHOP + "buy_fail_no_money", SHOP + "payment_failed");
         if (!paid(player, outcome, note)) return;
-        PaidCommands.run(player, commands, runAsPlayer, label);
+        long seq = ((ShopMoney.Paid) outcome).seq();
+        if (PaidCommands.run(player, commands, runAsPlayer, label) == 0) {
+            refund(player, seq, label, where);
+            return;
+        }
         sold.accept(price);
         String shown = ShopMoney.format(price);
         ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") bought '" + label + "' for " + shown
@@ -255,6 +259,37 @@ final class Trades {
         ApiEvents.after(NeoForge.EVENT_BUS, new ShopTransactionEvent(sign.map(EventCopy::of).orElse(null), player.getUUID(),
             ShopTransactionEvent.Type.BUY, price, 1));
         ShopApiEvents.done(trade, ((ShopMoney.Paid) outcome).seq());
+    }
+
+    /**
+     * None of the bought commands worked: pays the sale back as an undo in the bank, so the records
+     * show both, and tells the buyer. A free sale (no transaction) has nothing to pay back.
+     */
+    private static void refund(ServerPlayer player, long seq, String label, String where) {
+        String who = player.getGameProfile().getName() + " (" + player.getUUID() + ")";
+        if (seq <= 0) {
+            ShopLifecycle.trade(who + " got '" + label + "' for free at " + where + ", but none of its commands worked");
+            tell(player, SHOP + "cmd_failed", label);
+            return;
+        }
+        Economy economy = Economy.get();
+        String result;
+        boolean back = false;
+        try {
+            com.zerog.neoessentials.bank.PaymentResult undo = economy == null ? null : economy.undo(seq, "shops");
+            back = undo instanceof com.zerog.neoessentials.bank.PaymentResult.Completed;
+            result = undo == null ? "economy off" : String.valueOf(undo);
+        } catch (java.io.IOException | RuntimeException e) {
+            result = "failed: " + e.getMessage();
+        }
+        ShopLifecycle.trade(who + " bought '" + label + "' at " + where + transaction(seq) + ", but none of its commands worked; "
+            + (back ? "paid back" : "NOT paid back (" + result + "), pay it back by hand"));
+        if (back) {
+            tell(player, SHOP + "cmd_failed_refunded", label);
+        } else {
+            org.slf4j.LoggerFactory.getLogger(Trades.class).error("Shop sale '{}' for {} ran no command and could not be paid back: {}", label, who, result);
+            tell(player, SHOP + "cmd_failed", label);
+        }
     }
 
     /** True if the money is settled. Otherwise tells the customer why not, and logs a payment the database did not confirm. */
