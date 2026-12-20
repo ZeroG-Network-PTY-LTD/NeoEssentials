@@ -9,6 +9,11 @@ import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.PermissionValidator;
 import com.zerog.neoessentials.webdashboard.DashboardAPI;
 import com.zerog.neoessentials.webdashboard.DashboardLifecycleManager;
+import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.webdashboard.DashboardLoginChat;
+import com.zerog.neoessentials.webdashboard.security.AuthenticationManager;
+import com.zerog.neoessentials.webdashboard.security.DashboardAccountResolver;
+import com.zerog.neoessentials.webdashboard.security.MinecraftLogin;
 import com.zerog.neoessentials.webdashboard.security.ApiKeyManager;
 import com.zerog.neoessentials.webdashboard.security.User;
 import com.zerog.neoessentials.config.ConfigManager;
@@ -17,6 +22,7 @@ import com.zerog.neoessentials.logging.NeoLog;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,18 +35,23 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Command to manage the mod's REST API + WebSocket server — external-only, no bundled UI.
- * Usage:
- * - /dashboard           — Show API/WebSocket server status
- * - /dashboard start     — Start the REST API + WebSocket server
- * - /dashboard stop      — Stop it
- * - /dashboard restart   — Restart it
- * - /dashboard url       — Show the base URL an external dashboard should connect to
- * - /dashboard pair "&lt;dashboardUrl&gt;" &lt;code&gt; — complete the mutual pairing handshake with an
- *   external dashboard (see {@link com.zerog.neoessentials.webdashboard.security.DashboardUserSyncWebhook}).
- *   The URL must be quoted — Brigadier's unquoted string parsing can't contain ':' or '/',
- *   which every URL does.
- * - /dashboard unpair    — clear the paired connection and revoke its API key
+ * The {@code /dashboard} command.
+ *
+ * <p>For players (permission {@code neoessentials.dashboard.access}):
+ * <ul>
+ *   <li>{@code /dashboard}: a clickable one-time login link (valid 5 minutes).</li>
+ *   <li>{@code /dashboard confirm <id>} and {@code /dashboard deny <id>}: run by the chat
+ *       buttons when someone logs in from the website. Hidden: no help or tab suggestions.</li>
+ * </ul>
+ *
+ * <p>For admins (permission {@code neoessentials.admin.dashboard}, unchanged):
+ * <ul>
+ *   <li>{@code /dashboard status | start | stop | restart | url}: manage the REST API server.</li>
+ *   <li>{@code /dashboard pair "<dashboardUrl>" <code>}: pair with an external dashboard (see
+ *       {@link com.zerog.neoessentials.webdashboard.security.DashboardUserSyncWebhook}). The URL
+ *       must be quoted: Brigadier's unquoted strings cannot contain ':' or '/'.</li>
+ *   <li>{@code /dashboard unpair}: clear the pairing and revoke its API key.</li>
+ * </ul>
  */
 public class DashboardCommand {
     private static final Logger LOGGER = LoggerFactory.getLogger(DashboardCommand.class);
@@ -49,35 +60,112 @@ public class DashboardCommand {
         .connectTimeout(Duration.ofSeconds(8))
         .build();
 
+    /** Admins keep the same permission as before. */
+    private static boolean isAdmin(CommandSourceStack source) {
+        return PermissionValidator.validateAdminPermission(source, "neoessentials.admin.dashboard").hasPermission();
+    }
+
+    /** A player allowed to use the dashboard at all. */
+    private static boolean hasDashboardAccess(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        return player != null && PermissionAPI.hasPermission(player.getUUID(), DashboardAccountResolver.NODE_ACCESS);
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         if (!ConfigManager.getInstance().isCommandEnabled("dashboard")) {
             return;
         }
         dispatcher.register(Commands.literal("dashboard")
-            .requires(source -> PermissionValidator.validateAdminPermission(source, "neoessentials.admin.dashboard").hasPermission())
-            .executes(DashboardCommand::showStatus)
+            .requires(source -> hasDashboardAccess(source) || isAdmin(source))
+            .executes(DashboardCommand::sendLoginLink)
+            // "/dashboard link" and "/dashboard login" do the same as bare "/dashboard": players
+            // guess these words, so they should not hit "unknown command".
+            .then(Commands.literal("link")
+                .executes(DashboardCommand::sendLoginLink))
+            .then(Commands.literal("login")
+                .executes(DashboardCommand::sendLoginLink))
             .then(Commands.literal("start")
+                .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::startDashboard))
             .then(Commands.literal("stop")
+                .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::stopDashboard))
             .then(Commands.literal("restart")
+                .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::restartDashboard))
             .then(Commands.literal("status")
+                .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::showStatus))
             .then(Commands.literal("url")
+                .requires(DashboardCommand::isAdmin)
                 .executes(DashboardCommand::showUrl))
             .then(Commands.literal("pair")
-                .requires(source -> PermissionValidator.validatePermission(source, "neoessentials.dashboard.pair").hasPermission())
+                .requires(source -> isAdmin(source) && PermissionValidator.validatePermission(source, "neoessentials.dashboard.pair").hasPermission())
                 .then(Commands.argument("dashboardUrl", StringArgumentType.string())
                     .then(Commands.argument("code", StringArgumentType.word())
                         .executes(ctx -> pair(ctx,
                             StringArgumentType.getString(ctx, "dashboardUrl"),
                             StringArgumentType.getString(ctx, "code"))))))
             .then(Commands.literal("unpair")
-                .requires(source -> PermissionValidator.validatePermission(source, "neoessentials.dashboard.pair").hasPermission())
+                .requires(source -> isAdmin(source) && PermissionValidator.validatePermission(source, "neoessentials.dashboard.pair").hasPermission())
                 .executes(DashboardCommand::unpair))
+            // Hidden: "/dashboard confirm <id>" and "/dashboard deny <id>", run by the chat
+            // buttons. They are plain word arguments with no suggestions (not literals), so
+            // tab completion and help never offer them. Anything else typed here is rejected.
+            .then(Commands.argument("answer", StringArgumentType.word())
+                .suggests((context, builder) -> builder.buildFuture())
+                .requires(CommandSourceStack::isPlayer)
+                .then(Commands.argument("id", StringArgumentType.word())
+                    .suggests((context, builder) -> builder.buildFuture())
+                    .executes(DashboardCommand::answerLoginPrompt)))
         );
         NeoLog.debug(LOGGER, LogCategory.COMMANDS, "Registered /dashboard command");
+    }
+
+    // ── Player login ───────────────────────────────────────────────────────────
+
+    private static int sendLoginLink(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(MessageUtil.component("commands.neoessentials.dashboard.login.players_only"));
+            return 0;
+        }
+        DashboardLoginChat.sendLoginLink(player);
+        return 1;
+    }
+
+    /** The Confirm/Deny chat buttons. Only the player the request is for can answer it. */
+    private static int answerLoginPrompt(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayer();
+        String word = StringArgumentType.getString(ctx, "answer").toLowerCase(java.util.Locale.ROOT);
+        boolean approve = word.equals("confirm");
+        if (player == null || (!approve && !word.equals("deny"))) {
+            source.sendFailure(Component.literal("Unknown or incomplete command"));
+            return 0;
+        }
+
+        String name = player.getGameProfile().getName();
+        MinecraftLogin.Answer answer = MinecraftLogin.getInstance()
+            .answer(player.getUUID(), StringArgumentType.getString(ctx, "id"), approve);
+        AuthenticationManager audit = AuthenticationManager.getInstance();
+        switch (answer) {
+            case CONFIRMED:
+                audit.logAuditEvent("CONFIRM_APPROVED", name, "in-game", "Player confirmed a website login");
+                source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.dashboard.login.confirmed"), false);
+                return 1;
+            case DENIED:
+                audit.logAuditEvent("CONFIRM_DENIED", name, "in-game", "Player denied a website login");
+                source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.dashboard.login.denied"), false);
+                return 1;
+            case EXPIRED:
+                source.sendFailure(MessageUtil.component("commands.neoessentials.dashboard.login.confirm_expired"));
+                return 0;
+            default:
+                source.sendFailure(MessageUtil.component("commands.neoessentials.dashboard.login.confirm_unknown"));
+                return 0;
+        }
     }
 
     // ── Dashboard pairing (mutual handshake with an external dashboard) ────────

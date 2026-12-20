@@ -486,10 +486,10 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/dashboard` | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair` | `neoessentials.admin.dashboard` (pair/unpair additionally require `neoessentials.dashboard.pair`) | 🔒 | Manage the web dashboard's REST API/WebSocket server and external pairing |
-| `/dashboardregister` | `/dashboardregister start\|complete <username>\|discord\|status` | `neoessentials.dashboard.access` | 🔒 | Register a web dashboard account in-game (temp password is generated server-side and shown to the player, not supplied as an argument) |
+| `/dashboard` | `/dashboard` (also `/dashboard link`, `/dashboard login`) | `neoessentials.dashboard.access` | 🔒 | Get a one-time dashboard login link (valid 5 minutes, single use). Your account is made on first login. |
+| `/dashboard` (admin) | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair` | `neoessentials.admin.dashboard` (pair/unpair additionally require `neoessentials.dashboard.pair`) | 🔒 | Manage the web dashboard's REST API/WebSocket server and external pairing |
+| `/dashboardregister` | (none) | none | ✅ | Removed. Only shows a message pointing to `/dashboard`. Will be removed in a later version. |
 | `/apikey` | `/apikey create <label> [role]\|list\|revoke <id>` | `neoessentials.dashboard.apikeys` | 🔒 | Manage long-lived API keys for external dashboard integrations |
-| `/linkaccount` | `/linkaccount <code>` | none | ✅ | Link your Minecraft account to an existing dashboard account, using a code from that account's Settings page |
 
 See [Web Dashboard](WebDashboard) for the full picture of these four command trees, including
 `webDashboard.roleSync` (automatic dashboard-role sync from real in-game permissions) and Minecraft

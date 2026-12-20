@@ -1134,13 +1134,13 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 
 > Unlike the sections above, dashboard nodes are **not** pre-registered via
 > `PermissionRegistry.registerAllPermissions()`, they are checked ad hoc by the `/dashboard`
-> and `/dashboardregister` commands and the dashboard's own auth layer, so they won't appear in
+> and `/dashboard` commands and the dashboard's own auth layer, so they won't appear in
 > `/permissions list` / `/permissions search`. Grant them explicitly per group.
 
 | Node | Default | Description | Command |
 |---|---|---|---|
 | `neoessentials.admin.dashboard` |  op-only | Start/stop/restart/update the dashboard server | `/dashboard` |
-| `neoessentials.dashboard.access` |  op-only | Register an account and log in to the dashboard | `/dashboardregister` |
+| `neoessentials.dashboard.access` |  op-only | Log in to the dashboard. The account is made on first login. | `/dashboard` |
 | `neoessentials.dashboard.view` |  op-only | View-only dashboard access | |
 | `neoessentials.dashboard.manage` |  op-only | Manage dashboard settings | |
 | `neoessentials.dashboard.moderator` |  op-only | Moderator-level dashboard access | |

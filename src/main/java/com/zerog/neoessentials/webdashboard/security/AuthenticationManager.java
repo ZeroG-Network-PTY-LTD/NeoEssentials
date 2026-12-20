@@ -52,6 +52,10 @@ public class AuthenticationManager {
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
     private static final int MIN_PASSWORD_LENGTH = 8;
+    /** How often a logged-in player's dashboard access is checked again (not on every request). */
+    private static final long ACCESS_RECHECK_MS = 30_000L;
+
+    private DashboardAccountResolver resolver;
 
     private AuthenticationManager() {
         this.store = com.zerog.neoessentials.storage.StorageManager.getInstance().getStore();
@@ -67,21 +71,37 @@ public class AuthenticationManager {
         return INSTANCE;
     }
     
+    /** Outcome of a password login: a session, or an error code (never both). */
+    public record AuthResult(Session session, String error) {
+        static AuthResult ok(Session session) { return new AuthResult(session, null); }
+
+        static AuthResult fail(String error) { return new AuthResult(null, error); }
+    }
+
     /**
-     * Authenticate user with username and password
+     * Authenticate user with username and password. Returns null on any failure; use
+     * {@link #authenticateDetailed} to learn why.
      */
     public Session authenticate(String username, String password, String ipAddress, String userAgent) {
-        // Find user
-        String userId = userIdByUsername.get(username.toLowerCase());
-        if (userId == null) {
+        return authenticateDetailed(username, password, ipAddress, userAgent).session();
+    }
+
+    /**
+     * Password login. {@code username} may also be the account's Minecraft name. Refused for
+     * accounts that have no password ({@code no_password}), and for linked accounts whose player
+     * no longer has dashboard access ({@code no_access}).
+     *
+     * <p>Error codes: invalid_credentials (also used for locked-out accounts, so the answer does
+     * not reveal the lockout), disabled, no_password, no_access.</p>
+     */
+    public AuthResult authenticateDetailed(String username, String password, String ipAddress, String userAgent) {
+        if (username == null || password == null) return AuthResult.fail("invalid_credentials");
+
+        User user = getUserByLoginName(username);
+        if (user == null) {
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication failed for '{}': user not found", username);
             logAuditEvent("LOGIN_FAILED", username, ipAddress, "User not found");
-            return null;
-        }
-
-        User user = users.get(userId);
-        if (user == null) {
-            return null;
+            return AuthResult.fail("invalid_credentials");
         }
 
         // Everything below reads-then-writes user.failedLoginAttempts/lockoutUntil — the
@@ -90,70 +110,78 @@ public class AuthenticationManager {
         // check-then-act sequence must be serialized per-user or parallel login attempts can
         // lose increments and never trip the lockout (classic lost-update TOCTOU race).
         synchronized (user) {
-            // Check if account is locked
             if (user.isLockedOut()) {
                 NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication blocked for '{}': account locked", username);
                 logAuditEvent("LOGIN_BLOCKED", username, ipAddress, "Account locked due to failed attempts");
-                return null;
+                return AuthResult.fail("invalid_credentials");
             }
 
-            // Check if account is enabled
             if (!user.isEnabled()) {
                 NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication blocked for '{}': account disabled", username);
                 logAuditEvent("LOGIN_BLOCKED", username, ipAddress, "Account disabled");
-                return null;
+                return AuthResult.fail("disabled");
             }
 
-            // Verify password
-            if (!verifyPassword(password, user.getPasswordHash())) {
-                // Increment failed attempts
-                user.setFailedLoginAttempts(user.getFailedLoginAttempts() + 1);
-
-                // Lock account if max attempts reached
-                if (user.getFailedLoginAttempts() >= MAX_FAILED_ATTEMPTS) {
-                    user.setLockoutUntil(System.currentTimeMillis() + LOCKOUT_DURATION_MS);
-                    logAuditEvent("ACCOUNT_LOCKED", username, ipAddress,
-                        "Account locked due to " + MAX_FAILED_ATTEMPTS + " failed attempts");
-                }
-
-                saveUsers();
-                NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication failed for '{}': invalid password (attempt {}/{})",
-                    username, user.getFailedLoginAttempts(), MAX_FAILED_ATTEMPTS);
-                logAuditEvent("LOGIN_FAILED", username, ipAddress, "Invalid password");
-                return null;
+            if (!user.hasPassword()) {
+                logAuditEvent("LOGIN_FAILED", username, ipAddress, "Account has no password (Minecraft login only)");
+                return AuthResult.fail("no_password");
             }
 
-            // Successful login - reset failed attempts
-            user.setFailedLoginAttempts(0);
-            user.setLockoutUntil(0);
+            if (!checkPasswordCounting(user, password, ipAddress)) {
+                return AuthResult.fail("invalid_credentials");
+            }
+
+            // Accounts tied to a player need dashboard access right now; the role follows permissions.
+            DashboardAccountResolver.Result access = getAccountResolver().recheck(user);
+            if (!access.ok()) {
+                logAuditEvent("LOGIN_FAILED", username, ipAddress, "Password login refused: " + access.refusal());
+                return AuthResult.fail(access.refusal() == DashboardAccountResolver.Refusal.DISABLED ? "disabled" : "no_access");
+            }
+
             user.setLastLoginAt(System.currentTimeMillis());
             user.setLastLoginIp(ipAddress);
             saveUsers();
         }
 
-        // Create session
         Session session = new Session(user.getId(), user.getUsername(), user.getRole(), ipAddress, userAgent);
-
-        // Check if user needs to change password (temp password or explicitly flagged)
-        if (user.requiresPasswordChange() || user.isTempPassword()) {
-            session.setRequiresPasswordChange(true);
-            logAuditEvent("LOGIN_SUCCESS", username, ipAddress,
-                "Session created with password change requirement: " + session.getSessionId());
-        } else {
-            logAuditEvent("LOGIN_SUCCESS", username, ipAddress, "Session created: " + session.getSessionId());
-        }
-
         sessions.put(session.getSessionId(), session);
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication succeeded for '{}', session created (requiresPasswordChange={})",
-            username, session.requiresPasswordChange());
-
-        return session;
+        logAuditEvent("LOGIN_SUCCESS", username, ipAddress, "Password login, session created: " + session.getSessionRef());
+        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication succeeded for '{}', session created", username);
+        return AuthResult.ok(session);
     }
-    
+
+    /**
+     * Checks a password and keeps the failed-attempt counter and lockout up to date. Caller must
+     * hold the lock on {@code user}. On success the counters are reset.
+     */
+    private boolean checkPasswordCounting(User user, String password, String ipAddress) {
+        if (verifyPassword(password, user.getPasswordHash())) {
+            user.setFailedLoginAttempts(0);
+            user.setLockoutUntil(0);
+            return true;
+        }
+        user.setFailedLoginAttempts(user.getFailedLoginAttempts() + 1);
+        if (user.getFailedLoginAttempts() >= MAX_FAILED_ATTEMPTS) {
+            user.setLockoutUntil(System.currentTimeMillis() + LOCKOUT_DURATION_MS);
+            logAuditEvent("ACCOUNT_LOCKED", user.getUsername(), ipAddress,
+                "Account locked due to " + MAX_FAILED_ATTEMPTS + " failed attempts");
+        }
+        saveUsers();
+        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Authentication failed for '{}': invalid password (attempt {}/{})",
+            user.getUsername(), user.getFailedLoginAttempts(), MAX_FAILED_ATTEMPTS);
+        logAuditEvent("LOGIN_FAILED", user.getUsername(), ipAddress, "Invalid password");
+        return false;
+    }
+
     /**
      * Create a session for a user (for external authentication like Discord)
      */
     public Session createSession(String userId, String ipAddress, String userAgent) {
+        return createSession(userId, ipAddress, userAgent, "External auth");
+    }
+
+    /** Same as above; {@code method} (link, confirm, discord...) is only written to the audit log. */
+    public Session createSession(String userId, String ipAddress, String userAgent, String method) {
         User user = users.get(userId);
         if (user == null) {
             NeoLog.error(LOGGER, LogCategory.WEB_DASHBOARD, "Cannot create session: user not found with ID {}", userId);
@@ -170,7 +198,7 @@ public class AuthenticationManager {
         sessions.put(session.getSessionId(), session);
 
         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "External auth session created for '{}'", user.getUsername());
-        logAuditEvent("LOGIN_SUCCESS", user.getUsername(), ipAddress, "External auth session created: " + session.getSessionId());
+        logAuditEvent("LOGIN_SUCCESS", user.getUsername(), ipAddress, method + " login, session created: " + session.getSessionRef());
 
         return session;
     }
@@ -192,10 +220,31 @@ public class AuthenticationManager {
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "validateSession: session found for '{}' but is no longer valid", session.getUsername());
             return null;
         }
+        // Authorization follows the account as it is NOW, not as it was at login: a disabled or
+        // deleted account ends its session at once, and a changed role applies immediately.
+        User current = users.get(session.getUserId());
+        if (current == null || !current.isEnabled()) {
+            logAuditEvent("SESSION_ENDED", session.getUsername(), session.getIpAddress(),
+                current == null ? "Account no longer exists" : "Account disabled");
+            logout(sessionId);
+            return null;
+        }
+        session.setRole(current.getRole());
+
+        // Accounts tied to a player end their session when the player loses dashboard access.
+        if (session.accessCheckDue(ACCESS_RECHECK_MS)) {
+            DashboardAccountResolver.Result access = getAccountResolver().recheck(current);
+            session.setRole(current.getRole());
+            if (!access.ok()) {
+                NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Ending session for '{}': {}", session.getUsername(), access.refusal());
+                logAuditEvent("SESSION_ENDED", session.getUsername(), session.getIpAddress(), "Access lost: " + access.refusal());
+                logout(sessionId);
+                return null;
+            }
+        }
         // Update access time
         session.updateAccessTime();
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "validateSession: session valid for user '{}', requiresPasswordChange={}",
-            session.getUsername(), session.requiresPasswordChange());
+        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "validateSession: session valid for user '{}'", session.getUsername());
         return session;
     }
     
@@ -210,6 +259,18 @@ public class AuthenticationManager {
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Session invalidated for user '{}'", session.getUsername());
             logAuditEvent("LOGOUT", session.getUsername(), session.getIpAddress(),
                 "Session invalidated: " + sessionId);
+        }
+    }
+
+    /**
+     * Ends every session of an account except {@code keepSessionId} (null keeps none). Used when
+     * the password changes, so a stolen session does not outlive it.
+     */
+    public void revokeOtherSessions(String userId, String keepSessionId) {
+        for (Session session : new ArrayList<>(sessions.values())) {
+            if (session.getUserId().equals(userId) && !session.getSessionId().equals(keepSessionId)) {
+                logout(session.getSessionId());
+            }
         }
     }
 
@@ -262,6 +323,32 @@ public class AuthenticationManager {
     }
     
     /**
+     * Creates an account that has no password: it can only be logged into with Minecraft (or
+     * Discord) until its owner sets one in Settings.
+     */
+    public User createPasswordlessUser(String username, String email, User.Role role, String mcUuid) {
+        if (username == null || username.isEmpty()) {
+            throw new IllegalArgumentException("Username cannot be empty");
+        }
+        if (userIdByUsername.containsKey(username.toLowerCase())) {
+            throw new IllegalArgumentException("Username already exists");
+        }
+
+        User user = new User(username, "");
+        user.setEmail(email);
+        user.setRole(role != null ? role : User.Role.VIEWER);
+        user.setMcUuid(mcUuid);
+
+        users.put(user.getId(), user);
+        userIdByUsername.put(username.toLowerCase(), user.getId());
+        saveUsers();
+
+        logAuditEvent("USER_CREATED", username, "system", "Role: " + user.getRole() + ", no password");
+        DashboardUserSyncWebhook.notify("user_created", user);
+        return user;
+    }
+
+    /**
      * Update user password
      */
     public void updatePassword(String userId, String newPassword) {
@@ -274,18 +361,129 @@ public class AuthenticationManager {
             throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
         }
 
-        String passwordHash = hashPassword(newPassword);
-        user.setPasswordHash(passwordHash);
-        user.setRequiresPasswordChange(false);
-        user.setTempPassword(false);
+        user.setPasswordHash(hashPassword(newPassword));
+        user.setHasPassword(true);
+        user.setFailedLoginAttempts(0);
+        user.setLockoutUntil(0);
         saveUsers();
 
         NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Password updated for user '{}'", user.getUsername());
-        logAuditEvent("PASSWORD_CHANGED", user.getUsername(), "system", "Password updated and flags cleared");
+        logAuditEvent("PASSWORD_CHANGED", user.getUsername(), "system", "Password updated");
+    }
+
+    /**
+     * Self-service password set/change. {@code currentPassword} is only needed (and checked)
+     * when the account already has a password; a wrong one counts toward the lockout.
+     *
+     * @return null on success, else an error code: current_required, wrong_password, locked,
+     *         password_too_short
+     */
+    public String changeOwnPassword(User user, String currentPassword, String newPassword, String ipAddress) {
+        if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) return "password_too_short";
+        synchronized (user) {
+            if (user.hasPassword()) {
+                if (user.isLockedOut()) return "locked";
+                if (currentPassword == null || currentPassword.isEmpty()) return "current_required";
+                if (!checkPasswordCounting(user, currentPassword, ipAddress)) return "wrong_password";
+            }
+            boolean had = user.hasPassword();
+            user.setPasswordHash(hashPassword(newPassword));
+            user.setHasPassword(true);
+            saveUsers();
+            logAuditEvent(had ? "PASSWORD_CHANGED" : "PASSWORD_SET", user.getUsername(), ipAddress, "Own password " + (had ? "changed" : "set"));
+        }
+        DashboardUserSyncWebhook.notify("user_updated", user);
+        return null;
+    }
+
+    /**
+     * Self-service password removal (back to Minecraft-only login). Needs the current password.
+     *
+     * @return null on success, else an error code: no_password, current_required, wrong_password, locked
+     */
+    public String removeOwnPassword(User user, String currentPassword, String ipAddress) {
+        synchronized (user) {
+            if (!user.hasPassword()) return "no_password";
+            if (!hasOtherLogin(user)) return "no_other_login";
+            if (user.isLockedOut()) return "locked";
+            if (currentPassword == null || currentPassword.isEmpty()) return "current_required";
+            if (!checkPasswordCounting(user, currentPassword, ipAddress)) return "wrong_password";
+            clearPassword(user);
+            logAuditEvent("PASSWORD_REMOVED", user.getUsername(), ipAddress, "Own password removed");
+        }
+        DashboardUserSyncWebhook.notify("user_updated", user);
+        return null;
+    }
+
+    /**
+     * An account can drop its password only if it can still log in another way, i.e. it belongs
+     * to a Minecraft player. Otherwise (the default admin) removing it would lock the account out.
+     */
+    public static boolean hasOtherLogin(User user) {
+        return user.getMcUuid() != null && !user.getMcUuid().isBlank();
+    }
+
+    /**
+     * Admin action from the Users page: removes the account's password (Minecraft login only).
+     *
+     * @return null on success, else no_other_login
+     */
+    public String removePasswordAsAdmin(String userId) {
+        User user = users.get(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("User not found");
+        }
+        synchronized (user) {
+            if (!hasOtherLogin(user)) return "no_other_login";
+            clearPassword(user);
+        }
+        revokeOtherSessions(user.getId(), null);
+        logAuditEvent("PASSWORD_REMOVED", user.getUsername(), "system", "Password removed by an admin");
+        DashboardUserSyncWebhook.notify("user_updated", user);
+        return null;
+    }
+
+    private void clearPassword(User user) {
+        user.setPasswordHash("");
+        user.setHasPassword(false);
+        user.setFailedLoginAttempts(0);
+        user.setLockoutUntil(0);
+        saveUsers();
     }
     
     /**
-     * Update user role — a manual/admin-initiated change. Clears {@code roleSyncManaged} so the
+     * Role chosen by an admin in the Users page: sets the role and pins it
+     * ({@code roleSource: manual}) so logins never recompute it from permissions.
+     */
+    public void setManualRole(String userId, User.Role newRole) {
+        User user = users.get(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("User not found");
+        }
+        User.Role oldRole = user.getRole();
+        user.setRole(newRole);
+        user.setRoleSyncManaged(false);
+        user.setRoleSource(User.ROLE_SOURCE_MANUAL);
+        saveUsers();
+
+        logAuditEvent("ROLE_CHANGED", user.getUsername(), "system", "Role pinned by an admin: " + oldRole + " to " + newRole);
+        DashboardUserSyncWebhook.notify("user_updated", user);
+    }
+
+    /** Hands the role back to permissions: the next login recomputes it. */
+    public void unpinRole(String userId) {
+        User user = users.get(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("User not found");
+        }
+        user.setRoleSource(User.ROLE_SOURCE_PERMISSIONS);
+        saveUsers();
+        logAuditEvent("ROLE_UNPINNED", user.getUsername(), "system", "Role now follows permissions");
+        DashboardUserSyncWebhook.notify("user_updated", user);
+    }
+
+    /**
+     * Update user role. Clears {@code roleSyncManaged} so the
      * permission-driven role-sync task ({@link PermissionRoleSyncTask}) never overwrites a role
      * an admin deliberately chose.
      */
@@ -344,46 +542,55 @@ public class AuthenticationManager {
         DashboardUserSyncWebhook.notify("user_updated", user);
     }
 
-    /**
-     * Links a Minecraft account to a dashboard user — called by {@link MinecraftAccountLinkManager}
-     * once its code-based verification succeeds. Same webhook-notify pattern as
-     * {@link #updateUserRole}, so the paired external dashboard picks up the link for free.
-     */
-    public void setMinecraftLink(String userId, String mcUuid, String mcUsername) {
-        User user = users.get(userId);
-        if (user == null) {
-            throw new IllegalArgumentException("User not found");
-        }
-
-        user.setMcUuid(mcUuid);
-        user.setMcUsername(mcUsername);
-        saveUsers();
-
-        logAuditEvent("MC_ACCOUNT_LINKED", user.getUsername(), "system", "Linked to Minecraft account " + mcUsername);
-        DashboardUserSyncWebhook.notify("user_updated", user);
-    }
-
-    /** Self-service unlink — no code/verification needed to remove an existing link. */
-    public void clearMinecraftLink(String userId) {
-        User user = users.get(userId);
-        if (user == null) {
-            throw new IllegalArgumentException("User not found");
-        }
-
-        user.setMcUuid(null);
-        user.setMcUsername(null);
-        saveUsers();
-
-        logAuditEvent("MC_ACCOUNT_UNLINKED", user.getUsername(), "system", "Minecraft account link removed");
-        DashboardUserSyncWebhook.notify("user_updated", user);
-    }
-
     /** Finds the dashboard user (if any) already linked to a given Minecraft UUID. */
     public User getUserByMcUuid(String mcUuid) {
+        if (mcUuid == null) return null;
         return users.values().stream()
             .filter(u -> mcUuid.equalsIgnoreCase(u.getMcUuid()))
             .findFirst()
             .orElse(null);
+    }
+
+    /** Login name lookup: the dashboard username first, else the Minecraft name of a linked account. */
+    public User getUserByLoginName(String name) {
+        if (name == null || name.isBlank()) return null;
+        User byUsername = getUserByUsername(name);
+        if (byUsername != null) return byUsername;
+        // Only when exactly one account has that Minecraft name; two would be a guess.
+        List<User> matches = users.values().stream()
+            .filter(u -> name.equalsIgnoreCase(u.getMcUsername()))
+            .limit(2)
+            .collect(Collectors.toList());
+        return matches.size() == 1 ? matches.get(0) : null;
+    }
+
+    /**
+     * The shared account rules (access, role, account order) wired to this manager's storage,
+     * the real permission system and the old registration records.
+     */
+    public synchronized DashboardAccountResolver getAccountResolver() {
+        if (resolver == null) {
+            resolver = new DashboardAccountResolver(
+                new DashboardAccountResolver.AccountStore() {
+                    @Override public User findByMcUuid(String mcUuid) { return getUserByMcUuid(mcUuid); }
+                    @Override public User findByUsername(String username) { return getUserByUsername(username); }
+                    @Override public User createPasswordless(String username, User.Role role, String mcUuid) {
+                        return AuthenticationManager.this.createPasswordlessUser(username, null, role, mcUuid);
+                    }
+                    @Override public void save() { saveUsers(); }
+                },
+                (uuid, node) -> com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(uuid, node),
+                uuid -> {
+                    DashboardAccountRegistration registration = DashboardRegistrationManager.getInstance().getRegistration(uuid);
+                    return registration == null ? null : registration.getDashboardUsername();
+                },
+                uuid -> {
+                    DiscordUser linked = DiscordAuthProvider.getInstance().getLinkedAccountByUuid(uuid);
+                    return linked != null && linked.isLinked() ? linked.getDiscordId() : null;
+                },
+                com.zerog.neoessentials.config.ConfigManager::isRoleSyncEnabled);
+        }
+        return resolver;
     }
 
     /**
@@ -457,56 +664,6 @@ public class AuthenticationManager {
     }
     
     /**
-     * Generate temporary password for a user
-     * Requires user to change password on first login
-     */
-    public String generateTempPassword(String username) {
-        User user = getUserByUsername(username);
-        if (user == null) {
-            throw new IllegalArgumentException("User not found: " + username);
-        }
-        
-        // Generate random 12-character password
-        String tempPassword = generateRandomPassword(12);
-        String passwordHash = hashPassword(tempPassword);
-        
-        // Update user with temp password and set flags
-        user.setPasswordHash(passwordHash);
-        user.setTempPassword(true);
-        user.setRequiresPasswordChange(true);
-        user.setFailedLoginAttempts(0);
-        user.setLockoutUntil(0);
-        
-        saveUsers();
-        logAuditEvent("TEMP_PASSWORD_GENERATED", username, "system", "Temporary password created");
-        
-        return tempPassword;
-    }
-    
-    /**
-     * A random password meeting this class's own minimum-length policy, for callers that need
-     * to satisfy {@link #createUser}'s validation without a human ever actually typing/using
-     * it — e.g. an account whose real login surface is an external system, not this mod's own
-     * {@code /api/auth/login}. Not persisted or hashed by this method; the caller passes it
-     * straight to {@code createUser}.
-     */
-    public String generateSecureRandomPassword() {
-        return generateRandomPassword(24);
-    }
-
-    /**
-     * A random password a human is actually meant to type in once (e.g. shown in chat to a
-     * player who just registered via {@code /dashboardregister complete}) — shorter than
-     * {@link #generateSecureRandomPassword()} for that reason. Not persisted or hashed by
-     * this method; the caller passes it straight to {@code createUser} and flags the account
-     * {@code requiresPasswordChange}/{@code isTempPassword} the same way {@link
-     * #generateTempPassword} already does for admin-issued resets.
-     */
-    public String generateHumanReadablePassword() {
-        return generateRandomPassword(12);
-    }
-
-    /**
      * Generate random password with letters, numbers, and special characters
      */
     private String generateRandomPassword(int length) {
@@ -569,7 +726,7 @@ public class AuthenticationManager {
      * should be migrated by changing their password, which re-hashes with the new scheme.
      */
     public boolean verifyPassword(String password, String storedHash) {
-        if (storedHash == null) return false;
+        if (storedHash == null || storedHash.isEmpty() || password == null) return false;
         int sep = storedHash.indexOf(':');
         if (sep < 0) {
             // Legacy unsalted SHA-256 — constant-time compare to avoid a timing side-channel.
@@ -634,26 +791,25 @@ public class AuthenticationManager {
         if (!store.hasAnyData(COLLECTION)) {
             // A fixed default password ("admin123") would let anyone who can reach the
             // dashboard HTTP port log in as admin immediately, before the operator ever gets
-            // a chance to change it. Generate a random one instead and require it be changed
-            // on first login (same requiresPasswordChange/isTempPassword mechanism already
-            // used for admin-issued password resets elsewhere in this class).
+            // a chance to change it. Generate a random one instead and print it once. Admins
+            // normally log in with Minecraft (/dashboard); this account is the fallback.
             String tempPassword = generateRandomPassword(12);
-            User admin = createUser("admin", tempPassword, "admin@localhost", User.Role.ADMIN);
-            admin.setTempPassword(true);
-            admin.setRequiresPasswordChange(true);
-            saveUsers();
+            createUser("admin", tempPassword, "admin@localhost", User.Role.ADMIN);
             NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "=================================================================");
-            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Created default dashboard admin account — username: admin");
-            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Temporary password: {}", tempPassword);
-            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "You will be required to set a new password on first login.");
+            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Created default dashboard admin account, username: admin");
+            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Password (shown once): {}", tempPassword);
+            NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "Players with the neoessentials.dashboard.access permission can log in with /dashboard instead.");
             NeoLog.warn(LOGGER, LogCategory.WEB_DASHBOARD, "=================================================================");
             return;
         }
 
+        boolean migrated = false;
+        Set<String> legacyMinecraftIds = new HashSet<>();
         for (JsonObject userJson : store.getAll(COLLECTION).values()) {
             String id = userJson.get("id").getAsString();
             String username = userJson.get("username").getAsString();
-            String passwordHash = userJson.get("passwordHash").getAsString();
+            String passwordHash = userJson.has("passwordHash") && !userJson.get("passwordHash").isJsonNull()
+                ? userJson.get("passwordHash").getAsString() : "";
             String email = userJson.has("email") && !userJson.get("email").isJsonNull() ? userJson.get("email").getAsString() : null;
             User.Role role = User.Role.valueOf(userJson.get("role").getAsString());
             boolean enabled = userJson.get("enabled").getAsBoolean();
@@ -667,12 +823,30 @@ public class AuthenticationManager {
 
             User user = new User(id, username, passwordHash, email, role, enabled, createdAt, permissions);
 
-            // Load password change flags
-            if (userJson.has("requiresPasswordChange")) {
-                user.setRequiresPasswordChange(userJson.get("requiresPasswordChange").getAsBoolean());
+            // Old requiresPasswordChange / isTempPassword flags are no longer used: such accounts
+            // simply log in normally. hasPassword is new; accounts saved before it existed count
+            // as having a password, except the ones the old auto-login/Discord code made with a
+            // random password nobody knew (recognisable by their placeholder email). Nobody could
+            // have changed such a password themselves (the old change-password needed the old,
+            // unknown one), so the exception holds unless an admin issued a temporary password
+            // for it (flags still set): that one is known to the admin and keeps working.
+            boolean adminIssuedPassword =
+                (userJson.has("isTempPassword") && userJson.get("isTempPassword").getAsBoolean())
+                || (userJson.has("requiresPasswordChange") && userJson.get("requiresPasswordChange").getAsBoolean());
+            if (userJson.has("hasPassword") && !userJson.get("hasPassword").isJsonNull()) {
+                user.setHasPassword(userJson.get("hasPassword").getAsBoolean());
+            } else if (isAutoCreatedPlaceholderEmail(email) && !adminIssuedPassword) {
+                user.setHasPassword(false);
+                migrated = true;
             }
-            if (userJson.has("isTempPassword")) {
-                user.setTempPassword(userJson.get("isTempPassword").getAsBoolean());
+            if (userJson.has("roleSource") && !userJson.get("roleSource").isJsonNull()) {
+                user.setRoleSource(userJson.get("roleSource").getAsString());
+            } else {
+                // Accounts from before roleSource existed had their role chosen by an admin (or
+                // by the old code): keep it. Only accounts the Minecraft login makes from now on
+                // follow permissions. Saved once below.
+                user.setRoleSource(User.ROLE_SOURCE_MANUAL);
+                migrated = true;
             }
             if (userJson.has("roleSyncManaged")) {
                 user.setRoleSyncManaged(userJson.get("roleSyncManaged").getAsBoolean());
@@ -682,6 +856,20 @@ public class AuthenticationManager {
             }
             if (userJson.has("mcUsername") && !userJson.get("mcUsername").isJsonNull()) {
                 user.setMcUsername(userJson.get("mcUsername").getAsString());
+            }
+            // Accounts the old Minecraft auto-login made have the player's UUID in their email
+            // (<uuid>@minecraft) but no mcUuid. Set it, so the new login finds the account instead
+            // of making "Name_2". Those accounts always followed permissions, so they keep doing so.
+            if ((user.getMcUuid() == null || user.getMcUuid().isBlank()) && email != null
+                && email.toLowerCase(Locale.ROOT).endsWith("@minecraft")) {
+                try {
+                    String uuidText = UUID.fromString(email.substring(0, email.length() - "@minecraft".length())).toString();
+                    user.setMcUuid(uuidText);
+                    legacyMinecraftIds.add(id);
+                    migrated = true;
+                } catch (IllegalArgumentException notAUuid) {
+                    // not one of ours: leave it alone
+                }
             }
             // Login history / lockout state — previously never persisted, so it
             // silently reset to "never logged in" / "not locked out" on every
@@ -699,11 +887,25 @@ public class AuthenticationManager {
                 user.setLockoutUntil(userJson.get("lockoutUntil").getAsLong());
             }
 
+            if (legacyMinecraftIds.remove(id) && !userJson.has("roleSource")) {
+                user.setRoleSource(User.ROLE_SOURCE_PERMISSIONS);
+            }
+
             users.put(id, user);
             userIdByUsername.put(username.toLowerCase(), id);
         }
 
+        if (migrated) {
+            saveUsers(); // persist the one-time upgrade (roleSource, hasPassword, mcUuid)
+        }
+
         NeoLog.info(LOGGER, LogCategory.WEB_DASHBOARD, "Loaded {} users from storage", users.size());
+    }
+
+    private static boolean isAutoCreatedPlaceholderEmail(String email) {
+        if (email == null) return false;
+        String lower = email.toLowerCase(Locale.ROOT);
+        return lower.endsWith("@minecraft") || lower.endsWith("@discord.link") || lower.endsWith("@discord.oauth");
     }
 
     /**
@@ -724,13 +926,13 @@ public class AuthenticationManager {
         JsonObject userJson = new JsonObject();
         userJson.addProperty("id", user.getId());
         userJson.addProperty("username", user.getUsername());
-        userJson.addProperty("passwordHash", user.getPasswordHash());
+        userJson.addProperty("passwordHash", user.getPasswordHash() == null ? "" : user.getPasswordHash());
         userJson.addProperty("email", user.getEmail());
         userJson.addProperty("role", user.getRole().name());
         userJson.addProperty("enabled", user.isEnabled());
         userJson.addProperty("createdAt", user.getCreatedAt());
-        userJson.addProperty("requiresPasswordChange", user.requiresPasswordChange());
-        userJson.addProperty("isTempPassword", user.isTempPassword());
+        userJson.addProperty("hasPassword", user.hasPassword());
+        userJson.addProperty("roleSource", user.getRoleSource());
         userJson.addProperty("roleSyncManaged", user.isRoleSyncManaged());
         userJson.addProperty("mcUuid", user.getMcUuid());
         userJson.addProperty("mcUsername", user.getMcUsername());
@@ -787,8 +989,11 @@ public class AuthenticationManager {
     /**
      * Log audit event
      */
-    private void logAuditEvent(String eventType, String username, String ipAddress, String details) {
+    public void logAuditEvent(String eventType, String username, String ipAddress, String details) {
         try {
+            username = cleanForLog(username);
+            ipAddress = cleanForLog(ipAddress);
+            details = cleanForLog(details);
             Path parent = AUDIT_LOG.getParent();
             if (parent != null && !Files.exists(parent)) {
                 Files.createDirectories(parent);
@@ -807,6 +1012,11 @@ public class AuthenticationManager {
         }
     }
     
+    /** Keeps one audit entry on one line, whatever a client sent. */
+    private static String cleanForLog(String text) {
+        return text == null ? "" : text.replace('\r', ' ').replace('\n', ' ');
+    }
+
     /**
      * Start background task to clean up expired sessions
      */
