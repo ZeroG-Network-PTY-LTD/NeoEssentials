@@ -74,7 +74,7 @@ public final class Economy implements EconomyAccess {
     private final PaymentGate gate;
 
     Economy(MinecraftServer server, Bank bank, Records records, Saves saves, BankSettings settings, PlayerRules rules,
-            PayToggles toggles, Prices prices, Activity activity, Map<UUID, List<String>> oldHistory) {
+            PayToggles toggles, Prices prices, Activity activity, Names names, Map<UUID, List<String>> oldHistory) {
         this.server = server;
         this.bank = bank;
         this.records = records;
@@ -86,7 +86,7 @@ public final class Economy implements EconomyAccess {
         this.prices = prices;
         this.activity = activity;
         this.oldHistory = oldHistory;
-        this.names = new Names(saves);
+        this.names = names;
         // The leaderboard refresh goes with the after-events: server.execute would run it at once
         // on the server thread, still under the bank's lock.
         this.after = new AfterEvents(NeoForge.EVENT_BUS, tx -> Convert.transaction(tx, currencies()), Economy::leaderboardChanged);
@@ -163,6 +163,12 @@ public final class Economy implements EconomyAccess {
 
     /** A player's last known name, or the start of the UUID. */
     public String name(UUID player) {
+        String known = lookUp(names, server, player);
+        return known != null ? known : player.toString().substring(0, 8);
+    }
+
+    /** The stored name, else the server's profile cache (then remembered), else null. */
+    private static String lookUp(Names names, MinecraftServer server, UUID player) {
         String known = names.get(player).orElse(null);
         if (known != null) return known;
         try {
@@ -175,7 +181,7 @@ public final class Economy implements EconomyAccess {
         } catch (RuntimeException e) {
             LOGGER.debug("Could not look up the name of {}", player, e);
         }
-        return player.toString().substring(0, 8);
+        return null;
     }
 
     public String name(AccountId account) {
@@ -191,12 +197,13 @@ public final class Economy implements EconomyAccess {
      */
     public void nameHint(UUID player, String name) { names.hint(player, name); }
 
-    /** For the text records: null when unknown, so they show the UUID. */
-    String knownName(AccountId account) {
+    /**
+     * For the text records: null when unknown, so they show the UUID. Static, because the records
+     * start (and may write) before the economy exists.
+     */
+    static String knownName(Names names, MinecraftServer server, AccountId account) {
         UUID player = account.playerUuid().orElse(null);
-        if (player == null) return null;
-        String name = name(player);
-        return name.equals(player.toString().substring(0, 8)) ? null : name;
+        return player == null ? null : lookUp(names, server, player);
     }
 
     /** Every currency of the bank by id, in the order of bank.json. */

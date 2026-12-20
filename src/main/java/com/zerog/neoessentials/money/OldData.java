@@ -19,7 +19,11 @@ import java.util.function.BiFunction;
 /**
  * Reads what the old economy left behind, without changing any of it. Each part comes from its
  * DataStore collection (JSON, YAML or MySQL, whatever the server uses), or, when that collection
- * is empty, from the older single files that the old managers still migrated.
+ * is really empty, from the older single files that the old managers still migrated.
+ *
+ * <p>A read that fails throws: a collection that could not be read, or an old file that is not
+ * valid JSON. It never counts as "no old data", so the import of that part stops and runs again
+ * at the next start. A single record that can't be used is only listed as a problem.
  */
 final class OldData {
     private OldData() {}
@@ -42,8 +46,8 @@ final class OldData {
     }
 
     /** Balance records in the {@code economy_balances} shape: {@code {"balance": "1.5", "lastActivity": 123}}. */
-    static Found<JsonObject> balances(DataStore store, LegacyFiles legacy) {
-        Map<String, JsonObject> records = store.getAll("economy_balances");
+    static Found<JsonObject> balances(DataStore store, LegacyFiles legacy) throws IOException {
+        Map<String, JsonObject> records = store.readAll("economy_balances");
         if (!records.isEmpty()) return new Found<>("the economy_balances storage collection", new LinkedHashMap<>(records), new ArrayList<>());
         Map<String, JsonObject> merged = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
@@ -80,10 +84,10 @@ final class OldData {
         return new Found<>(balances.source(), times, problems);
     }
 
-    static Found<Boolean> payToggles(DataStore store, LegacyFiles legacy) {
+    static Found<Boolean> payToggles(DataStore store, LegacyFiles legacy) throws IOException {
         Map<String, Boolean> toggles = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
-        Map<String, JsonObject> records = store.getAll("pay_toggles");
+        Map<String, JsonObject> records = store.readAll("pay_toggles");
         if (!records.isEmpty()) {
             records.forEach((id, record) -> {
                 try {
@@ -106,10 +110,10 @@ final class OldData {
     }
 
     /** Item prices by item id as the old economy wrote them; ids are normalized by {@link Prices}. */
-    static Found<BigDecimal> worth(DataStore store, LegacyFiles legacy) {
+    static Found<BigDecimal> worth(DataStore store, LegacyFiles legacy) throws IOException {
         Map<String, BigDecimal> prices = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
-        Map<String, JsonObject> records = store.getAll("item_worth");
+        Map<String, JsonObject> records = store.readAll("item_worth");
         if (!records.isEmpty()) {
             records.forEach((id, record) -> {
                 try {
@@ -121,29 +125,25 @@ final class OldData {
             return new Found<>("the item_worth storage collection", prices, problems);
         }
         Path file = legacy.worth();
-        if (Files.exists(file)) {
-            try {
-                JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-                JsonObject worth = root.has("worth") && root.get("worth").isJsonObject() ? root.getAsJsonObject("worth") : root;
-                for (Map.Entry<String, JsonElement> e : worth.entrySet()) {
-                    try {
-                        prices.put(e.getKey(), new BigDecimal(e.getValue().getAsString()));
-                    } catch (RuntimeException bad) {
-                        problems.add(e.getKey() + ": " + e.getValue());
-                    }
+        JsonObject root = readObject(file);
+        if (root != null) {
+            JsonObject worth = root.has("worth") && root.get("worth").isJsonObject() ? root.getAsJsonObject("worth") : root;
+            for (Map.Entry<String, JsonElement> e : worth.entrySet()) {
+                try {
+                    prices.put(e.getKey(), new BigDecimal(e.getValue().getAsString()));
+                } catch (RuntimeException bad) {
+                    problems.add(e.getKey() + ": " + e.getValue());
                 }
-            } catch (IOException | RuntimeException e) {
-                problems.add(file.getFileName() + " could not be read: " + e.getMessage());
             }
         }
         return new Found<>("the old file " + file.getFileName(), prices, problems);
     }
 
     /** Each player's old history lines, oldest first. They are free text without amounts. */
-    static Found<List<String>> history(DataStore store, LegacyFiles legacy) {
+    static Found<List<String>> history(DataStore store, LegacyFiles legacy) throws IOException {
         Map<String, List<String>> history = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
-        Map<String, JsonObject> records = store.getAll("transaction_history");
+        Map<String, JsonObject> records = store.readAll("transaction_history");
         if (!records.isEmpty()) {
             records.forEach((id, record) -> {
                 try {
@@ -163,6 +163,21 @@ final class OldData {
         return new Found<>("the old file " + legacy.history().getFileName(), history, problems);
     }
 
+    /**
+     * An old file as a JSON object, or null if there is no such file.
+     *
+     * @throws IOException if it exists but can't be read or is not a JSON object
+     */
+    static JsonObject readObject(Path file) throws IOException {
+        if (!Files.exists(file)) return null;
+        try {
+            return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            throw new IOException("the old file " + file.toAbsolutePath() + " could not be read (" + e.getMessage()
+                + "). Fix it, or move it away if it holds nothing worth keeping", e);
+        }
+    }
+
     private static List<String> lines(com.google.gson.JsonArray array) {
         List<String> lines = new ArrayList<>();
         for (JsonElement e : array) lines.add(e.getAsString());
@@ -170,15 +185,9 @@ final class OldData {
     }
 
     /** Reads a {@code {"id": value}} file, handing each entry over; an entry that throws is a problem. */
-    private static void readFile(Path file, List<String> problems, BiFunction<String, JsonElement, Void> each) {
-        if (!Files.exists(file)) return;
-        JsonObject root;
-        try {
-            root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-        } catch (IOException | RuntimeException e) {
-            problems.add(file.getFileName() + " could not be read: " + e.getMessage());
-            return;
-        }
+    private static void readFile(Path file, List<String> problems, BiFunction<String, JsonElement, Void> each) throws IOException {
+        JsonObject root = readObject(file);
+        if (root == null) return;
         for (Map.Entry<String, JsonElement> e : root.entrySet()) {
             try {
                 each.apply(e.getKey(), e.getValue());

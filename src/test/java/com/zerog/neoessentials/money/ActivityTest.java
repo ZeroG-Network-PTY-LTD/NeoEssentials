@@ -24,7 +24,7 @@ class ActivityTest {
 
     static Instant day(int n) { return DAY_0.plus(Duration.ofDays(n)); }
 
-    @Test void aPlayerActiveOnAnotherServerIsNotClosedHere() {
+    @Test void aPlayerActiveOnAnotherServerIsNotClosedHere() throws java.io.IOException {
         JsonFileDataStore store = new JsonFileDataStore(dir.resolve("store").toFile());
         Saves onA = new Saves(store), onB = new Saves(store);
         try {
@@ -50,7 +50,7 @@ class ActivityTest {
         }
     }
 
-    @Test void anOlderTimeNeverReplacesANewerOne() {
+    @Test void anOlderTimeNeverReplacesANewerOne() throws java.io.IOException {
         JsonFileDataStore store = new JsonFileDataStore(dir.resolve("store").toFile());
         Saves saves = new Saves(store);
         try {

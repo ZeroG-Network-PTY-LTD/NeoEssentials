@@ -1,7 +1,9 @@
 package com.zerog.neoessentials.auctionhouse;
 
 import com.zerog.neoessentials.bank.Currency;
+import com.zerog.neoessentials.storage.FailingStore;
 import com.zerog.neoessentials.storage.JsonFileDataStore;
+import com.zerog.neoessentials.storage.StoreReadException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -150,7 +152,7 @@ class OldListingsTest {
         Files.writeString(storeDir().resolve("auction_expired.json"), OLD_EXPIRED);
     }
 
-    OldListings.Found read() {
+    OldListings.Found read() throws IOException {
         JsonFileDataStore store = new JsonFileDataStore(storeDir().toFile());
         try {
             return OldListings.read(store, COINS, (key, count, nbt) -> {
@@ -158,6 +160,17 @@ class OldListingsTest {
                 converted.add(key + " " + count + " " + nbt);
                 return new OldListings.Converted("{\"id\":\"" + key + "\",\"count\":" + count + "}", key.substring(10));
             }, NOW);
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test void aFailedReadIsNotNoListings() throws IOException {
+        writeOldFiles();
+        FailingStore store = new FailingStore(new JsonFileDataStore(storeDir().toFile()), OldListings.EXPIRED);
+        try {
+            assertThrows(StoreReadException.class, () -> OldListings.read(store, COINS,
+                (key, count, nbt) -> new OldListings.Converted("{}", key), NOW));
         } finally {
             store.close();
         }
@@ -226,7 +239,7 @@ class OldListingsTest {
         assertArrayEquals(expired, Files.readAllBytes(storeDir().resolve("auction_expired.json")));
     }
 
-    @Test void nothingOldMeansAnEmptyImport() {
+    @Test void nothingOldMeansAnEmptyImport() throws IOException {
         OldListings.Found found = read();
         assertTrue(found.lots().isEmpty());
         assertTrue(found.problems().isEmpty());

@@ -1,6 +1,8 @@
 package com.zerog.neoessentials.shop;
 
+import com.zerog.neoessentials.storage.FailingStore;
 import com.zerog.neoessentials.storage.JsonFileDataStore;
+import com.zerog.neoessentials.storage.StoreReadException;
 import com.zerog.neoessentials.util.Place;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,7 +56,7 @@ class ShopImportTest {
     }
 
     /** One server start: import, then load what the shops would use. */
-    Shops.Loaded start() {
+    Shops.Loaded start() throws IOException {
         JsonFileDataStore store = new JsonFileDataStore(store().toFile());
         ShopRecords shopRecords = new ShopRecords(records(), CLOCK);
         try {
@@ -211,5 +213,46 @@ class ShopImportTest {
         assertNotNull(store.get(ShopImport.MARKERS, "chest_shops"));
         assertNotNull(store.get(ShopImport.MARKERS, "npc_shops"));
         store.close();
+    }
+
+    /** A read error is not "no shops": nothing is marked done and the older file is not used instead. */
+    @Test void aFailedReadStopsTheImportAndTheShops() throws IOException {
+        sample("chest_shops.json", store().resolve("chest_shops.json"));
+        sample("legacy_shops.json", dir.resolve("neoessentials/shops.json"));
+        FailingStore failing = new FailingStore(new JsonFileDataStore(store().toFile()), OldShops.OLD_SIGNS);
+        ShopRecords shopRecords = new ShopRecords(records(), CLOCK);
+        try {
+            assertThrows(StoreReadException.class, () -> ShopImport.run(failing, legacy(), shopRecords));
+            assertNull(failing.get(ShopImport.MARKERS, "chest_shops"));
+            assertTrue(failing.getAll(Shops.SIGNS).isEmpty(), "the stale older file was not imported instead");
+        } finally {
+            shopRecords.close();
+            failing.close();
+        }
+
+        Shops.Loaded loaded = start();
+        assertEquals(6, loaded.signs().size(), "the next start imports the collection");
+    }
+
+    @Test void aCorruptOldFileIsNotNoShops() throws IOException {
+        Files.createDirectories(dir.resolve("neoessentials"));
+        Files.writeString(dir.resolve("neoessentials/shops.json"), "[ { \"signX\": 1 ");
+        IOException e = assertThrows(IOException.class, this::start);
+        assertTrue(e.getMessage().contains("shops.json"), e.getMessage());
+        JsonFileDataStore store = new JsonFileDataStore(store().toFile());
+        try {
+            assertNull(store.get(ShopImport.MARKERS, "chest_shops"));
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test void shopsThatCanNotBeReadAreNotEmpty() {
+        FailingStore failing = new FailingStore(new JsonFileDataStore(store().toFile()), Shops.NPCS);
+        try {
+            assertThrows(StoreReadException.class, () -> Shops.read(failing), "a reload keeps the shops in use instead of none");
+        } finally {
+            failing.close();
+        }
     }
 }

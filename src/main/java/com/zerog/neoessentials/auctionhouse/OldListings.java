@@ -3,6 +3,7 @@ package com.zerog.neoessentials.auctionhouse;
 import com.google.gson.JsonObject;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.storage.DataStore;
+import com.zerog.neoessentials.storage.StoreReadException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -44,8 +45,12 @@ public final class OldListings {
      */
     public record Found(List<Lot> lots, List<String> broughtOver, List<String> problems) {}
 
-    public static Found read(DataStore store, Currency currency, ItemConverter items, Instant now) {
-        return read(store.getAll(ACTIVE), store.getAll(EXPIRED), currency, items, now);
+    /**
+     * @throws StoreReadException if a collection could not be read; never taken for "no listings",
+     *                            or the import would be marked done with nothing
+     */
+    public static Found read(DataStore store, Currency currency, ItemConverter items, Instant now) throws StoreReadException {
+        return read(store.readAll(ACTIVE), store.readAll(EXPIRED), currency, items, now);
     }
 
     static Found read(Map<String, JsonObject> active, Map<String, JsonObject> expired, Currency currency, ItemConverter items, Instant now) {

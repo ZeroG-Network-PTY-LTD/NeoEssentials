@@ -5,11 +5,13 @@ import com.zerog.neoessentials.config.ConfigManager;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.storage.DataStore;
 import com.zerog.neoessentials.storage.StorageManager;
+import com.zerog.neoessentials.storage.StoreReadException;
 import com.zerog.neoessentials.util.ResourceUtil;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -36,7 +38,6 @@ public final class ShopLifecycle {
 
     private ShopLifecycle() {}
 
-    /** @return false if the shops could not start; then no shop trades until the next start */
     /**
      * Tells the economy the shop owners' names, for owners who have not joined since it started:
      * today's shops, and the old {@code chest_shops} records, which are kept unchanged and still
@@ -62,6 +63,7 @@ public final class ShopLifecycle {
         }
     }
 
+    /** @return false if the shops could not start; then no shop trades until the next start */
     public static synchronized boolean start(MinecraftServer server) {
         if (Shops.get() != null) return true;
         DataStore store = StorageManager.getInstance().getStore();
@@ -79,9 +81,12 @@ public final class ShopLifecycle {
             LOGGER.info("Shops started: {} sign shops, {} NPC shops, price rules {}", shops.signCount(), shops.npcCount(),
                 pricing.enabled() ? pricing.ruleCount() : "off");
             return true;
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
+            String why = "The shops could not start, so no shop trades until the next start, which tries again: " + e.getMessage();
+            newRecords.change("NOTICE " + why);
             newRecords.close();
-            LOGGER.error("The shops could not start; no shop trades until the next start", e);
+            LOGGER.error(why, e);
+            Economy.adminNotice("Shops: " + why);
             return false;
         }
     }
@@ -114,7 +119,14 @@ public final class ShopLifecycle {
             for (int attempt = 0; attempt < 5; attempt++) {
                 shops.flush();
                 long before = shops.version();
-                Shops.Loaded loaded = Shops.read(StorageManager.getInstance().getStore());
+                Shops.Loaded loaded;
+                try {
+                    loaded = Shops.read(StorageManager.getInstance().getStore());
+                } catch (StoreReadException e) {
+                    LOGGER.error("Shop reload: the shops could not be read from storage; the shops in use stay as they are", e);
+                    server.execute(() -> done.accept("The shops could not be read from storage, so the ones in use stay as they are: " + e.getMessage()));
+                    return;
+                }
                 java.util.concurrent.CompletableFuture<Boolean> swapped = new java.util.concurrent.CompletableFuture<>();
                 server.execute(() -> {
                     if (shops.version() != before) {

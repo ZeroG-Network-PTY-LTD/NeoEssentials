@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.money;
 
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.storage.StoreReadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,10 +25,21 @@ final class Names {
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
     private final Saves saves;
 
-    /** Reads the stored names. Reads storage, so call it while the economy starts. */
+    /**
+     * Reads the stored names. Reads storage, so call it while the economy starts. Names are only
+     * for display, so a failed read is logged and the economy starts without them; they come
+     * back as players join.
+     */
     Names(Saves saves) {
         this.saves = saves;
-        saves.store().getAll(COLLECTION).forEach((id, record) -> {
+        Map<String, JsonObject> stored;
+        try {
+            stored = saves.store().readAll(COLLECTION);
+        } catch (StoreReadException e) {
+            LOGGER.error("Could not read the stored player names ({}); records and /baltop show UUIDs until players join again", COLLECTION, e);
+            return;
+        }
+        stored.forEach((id, record) -> {
             try {
                 String name = record.get("name").getAsString();
                 if (!name.isBlank()) names.put(UUID.fromString(id), name);

@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.money;
 
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.storage.StoreReadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,7 +26,8 @@ final class Activity {
     private final Map<UUID, Long> lastActive = new ConcurrentHashMap<>();
     private final Saves saves;
 
-    Activity(Saves saves) {
+    /** @throws StoreReadException if the stored times could not be read */
+    Activity(Saves saves) throws StoreReadException {
         this.saves = saves;
         reload();
     }
@@ -42,9 +44,11 @@ final class Activity {
     /**
      * Reads the stored times again, keeping the later of each player's stored and known time.
      * Reads storage, so keep it off the server thread.
+     *
+     * @throws StoreReadException if they could not be read; what was known stays as it was
      */
-    void reload() {
-        saves.store().getAll(COLLECTION).forEach((id, record) -> {
+    void reload() throws StoreReadException {
+        saves.store().readAll(COLLECTION).forEach((id, record) -> {
             try {
                 lastActive.merge(UUID.fromString(id), record.get("time").getAsLong(), Math::max);
             } catch (RuntimeException e) {

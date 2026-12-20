@@ -101,7 +101,7 @@ public final class Crates {
             LOGGER.info("Crates started: {} crates, {} rewards waiting to be handed over, journal in {}",
                 crates.crates.size(), journal.state().pending.size(), journal.folder());
         } catch (IOException | RuntimeException e) {
-            offReason = "The crate journal could not be opened: " + e.getMessage();
+            offReason = "Crates could not start (the journal or the import of the old crate data failed, tried again at the next start): " + e.getMessage();
             LOGGER.error("Crates stay off. {}", offReason, e);
             if (journal != null) {
                 try {

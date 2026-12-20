@@ -102,6 +102,25 @@ crate blocks, holograms and crate history. The old files and records are only re
 they were as the backup. Records that can't be read are listed in the import reports. A second start
 imports nothing again.
 
+A read that fails is never taken for "no old data". That covers a database error after connecting,
+a store file that is not valid JSON or YAML, and an old file such as `balances.json` that can't be
+parsed. Then that part writes no done-marker and runs again at the next start:
+
+- Balances: the economy stays off. The reason is shown by the economy commands, in the log and in
+  `bank/records/admin/`.
+  Nobody can pay before the balances are in, so they can still be imported.
+- Old history, last activity, pay toggles, worth prices: the economy starts without that part. The
+  admin log says `Economy import of ... FAILED and runs again at the next start`.
+- Shops: the shop module stays off until the next start.
+- Crates: the crate module stays off until the next start.
+- Auction house: it stays off until the next start.
+- The economy also stays off if its own settings (`bank_pay_toggles`, `bank_item_prices`,
+  `bank_last_active`) can't be read. Player names are only for display: they are skipped with an error.
+
+Only when a store collection was read and really is empty does the import fall back to the older
+single files. A done-marker is written only after the part's data is saved to disk or the database.
+A store file that can't be read is copied aside as `<name>.corrupt-<time>`. Fix or replace it, then restart.
+
 Switching `storage.type` from `json` to `mysql` does not move the new data between them; set the
 storage type before the first start.
 
@@ -198,7 +217,11 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 ### Crates
 
 - Keys and crate blocks are in the local journal. On servers sharing MySQL, keys are per server, and
-  only the first server imports the old keys. Every server imports the old crate blocks, holograms
+  only one server imports the old keys. It claims them first by creating `crate_imports/keys` in one
+  step, so two servers starting at once can't both import them. Its claim token is in
+  `crates/import-claim-keys.txt` until the import is done, so after a crash it finishes the import
+  itself. A server that finds the keys claimed but not done skips them and checks again at its next
+  start. If the claiming server is gone for good, delete that record and restart. Every server imports the old crate blocks, holograms
   and history into its own journal, as the old code read those from the shared store on every server.
 - New key items carry a serial, so copied key items open nothing. Old key items still work.
 - `/crate key take` takes as many as the player has, up to the amount, and says how many.
@@ -245,6 +268,9 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 
 - Two real game servers sharing one MySQL database (only the ledger, the lot store, last activity and
   the crate import were tested that way, in unit tests).
+- The MySQL side of the safe imports: the strict reads, the one-step create used for the crate key
+  claim, and waiting for queued writes before a done-marker. The JSON and YAML side is unit tested.
+  A failing database is only simulated in unit tests.
 - Saving a chest's chunk after a trade on Minecraft versions other than 1.21.1.
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a

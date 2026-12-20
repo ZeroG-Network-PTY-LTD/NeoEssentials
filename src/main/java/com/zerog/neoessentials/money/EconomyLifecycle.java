@@ -39,7 +39,6 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Starts the economy at server start, before anything needs it, and stops it at server stop.
@@ -93,21 +92,21 @@ public final class EconomyLifecycle {
             List<Currency> currencies = settings.currencies().stream().map(BankSettings.CurrencySettings::toCurrency).toList();
             PlayerRules rules = new PlayerRules(settings);
             bank = new Bank(openLedger(type), rules, currencies, Clock.systemDefaultZone());
-            AtomicReference<Economy> economy = new AtomicReference<>();
-            records = new Records(FOLDER.resolve("records"), bank,
-                account -> economy.get() == null ? null : economy.get().knownName(account), Clock.systemDefaultZone());
+            // Read before the records start, so their first lines (and the day's balance list,
+            // written at start) already show names.
+            Names names = new Names(saves);
+            records = new Records(FOLDER.resolve("records"), bank, account -> Economy.knownName(names, server, account),
+                Clock.systemDefaultZone());
             PayToggles toggles = new PayToggles(saves, settings.pay().acceptByDefault());
             Prices prices = new Prices(saves);
             Activity activity = new Activity(saves);
             OldData.LegacyFiles legacy = OldData.LegacyFiles.in(ResourceUtil.getDataPath(""), ResourceUtil.getConfigPath(""));
-            OldData.Found<List<String>> history = OldData.history(store, legacy);
-            FirstImport.run(bank, settings.main().toCurrency(), records, saves, toggles, prices, activity, legacy, history);
+            Map<UUID, List<String>> oldHistory = FirstImport.run(bank, settings.main().toCurrency(), records, saves, toggles,
+                prices, activity, legacy);
 
-            Map<UUID, List<String>> oldHistory = new HashMap<>();
-            history.values().forEach((id, lines) -> oldHistory.put(UUID.fromString(id), List.copyOf(lines)));
-            economy.set(new Economy(server, bank, records, saves, settings, rules, toggles, prices, activity, oldHistory));
-            Economy.started(economy.get());
-            ApiEconomy.INSTANCE.attach(economy.get());
+            Economy economy = new Economy(server, bank, records, saves, settings, rules, toggles, prices, activity, names, oldHistory);
+            Economy.started(economy);
+            ApiEconomy.INSTANCE.attach(economy);
             records.admin("Economy started, " + ("mysql".equals(type) ? "ledger in MySQL" : "ledger in files"));
             timer = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "NeoEssentials-Economy-Timer");
@@ -117,7 +116,10 @@ public final class EconomyLifecycle {
             timer.scheduleWithFixedDelay(() -> checkInactiveAccounts(server), 5, 60, TimeUnit.MINUTES);
             LOGGER.info("Economy started: {} accounts, currency {}", bank.balances(settings.main().toCurrency()).size(), settings.mainCurrency());
         } catch (IOException | RuntimeException e) {
-            if (records != null) records.close();
+            if (records != null) {
+                records.admin("The economy could not start: " + e.getMessage());
+                records.close();
+            }
             if (bank != null) {
                 try {
                     bank.close();
@@ -228,7 +230,7 @@ public final class EconomyLifecycle {
         if (economy == null || !economy.settings().inactiveAccounts().remove()) return;
         try {
             economy.activity.reload();
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("Could not read the last activity of players, no accounts are closed this hour", e);
             return;
         }

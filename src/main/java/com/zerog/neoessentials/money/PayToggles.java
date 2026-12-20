@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.money;
 
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.storage.StoreReadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,10 +18,11 @@ public final class PayToggles {
     private final Saves saves;
     private volatile boolean byDefault;
 
-    PayToggles(Saves saves, boolean byDefault) {
+    /** @throws StoreReadException if the stored toggles could not be read; the economy must not run on guesses */
+    PayToggles(Saves saves, boolean byDefault) throws StoreReadException {
         this.saves = saves;
         this.byDefault = byDefault;
-        saves.store().getAll(COLLECTION).forEach((id, record) -> {
+        saves.store().readAll(COLLECTION).forEach((id, record) -> {
             try {
                 accepts.put(UUID.fromString(id), record.get("accepts").getAsBoolean());
             } catch (RuntimeException e) {

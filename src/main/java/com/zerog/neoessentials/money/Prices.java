@@ -1,6 +1,7 @@
 package com.zerog.neoessentials.money;
 
 import com.google.gson.JsonObject;
+import com.zerog.neoessentials.storage.StoreReadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,9 +25,10 @@ public final class Prices {
     private final Map<String, BigDecimal> prices = new ConcurrentHashMap<>();
     private final Saves saves;
 
-    Prices(Saves saves) {
+    /** @throws StoreReadException if the stored prices could not be read; the economy must not run on guesses */
+    Prices(Saves saves) throws StoreReadException {
         this.saves = saves;
-        saves.store().getAll(COLLECTION).forEach((id, record) -> {
+        saves.store().readAll(COLLECTION).forEach((id, record) -> {
             try {
                 prices.put(normalize(id), new BigDecimal(record.get("price").getAsString()));
             } catch (RuntimeException e) {

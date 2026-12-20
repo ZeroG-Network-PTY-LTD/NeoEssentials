@@ -8,6 +8,7 @@ import com.zerog.neoessentials.bank.Bank;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.bank.FileLedger;
 import com.zerog.neoessentials.bank.Records;
+import com.zerog.neoessentials.storage.FailingStore;
 import com.zerog.neoessentials.storage.JsonFileDataStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,16 +54,19 @@ class FirstImportTest {
         return files;
     }
 
-    /** One start: opens everything, imports, closes. Returns the balances afterwards. */
-    Map<AccountId, Long> start() throws IOException {
-        JsonFileDataStore store = new JsonFileDataStore(data().resolve("store").toFile());
+    /**
+     * One start: opens everything, imports, closes. Returns the balances afterwards.
+     *
+     * @param failing storage collections whose reads fail at this start
+     */
+    Map<AccountId, Long> start(String... failing) throws IOException {
+        FailingStore store = new FailingStore(new JsonFileDataStore(data().resolve("store").toFile()), failing);
         Saves saves = new Saves(store);
         Bank bank = new Bank(new FileLedger(data().resolve("bank/ledger")), AccountRules.between(Long.MIN_VALUE, Long.MAX_VALUE), List.of(COINS), CLOCK);
         Records records = new Records(data().resolve("bank/records"), bank, a -> null, CLOCK);
         try {
             OldData.LegacyFiles legacy = OldData.LegacyFiles.in(data(), config());
-            FirstImport.run(bank, COINS, records, saves, new PayToggles(saves, true), new Prices(saves), new Activity(saves),
-                legacy, OldData.history(store, legacy));
+            FirstImport.run(bank, COINS, records, saves, new PayToggles(saves, true), new Prices(saves), new Activity(saves), legacy);
             return bank.balances(COINS);
         } finally {
             records.close();
@@ -129,6 +133,86 @@ class FirstImportTest {
         assertNull(balances.get(AccountId.player(BOB)), "a broken balance is reported, not imported");
         long total = balances.values().stream().mapToLong(Long::longValue).sum();
         assertEquals(0, total, "every unit came from the server account");
+    }
+
+    boolean marked(String part) {
+        JsonFileDataStore store = new JsonFileDataStore(data().resolve("store").toFile());
+        try {
+            return store.get(FirstImport.MARKERS, part) != null;
+        } finally {
+            store.close();
+        }
+    }
+
+    String adminLog() throws IOException {
+        Path log = data().resolve("bank/records/admin/2026-12.log");
+        return Files.exists(log) ? Files.readString(log) : "";
+    }
+
+    /** A database error after connecting must not look like "no old balances" and lock in an empty import. */
+    @Test void aFailedBalanceReadNeverFallsBackToTheOldFile() throws IOException {
+        write(data().resolve("store/economy_balances.json"), """
+            { "%s": { "balance": "600.0" } }""".formatted(ALICE));
+        write(data().resolve("balances.json"), """
+            { "%s": "999" }""".formatted(ALICE));
+        IOException off = assertThrows(IOException.class, () -> start("economy_balances"));
+        assertTrue(off.getMessage().contains("old balances were not imported"), off.getMessage());
+        assertFalse(marked("balances"), "no marker, so the next start tries again");
+
+        Map<AccountId, Long> balances = start();
+        assertEquals(60000L, balances.get(AccountId.player(ALICE)), "the next start imports the collection, not the stale file");
+        assertTrue(marked("balances"));
+    }
+
+    @Test void aCorruptBalanceCollectionKeepsTheEconomyOff() throws IOException {
+        write(data().resolve("store/economy_balances.json"), "{ \"%s\": { \"balance\": ".formatted(ALICE));
+        write(data().resolve("balances.json"), """
+            { "%s": "999" }""".formatted(ALICE));
+        assertThrows(IOException.class, this::start);
+        assertFalse(marked("balances"));
+    }
+
+    @Test void aCorruptOldFileIsNotNoData() throws IOException {
+        write(data().resolve("balances.json"), "{ \"%s\": ".formatted(ALICE));
+        IOException off = assertThrows(IOException.class, this::start);
+        assertTrue(off.getMessage().contains("balances.json"), off.getMessage());
+        assertFalse(marked("balances"));
+    }
+
+    /** Settings the economy can start without: the part is logged as failed and runs again next time. */
+    @Test void aFailedSettingsReadIsLoggedAndTriedAgain() throws IOException {
+        write(data().resolve("store/pay_toggles.json"), """
+            { "%s": { "enabled": false } }""".formatted(ALICE));
+        write(data().resolve("paytoggles.json"), """
+            { "%s": true }""".formatted(ALICE));
+        start("pay_toggles");
+        assertFalse(marked("pay_toggles"));
+        assertTrue(marked("balances") && marked("item_prices"), "the other parts still ran");
+        assertTrue(adminLog().contains("Economy import of pay toggles FAILED"), adminLog());
+
+        start();
+        assertTrue(marked("pay_toggles"));
+        JsonFileDataStore store = new JsonFileDataStore(data().resolve("store").toFile());
+        try {
+            assertFalse(store.get(PayToggles.COLLECTION, ALICE.toString()).get("accepts").getAsBoolean(),
+                "from the collection, not the older file");
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test void theEconomyDoesNotRunOnSettingsItCouldNotRead() {
+        JsonFileDataStore inner = new JsonFileDataStore(data().resolve("store").toFile());
+        FailingStore store = new FailingStore(inner, PayToggles.COLLECTION, Prices.COLLECTION, Activity.COLLECTION);
+        Saves saves = new Saves(store);
+        try {
+            assertThrows(IOException.class, () -> new PayToggles(saves, true));
+            assertThrows(IOException.class, () -> new Prices(saves));
+            assertThrows(IOException.class, () -> new Activity(saves));
+        } finally {
+            saves.close();
+            store.close();
+        }
     }
 
     @Test void historyRecordsAreReadFromTheStore() throws IOException {

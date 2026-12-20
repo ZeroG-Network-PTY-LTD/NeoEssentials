@@ -4,8 +4,10 @@ import com.zerog.neoessentials.bank.Transaction.Posting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
@@ -19,8 +21,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -63,7 +67,9 @@ import java.util.zip.CRC32;
  * {@code written.txt} remembers how far the transaction logs got. After a crash, the next start
  * catches up from the ledger. Each file also knows the last transaction it holds, so nothing is
  * written twice. Deleting log files and calling {@link #rebuild} writes them again from the ledger.
- * Refusals, notices and import reports are not in the ledger, so what a crash lost of those is gone.
+ * Refusals, notices and import reports are not in the ledger: one that hits a write error is kept
+ * and tried again, but what a crash lost of those is gone. Old history is added to a statement
+ * only once, even when the import runs again after a crash.
  *
  * <p>Nothing here is ever deleted. Text from players can't break a line or fake one.
  */
@@ -80,6 +86,9 @@ public final class Records implements BankListener, AutoCloseable {
     private static final int MANY_ACCOUNTS = 8;
     private static final Duration REPEAT_WINDOW = Duration.ofSeconds(10);
     private static final Duration RETRY_AFTER_ERROR = Duration.ofSeconds(10);
+    /** Width of the reason column. A longer reason is cut there and written in full at the end of the line. */
+    static final int REASON_WIDTH = 30;
+    private static final String OLD_HISTORY_END = "# End of old history.";
 
     private final Path folder;
     private final Bank bank;
@@ -90,6 +99,8 @@ public final class Records implements BankListener, AutoCloseable {
     private final ScheduledExecutorService writer;
 
     private final Queue<Object> queue = new ConcurrentLinkedQueue<>();
+    /** Events that hit a write error, tried again first. Only touched by the writer thread. */
+    private final Deque<Object> retry = new ArrayDeque<>();
     private final AtomicInteger queued = new AtomicInteger();
     private final AtomicBoolean missedTransactions = new AtomicBoolean();
     private final AtomicLong missedOther = new AtomicLong();
@@ -109,7 +120,14 @@ public final class Records implements BankListener, AutoCloseable {
     private boolean paused;
 
     private record Notice(Instant time, String text) {}
-    private record ImportReport(Instant time, String what, String source, List<String> broughtOver, List<String> problems) {}
+    private static final class ImportReport {
+        final Instant time; final String what; final String source; final List<String> broughtOver; final List<String> problems;
+        /** Set once the report file is written, so a retry after an error only writes what is missing. */
+        Path file;
+        ImportReport(Instant time, String what, String source, List<String> broughtOver, List<String> problems) {
+            this.time = time; this.what = what; this.source = source; this.broughtOver = broughtOver; this.problems = problems;
+        }
+    }
     private record OldHistory(Instant time, AccountId account, String source, List<String> entries) {}
     /** Identical refusals within {@link #REPEAT_WINDOW} of the one written are only counted. */
     private static final class Repeat {
@@ -140,7 +158,7 @@ public final class Records implements BankListener, AutoCloseable {
             return t;
         });
         bank.addListener(this);
-        writer.scheduleWithFixedDelay(this::tick, 0, 250, TimeUnit.MILLISECONDS);
+        writer.scheduleWithFixedDelay(() -> tick(false), 0, 250, TimeUnit.MILLISECONDS);
     }
 
     // Called by the bank, under its lock: only queue.
@@ -207,10 +225,13 @@ public final class Records implements BankListener, AutoCloseable {
 
     // The writer thread.
 
-    private void tick() {
-        if (paused && System.nanoTime() - pausedUntil < 0) return;
+    /** @param force also during the pause after an error, for {@link #flush()} */
+    private void tick(boolean force) {
+        if (!force && paused && System.nanoTime() - pausedUntil < 0) return;
         paused = false;
         Instant now = clock.instant();
+        Object current = null;
+        long lost = 0;
         try {
             if (rebuildAsked.getAndSet(false)) {
                 ready = false;
@@ -222,11 +243,17 @@ public final class Records implements BankListener, AutoCloseable {
                 note(now, "The records queue was full, catching up from the ledger");
                 catchUp();
             }
-            long lost = missedOther.getAndSet(0);
+            lost = missedOther.getAndSet(0);
             if (lost > 0) note(now, lost + " refusals or notices were not recorded because the records queue was full");
-            for (Object event; (event = queue.poll()) != null; ) {
+            lost = 0;
+            while ((current = retry.peekFirst()) != null) {
+                handle(current);
+                retry.pollFirst();
+            }
+            while ((current = queue.poll()) != null) {
                 queued.decrementAndGet();
-                handle(event);
+                handle(current);
+                current = null;
             }
             snapshotIfDue(now);
             endRepeatIfOver(now, false);
@@ -234,6 +261,9 @@ public final class Records implements BankListener, AutoCloseable {
             mark();
         } catch (IOException | RuntimeException e) {
             // Start over from written.txt later. The per-file numbers stop anything being written twice.
+            // Transactions come back from the ledger; anything else is kept to be tried again.
+            if (lost > 0) missedOther.addAndGet(lost);
+            if (current != null && !(current instanceof Transaction) && retry.peekFirst() != current) retry.addFirst(current);
             LOGGER.error("Could not write the bank records in {}, trying again in {} seconds. The ledger is not affected.",
                 folder, RETRY_AFTER_ERROR.toSeconds(), e);
             closeAll();
@@ -326,14 +356,14 @@ public final class Records implements BankListener, AutoCloseable {
         }
         LocalDate day = tx.time().atZone(zone).toLocalDate();
         String head = TIME.format(tx.time().atZone(zone)) + "  " + String.format(Locale.ROOT, "#%-9d", tx.seq()) + "  ";
-        String shared = head + pad(clean(tx.reason(), 40), 18) + "  " + lpad(amount(tx.postings()), 16) + "  "
+        String shared = head + reasonColumn(tx.reason()) + "  " + lpad(amount(tx.postings()), 16) + "  "
             + pad(sides(tx.postings()), 36) + "  by " + pad(by(tx.by()), 18) + "  "
             + (beforeAfter.size() > MANY_ACCOUNTS ? beforeAfter.size() + " accounts, see their statements" : balancesText(beforeAfter))
-            + note(tx.note());
+            + note(tx.note()) + fullReason(tx.reason());
 
         append(folder.resolve("transactions").resolve(day + ".log"), tx.seq(), shared, () -> List.of(
             "# Bank transactions on " + day + ". Times are in " + zone + ".",
-            pad("# time", 28) + pad("transaction", 12) + pad("reason", 20) + lpad("amount", 16) + "  "
+            pad("# time", 28) + pad("transaction", 12) + pad("reason", REASON_WIDTH + 2) + lpad("amount", 16) + "  "
                 + pad("from -> to", 38) + pad("caused by", 23) + "balances before -> after, note"));
         String kind = kind(tx.reason());
         String month = MONTH.format(day);
@@ -357,11 +387,30 @@ public final class Records implements BankListener, AutoCloseable {
     }
 
     private void oldHistory(OldHistory h) throws IOException {
-        Out out = out(statementFile(h.account()), () -> statementHeader(h.account()));
+        Path file = statementFile(h.account());
+        if (hasOldHistory(file)) return;
+        Out out = out(file, () -> statementHeader(h.account()));
         out.line("# Old history from " + clean(h.source(), 200) + ", imported " + TIME.format(h.time().atZone(zone))
             + ". Oldest first. These are not bank transactions:");
         for (String entry : h.entries()) out.line("#   " + clean(entry, 400));
-        out.line("# End of old history.");
+        out.line(OLD_HISTORY_END);
+    }
+
+    /**
+     * Whether a statement already ends an old history block: the import ran before and a crash
+     * kept it from noting so. Reads the whole file, but this happens once per player.
+     */
+    private boolean hasOldHistory(Path file) throws IOException {
+        Out open = this.open.get(file);
+        if (open != null) open.writer.flush();
+        if (!Files.exists(file)) return false;
+        // InputStreamReader replaces bytes that are not UTF-8 instead of failing.
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                if (line.equals(OLD_HISTORY_END)) return true;
+            }
+        }
+        return false;
     }
 
     private Path statementFile(AccountId account) {
@@ -371,7 +420,7 @@ public final class Records implements BankListener, AutoCloseable {
     private List<String> statementHeader(AccountId account) {
         return List.of(
             "# Statement of account " + clean(account.toString(), 100) + ". Times are in " + zone + ".",
-            pad("# time", 28) + pad("transaction", 12) + pad("reason", 20) + lpad("change", 16) + "  "
+            pad("# time", 28) + pad("transaction", 12) + pad("reason", REASON_WIDTH + 2) + lpad("change", 16) + "  "
                 + pad("balance before -> after", 34) + pad("other side", 36) + "caused by, note");
     }
 
@@ -392,9 +441,9 @@ public final class Records implements BankListener, AutoCloseable {
             if (!other.equals(account) && !others.contains(other) && (p.change() > 0 == paying)) others.add(other);
         }
         String name = account.isSystem() ? null : known(account);
-        String line = head + pad(clean(tx.reason(), 40), 18) + "  " + lpad(String.join(", ", change), 16) + "  "
+        String line = head + reasonColumn(tx.reason()) + "  " + lpad(String.join(", ", change), 16) + "  "
             + pad(String.join(", ", balance), 32) + "  " + pad((paying ? "to " : "from ") + list(others), 34)
-            + "  by " + pad(by(tx.by()), 18) + note(tx.note());
+            + "  by " + pad(by(tx.by()), 18) + note(tx.note()) + fullReason(tx.reason());
         Out out = append(statementFile(account), tx.seq(), null, () -> statementHeader(account));
         if (out == null) return;
         if (name != null && !name.equals(out.lastName)) {
@@ -442,9 +491,9 @@ public final class Records implements BankListener, AutoCloseable {
         amounts.forEach((currency, units) -> amount.add(money(units, currency)));
         String why = r.why().why().name().toLowerCase(Locale.ROOT).replace('_', ' ')
             + (r.why().account() == null ? "" : " (" + display(r.why().account()) + ")");
-        String line = TIME.format(r.time().atZone(zone)) + "  " + pad("refused", 10) + "  " + pad(clean(r.reason(), 40), 18) + "  "
+        String line = TIME.format(r.time().atZone(zone)) + "  " + pad("refused", 10) + "  " + reasonColumn(r.reason()) + "  "
             + lpad(String.join(" + ", amount), 16) + "  " + pad(list(from) + " -> " + list(to), 36)
-            + "  by " + pad(by(r.by()), 18) + "  why: " + why + note(r.note());
+            + "  by " + pad(by(r.by()), 18) + "  why: " + why + note(r.note()) + fullReason(r.reason());
         out(file, () -> List.of("# Refused payments on " + file.getFileName().toString().replace(".log", "")
             + ". Nothing changed for any of them. Times are in " + zone + ".")).line(line);
         repeat = new Repeat(key, r.time(), file);
@@ -502,22 +551,25 @@ public final class Records implements BankListener, AutoCloseable {
     }
 
     private void report(ImportReport r) throws IOException {
-        Path dir = Files.createDirectories(folder.resolve("imports"));
-        String base = FILE_TIME.format(r.time().atZone(zone)) + "-" + safe(r.what());
-        Path file = dir.resolve(base + ".txt");
-        for (int i = 2; Files.exists(file); i++) file = dir.resolve(base + "-" + i + ".txt");
-        List<String> lines = new ArrayList<>();
-        lines.add("# Import of " + clean(r.what(), 60) + " from " + clean(r.source(), 200) + ", " + TIME.format(r.time().atZone(zone)) + ".");
-        lines.add("# The old data was only read. It is still where it was and stays the backup.");
-        lines.add("");
-        lines.add("Brought over: " + r.broughtOver().size());
-        for (String s : r.broughtOver()) lines.add("  " + clean(s, 400));
-        lines.add("");
-        lines.add("Could not be read, NOT brought over: " + r.problems().size());
-        for (String s : r.problems()) lines.add("  " + clean(s, 400));
-        Files.write(file, lines, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        note(r.time(), "Import of " + r.what() + " from " + r.source() + ": " + r.broughtOver().size() + " brought over, "
-            + r.problems().size() + " could not be read. See imports/" + file.getFileName());
+        if (r.file == null) {
+            Path dir = Files.createDirectories(folder.resolve("imports"));
+            String base = FILE_TIME.format(r.time.atZone(zone)) + "-" + safe(r.what);
+            Path file = dir.resolve(base + ".txt");
+            for (int i = 2; Files.exists(file); i++) file = dir.resolve(base + "-" + i + ".txt");
+            List<String> lines = new ArrayList<>();
+            lines.add("# Import of " + clean(r.what, 60) + " from " + clean(r.source, 200) + ", " + TIME.format(r.time.atZone(zone)) + ".");
+            lines.add("# The old data was only read. It is still where it was and stays the backup.");
+            lines.add("");
+            lines.add("Brought over: " + r.broughtOver.size());
+            for (String s : r.broughtOver) lines.add("  " + clean(s, 400));
+            lines.add("");
+            lines.add("Could not be read, NOT brought over: " + r.problems.size());
+            for (String s : r.problems) lines.add("  " + clean(s, 400));
+            Files.write(file, lines, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            r.file = file;
+        }
+        note(r.time, "Import of " + r.what + " from " + r.source + ": " + r.broughtOver.size() + " brought over, "
+            + r.problems.size() + " could not be read. See imports/" + r.file.getFileName());
     }
 
     private void note(Instant time, String text) throws IOException {
@@ -602,15 +654,23 @@ public final class Records implements BankListener, AutoCloseable {
 
     int openFiles() { return open.size(); }
 
-    /** Waits until everything queued so far is written. For tests and admin commands. */
-    public void flush() {
+    /**
+     * Writes everything queued so far and waits for it, also right after a write error.
+     *
+     * @return true if all of it is written; false if something is still waiting after an error
+     */
+    public boolean flush() {
         try {
-            writer.submit(this::tick).get(30, TimeUnit.SECONDS);
+            return writer.submit(() -> {
+                tick(true);
+                return !paused && retry.isEmpty() && queue.isEmpty();
+            }).get(30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
             LOGGER.warn("The bank records did not finish writing in time", e);
         }
+        return false;
     }
 
     /** Writes what is still queued and closes the files. Close this before the bank. */
@@ -696,6 +756,18 @@ public final class Records implements BankListener, AutoCloseable {
     private String money(long units, String currency) {
         Currency c = currencies.get(currency);
         return c != null ? c.format(units) : units + " " + clean(currency, 20);
+    }
+
+    /** The reason, padded or cut to {@link #REASON_WIDTH} so the columns after it stay in line. */
+    private static String reasonColumn(String reason) {
+        String text = clean(reason, 200);
+        return text.length() <= REASON_WIDTH ? pad(text, REASON_WIDTH) : text.substring(0, REASON_WIDTH - 3) + "...";
+    }
+
+    /** At the end of the line, a reason that {@link #reasonColumn} had to cut. */
+    private static String fullReason(String reason) {
+        String text = clean(reason, 200);
+        return text.length() <= REASON_WIDTH ? "" : "  reason: " + text;
     }
 
     private static String note(String note) {

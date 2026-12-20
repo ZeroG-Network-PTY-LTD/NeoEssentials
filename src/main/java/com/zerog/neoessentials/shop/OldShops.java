@@ -23,8 +23,9 @@ import static com.zerog.neoessentials.shop.ShopJson.optText;
 /**
  * Reads the shops the old shop code left behind, without changing any of it: the
  * {@code chest_shops} and {@code npc_shops} collections (JSON, YAML or MySQL, whatever the
- * server uses), or, when a collection is empty, the older single files the old code still
+ * server uses), or, when a collection is really empty, the older single files the old code still
  * migrated ({@code neoessentials/shops.json} and {@code config/neoessentials/npc_shops.json}).
+ * A collection or file that can't be read throws, so it is never taken for "no shops".
  */
 final class OldShops {
     private OldShops() {}
@@ -39,8 +40,8 @@ final class OldShops {
      */
     record Found<T>(String source, Map<String, T> values, List<String> problems, List<String> notes) {}
 
-    static Found<SignShop> signs(DataStore store, Path legacyFile) {
-        Map<String, JsonObject> records = store.getAll(OLD_SIGNS);
+    static Found<SignShop> signs(DataStore store, Path legacyFile) throws IOException {
+        Map<String, JsonObject> records = store.readAll(OLD_SIGNS);
         String source = "the " + OLD_SIGNS + " storage collection";
         List<String> problems = new ArrayList<>();
         if (records.isEmpty()) {
@@ -64,8 +65,8 @@ final class OldShops {
         return new Found<>(source, shops, problems, notes);
     }
 
-    static Found<NpcShop> npcs(DataStore store, Path legacyFile) {
-        Map<String, JsonObject> records = store.getAll(OLD_NPCS);
+    static Found<NpcShop> npcs(DataStore store, Path legacyFile) throws IOException {
+        Map<String, JsonObject> records = store.readAll(OLD_NPCS);
         String source = "the " + OLD_NPCS + " storage collection";
         List<String> problems = new ArrayList<>();
         if (records.isEmpty()) {
@@ -231,16 +232,20 @@ final class OldShops {
 
     private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s; }
 
-    /** A JSON list of records from before the DataStore; the records are numbered from 1. */
-    private static Map<String, JsonObject> legacyList(Path file, List<String> problems) {
+    /**
+     * A JSON list of records from before the DataStore; the records are numbered from 1.
+     *
+     * @throws IOException if the file exists but can't be read or is not a list
+     */
+    private static Map<String, JsonObject> legacyList(Path file, List<String> problems) throws IOException {
         Map<String, JsonObject> records = new LinkedHashMap<>();
         if (!Files.exists(file)) return records;
         JsonArray list;
         try {
             list = JsonParser.parseString(Files.readString(file)).getAsJsonArray();
         } catch (IOException | RuntimeException e) {
-            problems.add(file.getFileName() + " could not be read: " + e.getMessage());
-            return records;
+            throw new IOException("the old file " + file.toAbsolutePath() + " could not be read (" + e.getMessage()
+                + "). Fix it, or move it away if it holds nothing worth keeping", e);
         }
         int n = 0;
         for (JsonElement e : list) {

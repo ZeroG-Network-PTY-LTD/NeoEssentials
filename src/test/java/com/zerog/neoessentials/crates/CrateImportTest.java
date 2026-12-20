@@ -2,6 +2,8 @@ package com.zerog.neoessentials.crates;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.zerog.neoessentials.storage.DataStore;
+import com.zerog.neoessentials.storage.FailingStore;
 import com.zerog.neoessentials.storage.JsonFileDataStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -92,8 +94,8 @@ class CrateImportTest {
     }
 
     /** One start of a server with its own crate folder: import, then close. */
-    CrateState start(Path crates) throws IOException {
-        JsonFileDataStore store = new JsonFileDataStore(store().toFile());
+    CrateState start(Path crates, String... failing) throws IOException {
+        DataStore store = new FailingStore(new JsonFileDataStore(store().toFile()), failing);
         try (Journal journal = new Journal(crates.resolve("journal"), CLOCK)) {
             CrateBook book = new CrateBook(journal, new Random(1));
             CrateImport.run(store, book, journal, crates.resolve("imports"), CLOCK);
@@ -202,5 +204,80 @@ class CrateImportTest {
         assertEquals(List.of("reward1", "reward2"), crates.get("good").rewards().stream().map(CrateDefinition.Reward::id).toList());
         assertEquals(1, problems.size());
         assertTrue(problems.get(0).startsWith("crate 'bad'"));
+    }
+
+    void setMarker(String state, String token) {
+        JsonFileDataStore store = new JsonFileDataStore(store().toFile());
+        JsonObject marker = new JsonObject();
+        marker.addProperty("state", state);
+        marker.addProperty("token", token);
+        marker.addProperty("time", "2026-12-17T11:00:00Z");
+        store.put(CrateImport.MARKERS, "keys", marker);
+        store.close();
+    }
+
+    JsonObject marker() {
+        JsonFileDataStore store = new JsonFileDataStore(store().toFile());
+        try {
+            return store.get(CrateImport.MARKERS, "keys");
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test void aFailedReadKeepsTheCratesOffAndImportsNothing() throws IOException {
+        writeOldData();
+        Path crates = dir.resolve("neoessentials/crates");
+        assertThrows(IOException.class, () -> start(crates, OldCrateData.KEYS));
+        assertNull(marker(), "no claim on the keys either");
+        assertTrue(journalLines(crates).stream().noneMatch(l -> l.contains("import")), "nothing is noted as imported");
+
+        CrateState s = start(crates);
+        assertEquals(3, s.keys(ALICE, "vote"), "the next start imports them");
+        assertEquals("done", marker().get("state").getAsString());
+    }
+
+    @Test void aFailedReadOfTheBlocksIsNotNoBlocks() throws IOException {
+        writeOldData();
+        Path crates = dir.resolve("neoessentials/crates");
+        assertThrows(IOException.class, () -> start(crates, OldCrateData.HOLOGRAMS));
+        CrateState s = start(crates);
+        assertEquals(2, s.blocks().size());
+        assertEquals(new CrateState.Block("common", "crate_common"), s.block("minecraft:overworld@10,64,-3"));
+    }
+
+    /** Another server sharing the store claimed the keys and has not finished: skip them, ask again next time. */
+    @Test void keysClaimedByAnotherServerAreLeftToIt() throws IOException {
+        writeOldData();
+        setMarker("claimed", "someone-else");
+        Path crates = dir.resolve("server2/crates");
+        CrateState s = start(crates);
+        assertEquals(0, s.keys(ALICE, "vote"));
+        assertFalse(s.imported("keys"), "not done here, so the next start checks again");
+        assertTrue(s.imported("blocks"));
+
+        setMarker("done", "someone-else");
+        CrateState later = start(crates);
+        assertEquals(0, later.keys(ALICE, "vote"));
+        assertTrue(later.imported("keys"));
+        assertTrue(journalLines(crates).stream().anyMatch(l -> l.contains("already imported by a server sharing this DataStore")));
+    }
+
+    /** A crash after the claim but before the import: the claim is this server's own, so it finishes. */
+    @Test void aServerFinishesItsOwnClaimAfterACrash() throws IOException {
+        writeOldData();
+        Path crates = dir.resolve("neoessentials/crates");
+        Files.createDirectories(crates);
+        Files.writeString(crates.resolve("import-claim-keys.txt"), "my-token\n");
+        setMarker("claimed", "my-token");
+
+        CrateState s = start(crates);
+        assertEquals(3, s.keys(ALICE, "vote"));
+        assertEquals("done", marker().get("state").getAsString());
+        assertFalse(Files.exists(crates.resolve("import-claim-keys.txt")), "the claim is finished");
+
+        // Another server now sees it done and imports nothing.
+        CrateState other = start(dir.resolve("server2/crates"));
+        assertEquals(0, other.keys(ALICE, "vote"));
     }
 }

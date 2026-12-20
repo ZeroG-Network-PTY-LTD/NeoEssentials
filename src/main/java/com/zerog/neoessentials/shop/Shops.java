@@ -2,6 +2,7 @@ package com.zerog.neoessentials.shop;
 
 import com.google.gson.JsonObject;
 import com.zerog.neoessentials.storage.DataStore;
+import com.zerog.neoessentials.storage.StoreReadException;
 import com.zerog.neoessentials.util.Place;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,12 +62,16 @@ public final class Shops implements AutoCloseable {
     static void started(Shops shops) { running = shops; }
     static void stopped() { running = null; }
 
-    /** Reads both collections. Slow on a database, so not on the server thread once the game runs. */
-    static Loaded read(DataStore store) {
+    /**
+     * Reads both collections. Slow on a database, so not on the server thread once the game runs.
+     *
+     * @throws StoreReadException if a collection could not be read; never taken for "no shops"
+     */
+    static Loaded read(DataStore store) throws StoreReadException {
         Map<String, SignShop> signs = new HashMap<>();
         Map<UUID, NpcShop> npcs = new HashMap<>();
         List<String> problems = new ArrayList<>();
-        store.getAll(SIGNS).forEach((id, record) -> {
+        store.readAll(SIGNS).forEach((id, record) -> {
             try {
                 SignShop shop = ShopJson.readSign(record);
                 signs.put(shop.key(), shop);
@@ -74,7 +79,7 @@ public final class Shops implements AutoCloseable {
                 problems.add(SIGNS + "/" + id + ": " + e.getMessage() + ": " + record);
             }
         });
-        store.getAll(NPCS).forEach((id, record) -> {
+        store.readAll(NPCS).forEach((id, record) -> {
             try {
                 NpcShop shop = ShopJson.readNpc(record);
                 npcs.put(shop.id(), shop);

@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -20,9 +21,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Networked backend — a shared MySQL/MariaDB database, one table per collection
@@ -66,6 +71,10 @@ public class MySqlDataStore implements DataStore {
     // last write queued for that id has run. Guarded by pendingLock.
     private final Map<String, Integer> pendingCounts = new HashMap<>();
     private final Object pendingLock = new Object();
+    /** Queued writes that failed since the last {@link #flush()}. */
+    private final AtomicLong failedWrites = new AtomicLong();
+    /** MySQL's error for a duplicate primary key. */
+    private static final int DUPLICATE_KEY = 1062;
 
     public MySqlDataStore(String host, int port, String database, String username, String password,
                           boolean useSSL, int poolSize) {
@@ -118,6 +127,7 @@ public class MySqlDataStore implements DataStore {
                 stmt.setString(2, json);
                 stmt.executeUpdate();
             } catch (SQLException e) {
+                failedWrites.incrementAndGet();
                 LOGGER.error("MySqlDataStore: failed to put {}/{}", collection, id, e);
             } finally {
                 endPending(collection, id);
@@ -129,6 +139,17 @@ public class MySqlDataStore implements DataStore {
     @Override
     public JsonObject get(String collection, String id) {
         if (dataSource == null) return null;
+        try {
+            return read(collection, id);
+        } catch (StoreReadException e) {
+            LOGGER.error("MySqlDataStore: failed to get {}/{}", collection, id, e);
+            return null;
+        }
+    }
+
+    @Override
+    public JsonObject read(String collection, String id) throws StoreReadException {
+        if (dataSource == null) throw new StoreReadException("The MySQL database is not connected");
         Map<String, JsonObject> pending = cache.get(collection);
         if (pending != null) {
             JsonObject cached = pending.get(id);
@@ -140,12 +161,11 @@ public class MySqlDataStore implements DataStore {
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, id);
             try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) return GSON.fromJson(rs.getString("data"), JsonObject.class);
+                return rs.next() ? parseRow(collection, id, rs.getString("data")) : null;
             }
         } catch (SQLException e) {
-            LOGGER.error("MySqlDataStore: failed to get {}/{}", collection, id, e);
+            throw new StoreReadException("Could not read " + collection + "/" + id + " from MySQL: " + e.getMessage(), e);
         }
-        return null;
     }
 
     @Override
@@ -164,6 +184,7 @@ public class MySqlDataStore implements DataStore {
                 stmt.setString(1, id);
                 stmt.executeUpdate();
             } catch (SQLException e) {
+                failedWrites.incrementAndGet();
                 LOGGER.error("MySqlDataStore: failed to delete {}/{}", collection, id, e);
             } finally {
                 endPending(collection, id);
@@ -174,8 +195,19 @@ public class MySqlDataStore implements DataStore {
 
     @Override
     public Map<String, JsonObject> getAll(String collection) {
+        if (dataSource == null) return new LinkedHashMap<>();
+        try {
+            return readAll(collection);
+        } catch (StoreReadException e) {
+            LOGGER.error("MySqlDataStore: failed to read collection '{}'", collection, e);
+            return new LinkedHashMap<>();
+        }
+    }
+
+    @Override
+    public Map<String, JsonObject> readAll(String collection) throws StoreReadException {
+        if (dataSource == null) throw new StoreReadException("The MySQL database is not connected");
         Map<String, JsonObject> results = new LinkedHashMap<>();
-        if (dataSource == null) return results;
         // Snapshot the cache before querying: a write that finishes between the snapshot and
         // the query is already in the database, and one still queued is covered by the snapshot.
         Map<String, JsonObject> pending = cache.get(collection);
@@ -186,10 +218,11 @@ public class MySqlDataStore implements DataStore {
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
-                results.put(rs.getString("id"), GSON.fromJson(rs.getString("data"), JsonObject.class));
+                String id = rs.getString("id");
+                results.put(id, parseRow(collection, id, rs.getString("data")));
             }
         } catch (SQLException e) {
-            LOGGER.error("MySqlDataStore: failed to read collection '{}'", collection, e);
+            throw new StoreReadException("Could not read the collection '" + collection + "' from MySQL: " + e.getMessage(), e);
         }
         for (Map.Entry<String, JsonObject> entry : pendingSnapshot.entrySet()) {
             if (entry.getValue() == TOMBSTONE) {
@@ -204,6 +237,66 @@ public class MySqlDataStore implements DataStore {
     @Override
     public boolean hasAnyData(String collection) {
         return !getAll(collection).isEmpty();
+    }
+
+    /**
+     * Runs on the write thread after the writes queued before it, so it sees them, and inserts
+     * without replacing: the primary key decides which server got there first.
+     */
+    @Override
+    public boolean create(String collection, String id, JsonObject data) throws IOException {
+        if (dataSource == null || closedForWrites(collection, id)) throw new IOException("The MySQL database is not connected");
+        String json = GSON.toJson(data);
+        Future<Boolean> created = writeExecutor.submit(() -> {
+            ensureTable(collection);
+            try (Connection conn = dataSource.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement("INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?)")) {
+                stmt.setString(1, id);
+                stmt.setString(2, json);
+                stmt.executeUpdate();
+                return true;
+            } catch (SQLException e) {
+                if (e.getErrorCode() == DUPLICATE_KEY) return false;
+                // The answer may have been lost after the row was saved: then the row is ours.
+                JsonObject there = read(collection, id);
+                if (there != null && there.equals(data)) return true;
+                throw new IOException("Could not create " + collection + "/" + id + " in MySQL: " + e.getMessage(), e);
+            }
+        });
+        return await(created, collection + "/" + id);
+    }
+
+    /** Waits for the writes queued so far, and reports any that failed since the last call. */
+    @Override
+    public void flush() throws IOException {
+        if (dataSource != null && !writeExecutor.isShutdown()) await(writeExecutor.submit(() -> true), "the queued writes");
+        long failed = failedWrites.getAndSet(0);
+        if (failed > 0) throw new IOException(failed + " MySQL writes failed since the last check; see the errors above");
+    }
+
+    private static boolean await(Future<Boolean> task, String what) throws IOException {
+        try {
+            return task.get(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for " + what, e);
+        } catch (TimeoutException e) {
+            throw new IOException("MySQL did not answer within 30 seconds for " + what, e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) throw io;
+            throw new IOException("MySQL failed for " + what + ": " + cause.getMessage(), cause);
+        }
+    }
+
+    private static JsonObject parseRow(String collection, String id, String json) throws StoreReadException {
+        try {
+            JsonObject parsed = GSON.fromJson(json, JsonObject.class);
+            if (parsed == null) throw new StoreReadException("The row " + collection + "/" + id + " in MySQL is empty");
+            return parsed;
+        } catch (RuntimeException e) {
+            throw new StoreReadException("The row " + collection + "/" + id + " in MySQL is not valid JSON: " + e.getMessage(), e);
+        }
     }
 
     @Override

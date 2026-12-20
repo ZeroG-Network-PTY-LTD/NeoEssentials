@@ -81,6 +81,67 @@ class RecordsTest {
         assertEquals(List.of(1L, 2L), numbers(Path.of("reasons", "account", "2026-12.log")));
         String balances = read("balances/" + DAY + ".txt");
         assertTrue(balances.contains("Money in circulation: $99.50 in 2 accounts"), balances);
+        String aliceRow = balances.lines().filter(l -> l.contains(ALICE.toString())).findFirst().orElseThrow();
+        assertTrue(aliceRow.trim().startsWith("Alice "), "the name stands next to the id: " + aliceRow);
+    }
+
+    /** A long reason from a mod used to push every column after it out of line. */
+    @Test void longReasonsKeepTheColumnsInLine() throws IOException {
+        String longReason = "mymod:quest.reward.for.a.very.long.chain";
+        try (Bank bank = bank()) {
+            Records records = records(bank);
+            BankTest.withAliceAndBob(bank);
+            assertTrue(bank.pay(pay(ALICE, BOB, 100)).ok());
+            assertTrue(bank.pay(Payment.of(longReason, "test").move(ALICE, BOB, COINS, 100)).ok());
+            assertFalse(bank.pay(Payment.of(longReason, "test").move(BOB, ALICE, COINS, 1_000_000)).ok());
+            assertFalse(bank.pay(pay(BOB, ALICE, 1_000_000)).ok());
+            records.close();
+        }
+        for (String file : List.of("transactions/" + DAY + ".log", statement(ALICE).toString())) {
+            List<String> lines = read(file).lines().filter(l -> Records.seqOf(l) >= 3).toList();
+            assertEquals(2, lines.size(), file);
+            assertEquals(lines.get(0).indexOf(" by "), lines.get(1).indexOf(" by "), "columns line up in " + file + ":\n" + String.join("\n", lines));
+            assertTrue(lines.get(1).endsWith("reason: " + longReason), "the full reason is at the end: " + lines.get(1));
+        }
+        List<String> refused = read("refused/" + DAY + ".log").lines().filter(l -> l.contains("refused")).toList();
+        assertEquals(2, refused.size(), String.join("\n", refused));
+        assertEquals(refused.get(0).indexOf(" by "), refused.get(1).indexOf(" by "), String.join("\n", refused));
+    }
+
+    /** The import may run again after a crash between writing old history and noting it done. */
+    @Test void oldHistoryIsAddedToAStatementOnlyOnce() throws IOException {
+        try (Bank bank = bank()) {
+            Records records = records(bank);
+            records.oldHistory(ALICE, "the old file", List.of("Received 5 from Bob"));
+            assertTrue(records.flush());
+            records.close();
+            Records again = records(bank);
+            again.oldHistory(ALICE, "the old file", List.of("Received 5 from Bob"));
+            again.close();
+        }
+        String alice = read(statement(ALICE).toString());
+        assertEquals(1, alice.split("# Old history from", -1).length - 1, alice);
+    }
+
+    /** An import report is not in the ledger, so a write error must not lose it. */
+    @Test void anImportReportThatHitAWriteErrorIsWrittenLater() throws IOException {
+        try (Bank bank = bank()) {
+            Records records = records(bank);
+            records.flush();
+            Path blocker = folder().resolve("imports");
+            Files.createDirectories(folder());
+            Files.writeString(blocker, "not a folder");
+            records.importReport("pay toggles", "the old file", List.of("a"), List.of());
+            assertFalse(records.flush(), "not written yet");
+            Files.delete(blocker);
+            assertTrue(records.flush(), "written once the folder can be made");
+            records.close();
+        }
+        try (Stream<Path> reports = Files.list(folder().resolve("imports"))) {
+            assertEquals(1, reports.count());
+        }
+        String admin = read("admin/2026-12.log");
+        assertEquals(1, admin.split("Import of pay toggles", -1).length - 1, admin);
     }
 
     /** A mod's reason ({@code mymod:quest.reward}, through the economy API) gets its own folder, away from built-in kinds. */
