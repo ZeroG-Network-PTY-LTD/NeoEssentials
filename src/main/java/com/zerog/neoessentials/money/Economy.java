@@ -35,7 +35,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,7 +62,7 @@ public final class Economy implements EconomyAccess {
     private final PayToggles toggles;
     private final Prices prices;
     private final Map<UUID, List<String>> oldHistory;
-    private final Map<UUID, String> names = new ConcurrentHashMap<>();
+    private final Names names;
     private final ExecutorService readers = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "NeoEssentials-Economy-Reads");
         t.setDaemon(true);
@@ -87,6 +86,7 @@ public final class Economy implements EconomyAccess {
         this.prices = prices;
         this.activity = activity;
         this.oldHistory = oldHistory;
+        this.names = new Names(saves);
         // The leaderboard refresh goes with the after-events: server.execute would run it at once
         // on the server thread, still under the bank's lock.
         this.after = new AfterEvents(NeoForge.EVENT_BUS, tx -> Convert.transaction(tx, currencies()), Economy::leaderboardChanged);
@@ -163,13 +163,13 @@ public final class Economy implements EconomyAccess {
 
     /** A player's last known name, or the start of the UUID. */
     public String name(UUID player) {
-        String known = names.get(player);
+        String known = names.get(player).orElse(null);
         if (known != null) return known;
         try {
             var cache = server.getProfileCache();
             var profile = cache == null ? null : cache.get(player).orElse(null);
             if (profile != null && profile.getName() != null) {
-                names.put(player, profile.getName());
+                names.remember(player, profile.getName());
                 return profile.getName();
             }
         } catch (RuntimeException e) {
@@ -183,7 +183,13 @@ public final class Economy implements EconomyAccess {
     }
 
     /** Remembers a player's name for messages and records, from a join or a confirmed name lookup. */
-    public void rememberName(UUID player, String name) { names.put(player, name); }
+    public void rememberName(UUID player, String name) { names.remember(player, name); }
+
+    /**
+     * A name seen in other data, such as a shop sign or an auction lot. Kept only while no name is
+     * known for the player, so {@code /baltop} can name owners who have not joined this server.
+     */
+    public void nameHint(UUID player, String name) { names.hint(player, name); }
 
     /** For the text records: null when unknown, so they show the UUID. */
     String knownName(AccountId account) {

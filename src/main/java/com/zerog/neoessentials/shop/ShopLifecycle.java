@@ -37,6 +37,15 @@ public final class ShopLifecycle {
     private ShopLifecycle() {}
 
     /** @return false if the shops could not start; then no shop trades until the next start */
+    /** Tells the economy the shop owners' names, for owners who have not joined since it started. */
+    private static void nameOwners(Shops shops) {
+        com.zerog.neoessentials.money.Economy economy = com.zerog.neoessentials.money.Economy.get();
+        if (economy == null) return;
+        for (SignShop shop : shops.signs()) {
+            if (!shop.admin()) economy.nameHint(shop.owner(), shop.ownerName());
+        }
+    }
+
     public static synchronized boolean start(MinecraftServer server) {
         if (Shops.get() != null) return true;
         DataStore store = StorageManager.getInstance().getStore();
@@ -49,6 +58,7 @@ public final class ShopLifecycle {
             records = newRecords;
             pricing = readPricing();
             Shops.started(shops);
+            nameOwners(shops);
             newRecords.change("Shops started: " + shops.signCount() + " sign shops, " + shops.npcCount() + " NPC shops");
             LOGGER.info("Shops started: {} sign shops, {} NPC shops, price rules {}", shops.signCount(), shops.npcCount(),
                 pricing.enabled() ? pricing.ruleCount() : "off");

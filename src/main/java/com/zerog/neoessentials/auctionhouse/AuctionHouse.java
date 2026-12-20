@@ -130,6 +130,9 @@ public final class AuctionHouse {
             offReason = "";
             log.write("started", "Auction house started with " + market.all().size() + " lots, " + ("mysql".equals(type) ? "stored in MySQL" : "stored in files"));
             LOGGER.info("Auction house started: {} lots", market.all().size());
+            // Sellers' names, for /baltop and statements, when they have not joined since the start.
+            com.zerog.neoessentials.money.Economy economy = com.zerog.neoessentials.money.Economy.get();
+            if (economy != null) for (Lot lot : market.all()) economy.nameHint(lot.seller(), lot.sellerName());
         } catch (IOException | RuntimeException e) {
             if (log != null) log.close();
             if (store != null) {
