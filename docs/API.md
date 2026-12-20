@@ -90,18 +90,33 @@ audit-log attribution).
 |---|---|---|---|---|
 | POST | `/api/auth/login` | PUBLIC | `{"username","password"}` | Returns `{"success","sessionId","user":{...}}`. Also sets a `sessionId` cookie. |
 | POST | `/api/auth/logout` | AUTH | — | Invalidates the current session. |
-| GET | `/api/auth/validate` | AUTH | — | Confirms the token is still good; returns the user object. |
+| GET | `/api/auth/validate` | AUTH | — | Confirms the session is still good; returns the user object, plus `hasPassword` and `mcUsername`. |
 | GET | `/api/auth/session` | — | — | Same as validate but reads the session from cookie, not header. |
-| POST | `/api/auth/change-password` | AUTH | `{"oldPassword","newPassword"}` | Self-service password change. |
-| POST | `/api/auth/link-minecraft/start` | AUTH\* | `{"username"}` (API-key callers only) | Generates a short code; the player types `/linkaccount <code>` in-game to complete the link. Fails if this account already has one. |
-| GET | `/api/auth/link-minecraft/status` | AUTH\* | — (`?username=` for API-key callers) | Returns `{"linked","mcUuid","mcUsername"}` for the resolved user. |
-| POST | `/api/auth/unlink-minecraft` | AUTH\* | `{"username"}` (API-key callers only) | Self-service — clears the resolved user's linked Minecraft account, no code needed. |
+| GET | `/api/auth/options` | PUBLIC | — | Returns `{"discordLogin"}` so a login page knows whether to show the Discord button. |
+| POST | `/api/auth/link/redeem` | PUBLIC | `{"token"}` | Redeems the one-time link from `/dashboard` (valid 5 minutes, single use). Browser: `{"success","sessionId","user":{...}}` plus the `sessionId` cookie. Paired server (API key): `{"success","identity":{...}}`. Errors: 400 `invalid_or_expired`, 403 `no_access`. |
+| POST | `/api/auth/confirm/start` | PUBLIC | `{"minecraftName"}` (optional `"method":"discord"`) | Starts a website login. Returns `{"requestId","matchCode","expiresIn"}` (120 seconds). The game shows the code with [Confirm] and [Deny]. 404 `not_online` if that player is not on the server, 429 when rate-limited. |
+| GET | `/api/auth/confirm/status` | PUBLIC | `?requestId=` | Returns `{"status":"pending"}`, `"denied"` or `"expired"`. On `confirmed` it returns the same body as `link/redeem`. The confirmed answer is given once; later calls return `expired`. |
+| POST | `/api/auth/password` | AUTH\*\* | `{"currentPassword"` (only if a password exists)`,"newPassword"}` | Sets or changes the password (minimum 8 characters). Returns `{"success","identity":{...}}`. Other sessions of the account end. |
+| DELETE | `/api/auth/password` | AUTH\*\* | `{"currentPassword"}` | Removes the password, so the account logs in with Minecraft only. 409 `no_other_login` if the account has no Minecraft login. |
+| GET | `/api/auth/validate` | AUTH | — | Confirms the session is still good; returns the user object, plus `hasPassword` and `mcUsername`. |
 | GET | `/api/auth/discord-status` | AUTH\* | — (`?username=` for API-key callers) | Whether the resolved user's linked Minecraft account is also linked to Discord via whichever companion bot (SDLink etc.) is installed — read-only, this mod never performs Discord OAuth2 itself. |
 
-\* These four accept **either** a same-origin session cookie (used by the bundled internal
+\* This route accepts **either** a same-origin session cookie (used by the bundled internal
 dashboard — always acts on the calling user, no `username` needed) **or** a valid API key Bearer
 token plus an explicit `username` (used by the external dashboard, which has no mod-side session
 of its own — it passes its own logged-in user's `mod_username`).
+
+\*\* Browser callers send the session as `Authorization: Bearer <sessionId>` (a cookie alone is
+refused, to block cross-site requests) with `Content-Type: application/json` (otherwise 415). A
+paired server (the API key from `externalDashboard.keyId`) may call the same paths with exactly one
+of `"mcUuid"` or `"username"` in the body and no session; `currentPassword` is still required when
+the account has a password. Unknown account: 404 `no_account`. Both or neither target: 400
+`invalid_target`.
+
+Only the paired key (`externalDashboard.keyId`) counts as a server caller on these routes. Other API
+keys get 403. Removed in 2026-12-20: `/api/auth/change-password`, `/api/auth/login-request`,
+`/api/auth/login-request/status`, `/api/auth/link-minecraft/start|status`,
+`/api/auth/unlink-minecraft`. Use the routes above instead.
 | GET/POST/PUT/DELETE | `/api/auth/users*` | ADMIN | — | Manage dashboard user accounts (separate from Minecraft players and from API keys). |
 
 ### Rate limiting
@@ -719,7 +734,7 @@ Graph's simple upload endpoint caps out at 4MB, too small for most real backup z
 
 **User object** (`User.toJson`): `id, username, email, role, enabled, createdAt, lastLoginAt, lastLoginIp, failedLoginAttempts, lockoutUntil, requiresPasswordChange, isTempPassword, permissions[]`.
 
-**POST `/api/users/{id}/password`** with empty/absent password → generates a temp password: `{"success":true,"message":"Temporary password generated","tempPassword":"..."}`.
+**POST `/api/users/{id}/password`** — `{"password":"..."}` sets the password; `{"remove":true}` removes it. Temporary passwords are no longer generated. Answers `{"success":true,"message":"Password updated"}` (or `"Password removed"`). Removing a password from an account with no Minecraft login answers 409 `no_other_login`.
 
 **GET `/api/users/sessions`**: each session has `sessionId, username, role, ipAddress, createdAt, lastAccessAt`.
 
@@ -740,7 +755,7 @@ whether it already exists here first. Returns `201` with `"created":true` the fi
 `200` with `"created":false` on subsequent syncs of the same username.
 
 **Mod → external dashboard:** whenever a dashboard_user is created, role/enabled-changed, or
-deleted here — via in-game `/dashboardregister`, `/api/users/create`, `/api/users/sync`, or any
+deleted here — via a player's first `/dashboard` login, `/api/users/create`, `/api/users/sync`, or any
 other admin action — the mod pushes a notification to the paired dashboard's webhook endpoint,
 so it mirrors the change into its own table automatically instead of needing to poll
 `/api/users/list`. This is set up automatically by the pairing flow below, not hand-configured.

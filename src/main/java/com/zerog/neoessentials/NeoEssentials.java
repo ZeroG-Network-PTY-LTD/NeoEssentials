@@ -1174,17 +1174,12 @@ public class NeoEssentials {
         com.zerog.neoessentials.commands.utility.PlaceholderCommand.register(dispatcher);
 
         // ========== DASHBOARD COMMANDS ==========
-        // DashboardCommand/DashboardRegisterCommand existed but were never actually wired to
-        // the dispatcher (a real bug, not a doc gap) — /dashboard and /dashboardregister were
-        // unknown commands in-game despite the wiki documenting them as working.
-        registry.registerCommandWithPermission("dashboard", "Start/stop/status/URL for the web dashboard", "neoessentials.admin.dashboard");
+        // /dashboard: players get a login link; admins keep start/stop/restart/status/url/pair/unpair.
+        // /dashboardregister is a stub for one version (accounts are made by /dashboard now).
+        registry.registerCommandWithPermission("dashboard", "Get a dashboard login link (admins: start/stop/status/URL/pair)", "neoessentials.dashboard.access");
         com.zerog.neoessentials.commands.utility.DashboardCommand.register(dispatcher);
-        registry.registerCommandWithPermission("dashboardregister", "Register a web dashboard account", "neoessentials.dashboard.access");
+        registry.registerCommandWithPermission("dashboardregister", "Removed: use /dashboard", "neoessentials.dashboard.access");
         com.zerog.neoessentials.commands.utility.DashboardRegisterCommand.register(dispatcher);
-        registry.registerCommandWithPermission("linkaccount", "Link your Minecraft account to an existing dashboard account", "");
-        com.zerog.neoessentials.commands.utility.LinkAccountCommand.register(dispatcher);
-        registry.registerCommandWithPermission("dashboardlogin", "Confirm a dashboard login attempt for this Minecraft account", "");
-        com.zerog.neoessentials.commands.utility.DashboardLoginCommand.register(dispatcher);
 
         // ========== CHEST SHOP COMMANDS ==========
         registry.registerCommandWithPermission("chestshop", "Sign-based chest shop system", "");

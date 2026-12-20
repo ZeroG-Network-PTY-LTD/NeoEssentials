@@ -409,6 +409,18 @@ shadowJar {
 tasks.named('assemble') { dependsOn shadowJar }
 
 
+// Unit tests. Plain JUnit, no game is started: only code without Minecraft in it belongs here.
+neoForge.addModdingDependenciesTo(sourceSets.test)
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}
+
 // --- Bundled internal dashboard UI (optional — only matters when webDashboard.mode is
 // "internal" or "both"; the shipped default remains "external") ---
 //
@@ -448,6 +460,9 @@ tasks.register("buildDashboardUI", Exec) {
     commandLine npmExecutable, 'run', 'build'
     inputs.dir(file("$dashboardUiDir/src"))
     inputs.file(file("$dashboardUiDir/package.json"))
+    // Build settings change the output too (vite base path, Tailwind, TypeScript, index.html).
+    inputs.files(["vite.config.ts", "tailwind.config.js", "postcss.config.js", "tsconfig.json", "index.html"].collect { file("$dashboardUiDir/$it") })
+    inputs.dir(file("$dashboardUiDir/public"))
     outputs.dir(file("$dashboardUiDir/dist"))
 }
 
