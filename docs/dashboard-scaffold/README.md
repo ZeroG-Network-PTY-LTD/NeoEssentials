@@ -41,10 +41,10 @@ in via `POST /api/auth/login` to get a session id, which then expires after
 needs its own dashboard user account to do so:
 
 1. Start the Minecraft server once so the mod bootstraps its default `admin`
-   account. There is no fixed password: a random temporary password is
-   generated and printed once to the server console log on first boot. Check
-   the console log for it, log in with it, and **change it immediately**
-   on first login.
+   account. There is no fixed password: a random password is generated and
+   printed once to the server console log on first boot (`Password (shown
+   once): ...`). Check the console log for it and log in with it. The account
+   has no Minecraft login, so keep the password safe.
 2. Log into the mod's own web dashboard (`http://<server-ip>:8080`) as that
    admin, or call the API directly:
    ```

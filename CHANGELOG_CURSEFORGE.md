@@ -11,9 +11,15 @@ migration history) is not carried over.
 ## [1.0.9] — 2026-12-01
 
 ### Changed
+- **2026-12-20** ([`8c4754dc1`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8c4754dc1)): Dashboard login is now one command: `/dashboard` gives a one-time link, and the website's "Log in with Minecraft" asks you to click [Confirm] in chat. Accounts are made automatically, a password is optional, and existing accounts carry over with their hand-set roles. `/linkaccount` and `/dashboardlogin` are removed, and `/dashboardregister` only points to `/dashboard`.
+- **2026-12-20** ([`fd97cd8f3`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/fd97cd8f3)): `/dashboard link` and `/dashboard login` now work the same as `/dashboard`.
 - **2026-12-12** ([`010ad6c65`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/010ad6c65)): New look for the built-in web dashboard: the ZeroG "Ground Station" theme with a Night/Day switch, sidebar icons kept, player initials when a head can't load. All features work exactly as before.
 
 ### Fixed
+- **2026-12-20** ([`fd97cd8f3`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/fd97cd8f3)): The built-in dashboard's login link page showed a blank page. It now opens the dashboard, logged in.
+- **2026-12-20** ([`8c4754dc1`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8c4754dc1)): When a player had several Discord roles mapped to dashboard roles, the lowest one was picked. The highest one is now used.
+- **2026-12-20** ([`8c4754dc1`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8c4754dc1)): Dashboard accounts made through Discord login had no way to log in again. They can now log in with Minecraft.
+- **2026-12-20** ([`8c4754dc1`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8c4754dc1)): Messages to players pointed to `/dashboard url`, which only admins can run. They now point to `/dashboard`.
 - **2026-12-15** ([`6058a9142`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/6058a9142)): Fixed animated, spinning or hovering holograms piling up copies of themselves, over 1,000 entities on some servers (issue #121). Leftover copies in existing worlds are cleaned up automatically as their chunks load.
 - **2026-12-15** ([`6058a9142`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/6058a9142)): The jail wand stick can now be turned off with `moderation.jailSettings.wandEnabled: false` (issue #121), and disabling the `jailwand` command turns the stick off too. Left-clicking with it no longer triggers twice, and players without permission no longer get a message when clicking blocks with a stick.
 - **2026-12-15** ([`6058a9142`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/6058a9142)): Spinning holograms no longer vanish for half of every turn; the text now reads from both sides.
