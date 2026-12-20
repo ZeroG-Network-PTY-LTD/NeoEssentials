@@ -146,7 +146,7 @@ public class DashboardCommand {
             return 0;
         }
 
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         MinecraftLogin.Answer answer = MinecraftLogin.getInstance()
             .answer(player.getUUID(), StringArgumentType.getString(ctx, "id"), approve);
         AuthenticationManager audit = AuthenticationManager.getInstance();
