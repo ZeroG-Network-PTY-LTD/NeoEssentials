@@ -253,6 +253,32 @@ These need the example add-on. Build it with `gradlew publishApiPublicationToMav
       the server: the import runs into MySQL and balances match.
 - [ ] Stop the database while the server runs, try `/pay`: it is refused with a clear message, and
       nothing is lost when the database comes back.
+- [ ] Stop the database while the server runs, then `/sell hand`. If the bank says the payment is
+      not confirmed, the items stay taken, and `bank/records/admin/` has an `UNCONFIRMED /sell #...`
+      line with the items. When the database is back, the admin log says whether that number was
+      saved. If it was not, give the items back by hand.
+
+## 14. Money paths changed on 2026-12-20
+
+The unit tests cover the money side of these. What is left needs the game.
+
+- [ ] Hopper guard: put a hopper under the chest of a player shop with items in it. The hopper takes
+      nothing. A hopper pointing into the chest puts nothing in. You can still open the chest, and a
+      bot can still buy from the sign.
+- [ ] A hopper minecart under the shop chest, and a dropper facing into it, move nothing either.
+- [ ] Set `"protectChestsFromAutomation": false` in the `shop` section of the config, run
+      `/neoe reload` and `/chestshop reload`: now the hopper drains the chest. Set it back to `true`
+      the same way and it stops.
+- [ ] Kit cost with decimals: set the `kit` cost to `2.50` in the config and claim a kit. You pay
+      exactly $2.50. With less money, the message says `$2.50`.
+- [ ] `/createkit` with a bad name (such as `bad-name`) and a cost set charges nothing.
+- [ ] Crate money that is too small: give a test crate reward `"money": 0.001` and open it. The player
+      is told it was too small, and nothing shows in `reasons/crate/`.
+- [ ] Dashboard give to a player who has no account yet (use their UUID if the name is unknown), with
+      an amount above the maximum balance: refused, and `/bank statement` shows no account was opened.
+- [ ] Optional: a refund in the records. Make a command shop whose only command fails when it runs,
+      and buy from it. The buyer gets the money back, and `/bank tx <number>` of the refund shows
+      `shop.refund` and "undoes #...". This is hard to set up; skip it if no command fails that way.
 
 ## Done
 

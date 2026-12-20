@@ -334,12 +334,14 @@ public final class AuctionHouse {
         long fee = s.listingFee(price.getAsLong(), currency);
         String by = seller.getUUID().toString();
         String name = held.getHoverName().getString();
+        PaymentResult.Completed feePaid = null;
         if (fee > 0) {
             PaymentResult paid = economy.charge(seller.getUUID(), fee, "auction.list", by, "Listing fee for " + held.getCount() + "x " + name);
-            if (!paid.ok()) {
+            if (!(paid instanceof PaymentResult.Completed done)) {
                 tellNotPaid(seller, economy, paid, "commands.neoessentials.ah.sell.fee_unaffordable", currency.format(fee));
                 return;
             }
+            feePaid = done;
         }
         Lot lot;
         try {
@@ -350,7 +352,7 @@ public final class AuctionHouse {
             log.write("problem", "A listing of " + held.getCount() + "x " + name + " by " + AuctionLog.who(seller.getGameProfile().getName(), seller.getUUID())
                 + " could not be saved (" + e.getMessage() + "), the item stayed with the player"
                 + (e instanceof LotStore.InDoubt ? ". The database did not answer: if the listing shows up anyway, cancel it by hand" : ""), seller.getUUID());
-            if (fee > 0) refundFee(economy, seller, fee, name);
+            if (feePaid != null) refundFee(economy, seller, feePaid, fee, name);
             seller.sendSystemMessage(MessageUtil.error("commands.neoessentials.ah.sell.failed"));
             return;
         }
@@ -365,11 +367,12 @@ public final class AuctionHouse {
         if (fee > 0) seller.sendSystemMessage(MessageUtil.info("commands.neoessentials.ah.sell.fee_charged", currency.format(fee)));
     }
 
-    private void refundFee(Economy economy, ServerPlayer seller, long fee, String name) {
-        PaymentResult back = economy.payOut(seller.getUUID(), fee, "auction.list_refund", "server", "Listing of " + name + " could not be saved");
+    /** Pays the fee back as an undo of its charge, which other mods can't cancel. One the bank refuses is written down as owed. */
+    private void refundFee(Economy economy, ServerPlayer seller, PaymentResult.Completed feePaid, long fee, String name) {
+        PaymentResult back = economy.refund(feePaid.transaction(), "auction.list_refund", "server", "Listing of " + name + " could not be saved");
         if (!back.ok()) {
-            Economy.adminNotice("Auction listing fee of " + economy.format(fee) + " owed to " + seller.getGameProfile().getName() + " (" + seller.getUUID()
-                + "): the listing could not be saved and the refund was refused: " + back);
+            Economy.adminNotice("Auction listing fee of " + economy.format(fee) + " (transaction #" + feePaid.transaction().seq() + ") owed to "
+                + seller.getGameProfile().getName() + " (" + seller.getUUID() + "): the listing could not be saved and the refund was refused: " + back);
         }
     }
 
@@ -393,9 +396,9 @@ public final class AuctionHouse {
             return;
         }
         if (!AuctionApiEvents.allowed(buyer, new AuctionEvent.Buying(AuctionApiEvents.view(seen, stack), buyer))) return;
-        economy.ensureAccount(seen.seller(), buyer.getUUID().toString());
+        // A seller who has no account yet (such as an imported lot) gets one as part of the payment, not before it.
         Trades.Purchase p = Trades.buy(market, id, buyer.getUUID(), buyer.getGameProfile().getName(), currency, settings,
-            economy.lastTransaction(), economy::pay, lot -> Goods.fits(buyer.getInventory(), stack));
+            economy.lastTransaction(), payment -> economy.pay(payment, true), lot -> Goods.fits(buyer.getInventory(), stack));
         Lot lot = p.lot() != null ? p.lot() : seen;
         String what = AuctionLog.describe(lot, currency);
         String buyerText = AuctionLog.who(buyer.getGameProfile().getName(), buyer.getUUID());

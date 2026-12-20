@@ -404,11 +404,23 @@ public final class Crates {
         if (economy == null) {
             problem = "economy off: " + Economy.offReason();
         } else {
-            long units = economy.currency().toUnitsRounded(money);
-            economy.ensureAccount(player.getUUID(), "crates");
-            PaymentResult result = units <= 0 ? null : economy.payOut(player.getUUID(), units, "crate.reward", "crates",
+            long units;
+            try {
+                units = economy.currency().toUnitsRounded(money);
+            } catch (ArithmeticException tooLarge) {
+                units = -1;
+            }
+            if (units < 0) {
+                LOGGER.error("Crate {} reward {} has money {}, which is not an amount that can be paid", p.crate(), p.rewardId(), money.toPlainString());
+                return "money " + money.toPlainString() + " is not a usable amount, not paid";
+            }
+            if (units == 0) {
+                player.sendSystemMessage(MessageUtil.warning("commands.neoessentials.crate.money_too_small", money.toPlainString()));
+                return "money " + money.toPlainString() + " rounds to nothing, not paid";
+            }
+            // A player without an account gets one with the payment, so a refused payment opens nothing.
+            PaymentResult result = economy.grant(player.getUUID(), units, "crate.reward", "crates",
                 "Crate " + p.crate() + ", reward " + p.rewardId() + ", opening #" + p.id());
-            if (result == null) return "money " + money.toPlainString() + " rounds to nothing, not paid";
             if (result.ok()) return economy.format(units);
             if (result instanceof PaymentResult.Unconfirmed u) {
                 // The bank settles it and tells the admins; paying again could pay twice.

@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
 import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.vault.api.VaultEconomy;
 import com.zerog.neoessentials.vault.api.VaultServiceRegistry;
@@ -13,10 +14,13 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -29,6 +33,8 @@ import java.util.stream.Collectors;
 public final class VaultCommand {
     private static final SuggestionProvider<CommandSourceStack> ECONOMIES = (ctx, b) -> SharedSuggestionProvider.suggest(
         VaultServiceRegistry.getInstance().getEconomyProviders().stream().map(r -> key(r.provider)), b);
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(VaultCommand.class);
 
     private VaultCommand() {}
 
@@ -46,19 +52,38 @@ public final class VaultCommand {
                             StringArgumentType.getString(ctx, "to")))))));
     }
 
+    /** What moving one player's balance did. */
+    enum Moved {
+        MOVED,
+        /** Nothing to move, or a step before the withdrawal said no; nothing changed. */
+        SKIPPED,
+        /** The deposit was refused and the money went back where it was. */
+        PUT_BACK,
+        /** The deposit was refused and putting the money back was refused too: it is owed. */
+        LOST
+    }
+
     /**
      * Adds a player's whole balance in {@code from} to {@code to}. Withdraws first, so a failed
-     * deposit can be put back and no money exists twice.
+     * deposit can be put back and no money exists twice. If the put-back fails as well, the
+     * amount is logged and written to the admin notices, so it can be paid by hand.
      */
-    private static boolean move(VaultEconomy from, VaultEconomy to, UUID id) {
-        if (!from.hasAccount(id)) return false;
+    static Moved move(VaultEconomy from, VaultEconomy to, UUID id, Consumer<String> notice) {
+        if (!from.hasAccount(id)) return Moved.SKIPPED;
         double balance = from.getBalance(id);
-        if (balance <= 0) return false;
-        if (!to.hasAccount(id) && !to.createPlayerAccount(id)) return false;
-        if (!from.withdrawPlayer(id, balance).transactionSuccess()) return false;
-        if (to.depositPlayer(id, balance).transactionSuccess()) return true;
-        from.depositPlayer(id, balance);
-        return false;
+        if (!(balance > 0)) return Moved.SKIPPED;
+        if (!to.hasAccount(id) && !to.createPlayerAccount(id)) return Moved.SKIPPED;
+        if (!from.withdrawPlayer(id, balance).transactionSuccess()) return Moved.SKIPPED;
+        VaultEconomy.EconomyResponse deposit = to.depositPlayer(id, balance);
+        if (deposit.transactionSuccess()) return Moved.MOVED;
+        VaultEconomy.EconomyResponse back = from.depositPlayer(id, balance);
+        if (back.transactionSuccess()) return Moved.PUT_BACK;
+        String line = "/vault convert: " + balance + " of " + id + " was taken from " + from.getName() + ", " + to.getName()
+            + " refused it (" + deposit.errorMessage + ") and putting it back was refused too (" + back.errorMessage
+            + "). Pay " + balance + " to " + id + " by hand.";
+        LOGGER.error(line);
+        notice.accept(line);
+        return Moved.LOST;
     }
 
     private static String key(VaultEconomy economy) { return economy.getName().replace(" ", ""); }
@@ -97,10 +122,12 @@ public final class VaultCommand {
             return 0;
         }
         source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_progress", from.get().getName(), to.get().getName()), false);
-        int moved = 0;
+        int moved = 0, lost = 0;
         try {
             for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
-                if (move(from.get(), to.get(), player.getUUID())) moved++;
+                Moved result = move(from.get(), to.get(), player.getUUID(), Economy::adminNotice);
+                if (result == Moved.MOVED) moved++;
+                if (result == Moved.LOST) lost++;
             }
         } catch (RuntimeException e) {
             source.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_failed", String.valueOf(e.getMessage())));
@@ -108,6 +135,10 @@ public final class VaultCommand {
         }
         int done = moved;
         source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_complete", done), false);
+        if (lost > 0) {
+            int owed = lost;
+            source.sendFailure(MessageUtil.error("commands.neoessentials.vault.convert_lost", owed));
+        }
         return 1;
     }
 }

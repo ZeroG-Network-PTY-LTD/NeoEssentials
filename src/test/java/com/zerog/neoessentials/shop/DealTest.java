@@ -71,14 +71,6 @@ class DealTest {
         assertTrue(Deal.payment(true, ALICE, BOB, COINS, 0, Deal.BUY, "n").isEmpty());
     }
 
-    @Test void aReversalGoesTheOtherWay() {
-        Payment back = Deal.reversal(true, ALICE, BOB, COINS, 2500, "goods missing");
-        assertEquals(Deal.REFUND, back.reason());
-        assertEquals(List.of(new Payment.Move(AccountId.player(BOB), AccountId.player(ALICE), "coins", 2500)), back.moves());
-        Payment sellBack = Deal.reversal(false, ALICE, null, COINS, 100, "goods missing");
-        assertEquals(List.of(new Payment.Move(AccountId.player(ALICE), AccountId.SERVER, "coins", 100)), sellBack.moves());
-    }
-
     @Test void refusalsTellWhoseMoneyWasShort() {
         String mine = "customer", theirs = "owner";
         var customerShort = new PaymentResult.Rejected(PaymentResult.Reason.INSUFFICIENT_FUNDS, AccountId.player(ALICE));

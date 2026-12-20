@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import com.zerog.neoessentials.bank.AccountId;
+import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.logging.LogCategory;
@@ -151,14 +153,13 @@ public class EconomyEndpoint implements HttpHandler {
         try {
             // Payments fire events that main-thread listeners expect on the main thread.
             String by = "dashboard";
-            success = server.submit(() -> {
-                if (!economy.ensureAccount(uuid, by)) return false;
-                return switch (action) {
-                    case "give" -> units > 0 && economy.payOut(uuid, units, "admin.give", by, "").ok();
-                    case "take" -> units > 0 && economy.charge(uuid, units, "admin.take", by, "").ok();
-                    default -> economy.setBalance(uuid, units, "admin.set", by, "Set to " + economy.format(units))
-                        .map(PaymentResult::ok).orElse(true);
-                };
+            // A player without an account gets one as part of the payment, so a refused change opens nothing.
+            success = server.submit(() -> switch (action) {
+                case "give" -> units > 0 && economy.grant(uuid, units, "admin.give", by, "").ok();
+                case "take" -> units > 0 && economy.pay(Payment.of("admin.take", by)
+                    .move(AccountId.player(uuid), AccountId.SERVER, economy.currency(), units), true).ok();
+                default -> economy.setBalance(uuid, units, "admin.set", by, "Set to " + economy.format(units), true)
+                    .map(PaymentResult::ok).orElse(true);
             }).get();
         } catch (Exception e) {
             LOGGER.error("Error applying economy adjustment on main thread for player '{}'", username, e);

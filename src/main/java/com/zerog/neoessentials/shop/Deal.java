@@ -74,17 +74,6 @@ public final class Deal {
     }
 
     /**
-     * Undoes a trade's money when the goods could not be moved after all, as its own payment:
-     * back to the customer after a buy, back to the shop's side after a sell.
-     */
-    public static Payment reversal(boolean customerBuys, UUID customer, UUID owner, Currency currency, long units, String note) {
-        AccountId them = AccountId.player(customer);
-        AccountId shop = owner == null ? AccountId.SERVER : AccountId.player(owner);
-        Payment payment = Payment.of(REFUND, customer.toString()).note(note);
-        return customerBuys ? payment.move(shop, them, currency, units) : payment.move(them, shop, currency, units);
-    }
-
-    /**
      * The translation key for a refused payment. Not enough money is told apart by whose money
      * it was: the customer's ({@code customerShort}) or the shop owner's ({@code ownerShort}).
      */

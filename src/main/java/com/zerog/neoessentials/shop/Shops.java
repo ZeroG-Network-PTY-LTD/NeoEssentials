@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * Every shop, in memory, and kept in the DataStore collections {@code shop_signs} (by sign key)
@@ -42,6 +43,8 @@ public final class Shops implements AutoCloseable {
     private final Map<UUID, UUID> npcByEntity = new ConcurrentHashMap<>();
     /** Goes up with every change, so a reload can tell whether it read old news. */
     private final AtomicLong version = new AtomicLong();
+    /** Told of every chest that became or stopped being a shop chest, on the server thread. */
+    private volatile Consumer<Place> chestChanged = chest -> {};
     private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "NeoEssentials-Shop-Saves");
         t.setDaemon(true);
@@ -92,8 +95,22 @@ public final class Shops implements AutoCloseable {
 
     long version() { return version.get(); }
 
+    /**
+     * Who to tell when a chest becomes or stops being a shop chest, such as the
+     * {@link ShopChestGuard}, which keeps hoppers away from shop chests.
+     */
+    void onChestChange(Consumer<Place> listener) { chestChanged = listener; }
+
+    /** Every chest a sign shop trades from. */
+    public Set<Place> chests() {
+        Set<Place> all = new java.util.HashSet<>();
+        for (SignShop s : signs.values()) if (s.chest() != null) all.add(s.chest());
+        return all;
+    }
+
     /** Replaces everything in memory with what was read. Nothing is written. */
     void use(Loaded loaded) {
+        Set<Place> before = chests();
         signs.clear();
         byChest.clear();
         npcs.clear();
@@ -101,6 +118,9 @@ public final class Shops implements AutoCloseable {
         loaded.signs().values().forEach(this::index);
         loaded.npcs().values().forEach(this::indexNpc);
         version.incrementAndGet();
+        Set<Place> after = chests();
+        for (Place chest : before) if (!after.contains(chest)) tellChest(chest);
+        for (Place chest : after) if (!before.contains(chest)) tellChest(chest);
     }
 
     // Reading
@@ -145,6 +165,11 @@ public final class Shops implements AutoCloseable {
         index(shop);
         version.incrementAndGet();
         save(SIGNS, shop.key(), ShopJson.write(shop));
+        Place was = old == null ? null : old.chest();
+        if (!java.util.Objects.equals(was, shop.chest())) {
+            if (was != null) tellChest(was);
+            if (shop.chest() != null) tellChest(shop.chest());
+        }
     }
 
     public Optional<SignShop> remove(String key) {
@@ -152,6 +177,7 @@ public final class Shops implements AutoCloseable {
         if (old == null) return Optional.empty();
         unindexChest(old);
         version.incrementAndGet();
+        if (old.chest() != null) tellChest(old.chest());
         writer.execute(() -> store.delete(SIGNS, key));
         return Optional.of(old);
     }
@@ -184,6 +210,14 @@ public final class Shops implements AutoCloseable {
         if (keys == null) return;
         keys.remove(shop.key());
         if (keys.isEmpty()) byChest.remove(shop.chest().key());
+    }
+
+    private void tellChest(Place chest) {
+        try {
+            chestChanged.accept(chest);
+        } catch (RuntimeException e) {
+            LOGGER.warn("Could not pass on that the shop chest at {} changed", chest, e);
+        }
     }
 
     private void indexNpc(NpcShop shop) {

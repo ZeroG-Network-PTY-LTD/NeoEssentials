@@ -56,6 +56,8 @@ public final class Bank implements AutoCloseable {
     private final ScheduledExecutorService syncer;
     /** Transactions undone since this bank started, so {@link #reverse} can check under the lock without reading the ledger. */
     private final Set<Long> reversed = new HashSet<>();
+    /** The newest transaction when this bank started; {@link #reversed} knows every undo after it. */
+    private final long startSeq;
     private long lastSeq;
     /** A transaction the ledger may or may not have saved. No payments until that's known. */
     private Transaction inDoubt;
@@ -70,6 +72,7 @@ public final class Bank implements AutoCloseable {
         Ledger.State state = ledger.load();
         this.balances = new ConcurrentHashMap<>(state.balances());
         this.lastSeq = state.seq();
+        this.startSeq = state.seq();
         if (ledger.shared()) {
             syncer = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "NeoEssentials-Bank-Sync");
@@ -241,6 +244,65 @@ public final class Bank implements AutoCloseable {
             return commit(() -> reversed.contains(seq) ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes),
                 "reversal", by, "Undo of #" + seq, seq, changes);
         }
+    }
+
+    /**
+     * Pays back a transaction this bank made or picked up since it started, such as a charge for
+     * goods that then could not be handed over. Every posting is undone, as with {@link #reverse},
+     * and the new transaction says which one it undoes, so neither this nor {@code /bank undo}
+     * can pay it back twice. Unlike {@link #reverse} it reads no storage: every undo since the
+     * start is known in memory. It follows the normal rules, so it is refused if the money was
+     * spent since.
+     *
+     * @param original what {@link PaymentResult.Completed} returned
+     * @param reason   what the refund is for, such as {@code kit.refund}
+     * @return refused with {@code NO_SUCH_TRANSACTION} for a transaction from before this bank started
+     */
+    public synchronized PaymentResult refund(Transaction original, String reason, String by, String note) {
+        Payment.checkReason(reason);
+        long seq = original.seq();
+        if (seq <= startSeq || seq > lastSeq) return new Rejected(Reason.NO_SUCH_TRANSACTION, null);
+        Map<Holding, Long> changes = new LinkedHashMap<>();
+        try {
+            for (Posting p : original.postings()) changes.merge(p.holding(), Math.negateExact(p.change()), Math::addExact);
+        } catch (ArithmeticException overflow) {
+            return new Rejected(Reason.INVALID_PAYMENT, null);
+        }
+        changes.values().removeIf(change -> change == 0);
+        if (changes.isEmpty()) return new Rejected(Reason.INVALID_PAYMENT, null);
+        PaymentResult result = commit(() -> reversed.contains(seq) ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes),
+            reason, by, note, seq, changes);
+        if (result instanceof Rejected why) {
+            BankListener.Refusal refusal = new BankListener.Refusal(clock.instant(), reason, by, note, moves(changes), why);
+            tell(l -> l.refused(refusal));
+        }
+        return result;
+    }
+
+    /**
+     * Balance changes as moves, for the refused records. They add up to zero in every currency, so
+     * each currency's payers are paired with its receivers in order.
+     */
+    static List<Payment.Move> moves(Map<Holding, Long> changes) {
+        List<Payment.Move> moves = new ArrayList<>();
+        Map<String, List<long[]>> payers = new LinkedHashMap<>(), receivers = new LinkedHashMap<>();
+        List<Holding> holdings = new ArrayList<>(changes.keySet());
+        for (int i = 0; i < holdings.size(); i++) {
+            long change = changes.get(holdings.get(i));
+            if (change == 0) continue;
+            (change < 0 ? payers : receivers).computeIfAbsent(holdings.get(i).currency(), c -> new ArrayList<>())
+                .add(new long[] {i, Math.abs(change)});
+        }
+        payers.forEach((currency, from) -> {
+            List<long[]> to = receivers.getOrDefault(currency, List.of());
+            for (int f = 0, t = 0; f < from.size() && t < to.size(); ) {
+                long units = Math.min(from.get(f)[1], to.get(t)[1]);
+                moves.add(new Payment.Move(holdings.get((int) from.get(f)[0]).account(), holdings.get((int) to.get(t)[0]).account(), currency, units));
+                if ((from.get(f)[1] -= units) == 0) f++;
+                if ((to.get(t)[1] -= units) == 0) t++;
+            }
+        });
+        return moves;
     }
 
     /**

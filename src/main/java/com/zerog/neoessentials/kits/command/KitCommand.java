@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -165,25 +166,24 @@ public class KitCommand {
 
         // Economy cost (paid by the sender). Charged only after eligibility passes; refunded
         // below if giveKit() still fails (it re-checks eligibility and can lose a
-        // claim-in-progress race).
-        int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("kit");
-        boolean charged = false;
-        if (cost > 0 && sender != null) {
-            var paid = com.zerog.neoessentials.money.Fees.charge(sender.getUUID(), cost, "kit.buy", "Kit " + kitName);
-            if (paid == com.zerog.neoessentials.money.Fees.Outcome.NOT_ENOUGH_MONEY) {
-                source.sendFailure(MessageUtil.error("commands.neoessentials.kits.not_enough_money", cost));
+        // claim-in-progress race). The exact price, decimals included.
+        double cost = com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("kit");
+        Fees.Charge paid = null;
+        if (sender != null) {
+            paid = Fees.charge(sender.getUUID(), cost, "kit.buy", "Kit " + kitName);
+            if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.kits.not_enough_money", paid.price()));
                 return 0;
             }
-            if (paid == com.zerog.neoessentials.money.Fees.Outcome.FAILED) {
+            if (paid.outcome() == Fees.Outcome.FAILED) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.kits.charge_failed"));
                 return 0;
             }
-            charged = paid == com.zerog.neoessentials.money.Fees.Outcome.PAID;
         }
 
         var giveResult = KitManager.getInstance().giveKit(recipient, kitName);
         if (!giveResult.isAllowed()) {
-            if (charged) com.zerog.neoessentials.money.Fees.refund(sender.getUUID(), cost, "kit.refund", "Kit " + kitName + " could not be given");
+            if (paid != null) Fees.refund(sender.getUUID(), paid, "kit.refund", "Kit " + kitName + " could not be given");
             source.sendFailure(MessageUtil.error("commands.neoessentials.kits.give_failed",
                 giveResult.getMessage()));
             return 0;

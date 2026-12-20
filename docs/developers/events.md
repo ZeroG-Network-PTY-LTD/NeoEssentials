@@ -43,7 +43,7 @@ The old events still fire. They are deprecated; see [migrating.md](migrating.md)
 
 | Old event | When it fires | Thread | Cancellable | What cancelling does |
 | --- | --- | --- | --- | --- |
-| `com.zerog.neoessentials.api.event.EconomyDepositEvent` | Before a payment, once per player who receives money, per currency. Also off the server thread. | The thread that pays | Yes | The payment is refused with `CANCELLED`. Nothing changes. |
+| `com.zerog.neoessentials.api.event.EconomyDepositEvent` | Before a payment, once per player who receives money, per currency. Also off the server thread. Not for refunds, account openings or `/bank undo`. | The thread that pays | Yes | The payment is refused with `CANCELLED`. Nothing changes. |
 | `com.zerog.neoessentials.api.event.EconomyWithdrawEvent` | The same, per player who pays | The thread that pays | Yes | The same |
 | `com.zerog.neoessentials.economy.events.EconomyTransactionEvent` | After a `/pay`, with the amount the recipient got | Server | No | |
 | `com.zerog.neoessentials.shop.events.ShopTransactionEvent` | After a shop trade, just before `ShopTradeEvent.Post` | Server | No | |
@@ -62,6 +62,10 @@ of this API.
 It is **not** fired for:
 
 - account openings and `/bank undo`;
+- refunds NeoEssentials makes when it can't hand over what was paid for: kit costs, shop trades
+  whose goods were gone, command sales whose commands all failed, and auction listing fees. Their
+  reasons are `kit.refund`, `shop.refund` and `auction.list_refund`. No mod can stop them, so a
+  player is never left charged for nothing. See [money.md](money.md#refunds-made-by-neoessentials);
 - the one-time import of old balances;
 - transactions of other servers on a shared database (they were checked on the server that made
   them);
@@ -110,8 +114,8 @@ public static void onPaymentAttempt(PaymentAttemptEvent event) {
 ### TransactionCommittedEvent
 
 Fired once per transaction, in ledger order, for everything committed while the economy runs:
-payments, account openings, `/bank undo`, a payment that was unconfirmed and turned out saved, and
-transactions of other servers sharing the database. Not for the one-time import of old balances.
+payments, account openings, `/bank undo`, refunds, a payment that was unconfirmed and turned out
+saved, and transactions of other servers sharing the database. Not for the one-time import of old balances.
 
 - `transaction()` is the `TransactionRecord`, the same as `history()` returns.
 - `origin()` is `THIS_SERVER` or `OTHER_SERVER`.

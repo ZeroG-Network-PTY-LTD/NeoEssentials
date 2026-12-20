@@ -27,13 +27,16 @@ import java.util.function.Consumer;
  * records in {@code neoessentials/shops/records/}. Settings come from {@code shop} in items.json:
  * {@code confirmAbove} (default 1000, 0 never asks), {@code maxShopsPerPlayer} (default 10, below
  * 0 unlimited), {@code stockLowThreshold} (default 5), {@code csvImportPath} (default
- * {@code config/neoessentials/shop_prices.csv}) and {@code pricing} (see {@link Pricing}).
+ * {@code config/neoessentials/shop_prices.csv}), {@code protectChestsFromAutomation} (default
+ * true, see {@link ShopChestGuard}) and {@code pricing} (see {@link Pricing}).
  */
 public final class ShopLifecycle {
     private static final Logger LOGGER = LoggerFactory.getLogger(ShopLifecycle.class);
 
     private static volatile ShopRecords records;
     private static volatile Pricing pricing = Pricing.OFF;
+    /** Read at start and reload, not per hopper: the guard is asked many times a second. */
+    private static volatile boolean protectChests = true;
     static final Confirmations CONFIRMATIONS = new Confirmations();
 
     private ShopLifecycle() {}
@@ -75,7 +78,10 @@ public final class ShopLifecycle {
             Shops shops = new Shops(store, loaded);
             records = newRecords;
             pricing = readPricing();
+            protectChests = readProtectChests();
+            shops.onChestChange(chest -> ShopChestGuard.changed(server, chest));
             Shops.started(shops);
+            ShopChestGuard.changedAll(server, shops);
             nameOwners(shops, store);
             newRecords.change("Shops started: " + shops.signCount() + " sign shops, " + shops.npcCount() + " NPC shops");
             LOGGER.info("Shops started: {} sign shops, {} NPC shops, price rules {}", shops.signCount(), shops.npcCount(),
@@ -92,10 +98,13 @@ public final class ShopLifecycle {
     }
 
     /** Saves everything. Call before the economy stops. */
-    public static synchronized void stop() {
+    public static synchronized void stop(MinecraftServer server) {
         Shops shops = Shops.get();
         Shops.stopped();
-        if (shops != null) shops.close();
+        if (shops != null) {
+            shops.close();
+            ShopChestGuard.changedAll(server, shops);
+        }
         ShopRecords r = records;
         records = null;
         if (r != null) {
@@ -115,6 +124,11 @@ public final class ShopLifecycle {
             return;
         }
         pricing = readPricing();
+        boolean protect = readProtectChests();
+        if (protect != protectChests) {
+            protectChests = protect;
+            ShopChestGuard.changedAll(server, shops);
+        }
         Thread reader = new Thread(() -> {
             for (int attempt = 0; attempt < 5; attempt++) {
                 shops.flush();
@@ -194,6 +208,19 @@ public final class ShopLifecycle {
     }
 
     static int maxShopsPerPlayer() { return integer("maxShopsPerPlayer", 10); }
+
+    /** Whether hoppers and pipes are kept away from shop chests ({@link ShopChestGuard}). */
+    static boolean protectChests() { return protectChests; }
+
+    private static boolean readProtectChests() {
+        JsonObject shop = section();
+        try {
+            if (shop != null && shop.has("protectChestsFromAutomation")) return shop.get("protectChestsFromAutomation").getAsBoolean();
+        } catch (RuntimeException unusable) {
+            LOGGER.warn("shop.protectChestsFromAutomation in items.json is not true or false; shop chests stay protected");
+        }
+        return true;
+    }
     static int stockLowThreshold() { return integer("stockLowThreshold", 5); }
 
     static Path csvPath() {

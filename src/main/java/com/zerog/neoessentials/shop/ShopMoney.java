@@ -3,6 +3,7 @@ package com.zerog.neoessentials.shop;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.bank.Transaction;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.shop.api.NeoEssentialsShopEconomy;
 import com.zerog.neoessentials.shop.api.ShopEconomyAdapter;
@@ -28,8 +29,12 @@ final class ShopMoney {
     private ShopMoney() {}
 
     sealed interface Outcome {}
-    /** @param seq the bank transaction, 0 for a free trade or another economy */
-    record Paid(long seq) implements Outcome {}
+    /** @param transaction the bank transaction; null for a free trade or another economy */
+    record Paid(Transaction transaction) implements Outcome {
+        static final Paid OUTSIDE_THE_BANK = new Paid(null);
+        /** The transaction number, 0 without one. */
+        long seq() { return transaction == null ? 0 : transaction.seq(); }
+    }
     /** @param arg the one argument of the message: the price for not-enough-money messages, else the account or reason */
     record Refused(String key, Object arg) implements Outcome {}
     /** The database did not confirm; hand over nothing. An admin can undo the transaction if it turns out saved. */
@@ -56,7 +61,7 @@ final class ShopMoney {
         if (!bankPays()) return external(customerBuys, customer, owner, price, note, customerShort, ownerShort);
         Economy economy = Economy.get();
         if (economy == null) {
-            return price.signum() == 0 ? new Paid(0) : new Refused("commands.neoessentials.shop.economy_disabled", Economy.offReason());
+            return price.signum() == 0 ? Paid.OUTSIDE_THE_BANK : new Refused("commands.neoessentials.shop.economy_disabled", Economy.offReason());
         }
         long units;
         try {
@@ -64,13 +69,12 @@ final class ShopMoney {
         } catch (ArithmeticException tooLarge) {
             return new Refused("commands.neoessentials.shop.transaction_failed", "");
         }
-        // The side that receives may never have had an account, such as an owner who has not played since the economy changed.
-        UUID receiver = customerBuys ? owner : customer;
-        if (receiver != null) economy.ensureAccount(receiver, "shop");
         Optional<Payment> payment = Deal.payment(customerBuys, customer, owner, economy.currency(), units, reason, note);
-        if (payment.isEmpty()) return new Paid(0);
-        PaymentResult result = economy.pay(payment.get());
-        if (result instanceof PaymentResult.Completed done) return new Paid(done.transaction().seq());
+        if (payment.isEmpty()) return Paid.OUTSIDE_THE_BANK;
+        // The side that receives may never have had an account, such as an owner who has not played
+        // since the economy changed. It opens with the payment, so a refused trade opens nothing.
+        PaymentResult result = economy.pay(payment.get(), true);
+        if (result instanceof PaymentResult.Completed done) return new Paid(done.transaction());
         if (result instanceof PaymentResult.Unconfirmed u) return new Unconfirmed(u.transaction().seq());
         PaymentResult.Rejected r = (PaymentResult.Rejected) result;
         String key = Deal.refusalKey(r, customer, customerShort, ownerShort);
@@ -83,7 +87,7 @@ final class ShopMoney {
                                     String customerShort, String ownerShort) {
         ShopEconomyAdapter eco = ShopEconomyRegistry.getInstance().getAdapter();
         BigDecimal amount = price.setScale(2, RoundingMode.HALF_UP);
-        if (amount.signum() == 0) return new Paid(0);
+        if (amount.signum() == 0) return Paid.OUTSIDE_THE_BANK;
         UUID payer = customerBuys ? customer : owner;
         UUID payee = customerBuys ? owner : customer;
         if (payer != null) {
@@ -94,33 +98,40 @@ final class ShopMoney {
             ShopLifecycle.notice("Shop payment of " + amount.toPlainString() + " to " + payee + " was refused by " + eco.getProviderName()
                 + " after it was taken from the other side; the money is owed to " + payee + ". " + note);
         }
-        return new Paid(0);
+        return Paid.OUTSIDE_THE_BANK;
     }
 
     /**
-     * Undoes the money of a trade whose goods could not be moved after all, as its own payment.
+     * Undoes the money of a trade whose goods could not be moved after all. In the bank it is an
+     * undo of the trade's transaction, which other mods can't cancel ({@link Economy#refund}).
      * One that fails is written down for an admin.
+     *
+     * @return whether the money is back
      */
-    static void reverse(boolean customerBuys, UUID customer, UUID owner, BigDecimal price, String note) {
-        if (bankPays()) {
+    static boolean reverse(Paid paid, boolean customerBuys, UUID customer, UUID owner, BigDecimal price, String note) {
+        if (paid.transaction() != null) {
             Economy economy = Economy.get();
-            long units = economy == null ? 0 : Deal.units(price, economy.currency());
-            if (units <= 0) return;
-            PaymentResult result = economy.pay(Deal.reversal(customerBuys, customer, owner, economy.currency(), units, note));
-            if (!(result instanceof PaymentResult.Completed)) {
-                ShopLifecycle.notice("Undoing a shop payment of " + economy.format(units) + " failed (" + result + "); settle it by hand. " + note);
-            }
-            return;
+            PaymentResult result = economy == null ? null : economy.refund(paid.transaction(), Deal.REFUND, customer.toString(), note);
+            if (result instanceof PaymentResult.Completed) return true;
+            ShopLifecycle.notice("Undoing shop payment #" + paid.seq() + " failed (" + (result == null ? "the economy is off" : result)
+                + "); settle it by hand. " + note);
+            return false;
         }
+        if (bankPays()) return true; // a free trade moved no money
         ShopEconomyAdapter eco = ShopEconomyRegistry.getInstance().getAdapter();
         BigDecimal amount = price.setScale(2, RoundingMode.HALF_UP);
         UUID from = customerBuys ? owner : customer;
         UUID to = customerBuys ? customer : owner;
+        if (amount.signum() == 0) return true;
         if (from != null && !eco.debit(from, amount)) {
             ShopLifecycle.notice("Could not take back " + amount.toPlainString() + " from " + from + " to undo a shop payment. " + note);
-            return;
+            return false;
         }
-        if (to != null && !eco.credit(to, amount)) ShopLifecycle.notice("Undoing a shop payment: " + amount.toPlainString() + " to " + to + " was refused; it is owed. " + note);
+        if (to != null && !eco.credit(to, amount)) {
+            ShopLifecycle.notice("Undoing a shop payment: " + amount.toPlainString() + " to " + to + " was refused; it is owed. " + note);
+            return false;
+        }
+        return true;
     }
 
     /** An amount for messages, such as {@code $1,250.00}. */

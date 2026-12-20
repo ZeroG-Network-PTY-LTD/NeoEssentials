@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -69,17 +70,15 @@ public class ListKitsCommand {
             // Check and deduct listkits command cost if economy is enabled
             var entity = source.getEntity();
             if (entity instanceof ServerPlayer player) {
-                int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("listkits");
-                if (cost > 0) {
-                    var paid = com.zerog.neoessentials.money.Fees.charge(player.getUUID(), cost, "kit.listkits", "/listkits");
-                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.NOT_ENOUGH_MONEY) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.listkits.not_enough_money", cost));
-                        return 0;
-                    }
-                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.FAILED) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.listkits.charge_failed"));
-                        return 0;
-                    }
+                Fees.Charge paid = Fees.charge(player.getUUID(), com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("listkits"),
+                    "kit.listkits", "/listkits");
+                if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.listkits.not_enough_money", paid.price()));
+                    return 0;
+                }
+                if (paid.outcome() == Fees.Outcome.FAILED) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.listkits.charge_failed"));
+                    return 0;
                 }
             }
             KitManager kitManager = KitManager.getInstance();

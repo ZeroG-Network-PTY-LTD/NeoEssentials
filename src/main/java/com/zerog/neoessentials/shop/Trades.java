@@ -98,14 +98,15 @@ final class Trades {
         ShopMoney.Outcome outcome = ShopMoney.settle(customerBuys, player.getUUID(), shop.owner(), price,
             customerBuys ? Deal.BUY : Deal.SELL, note, SHOP + "buy_fail_no_money", SHOP + "sell_fail_funds");
         if (!paid(player, outcome, note)) return;
-        long seq = ((ShopMoney.Paid) outcome).seq();
+        ShopMoney.Paid paid = (ShopMoney.Paid) outcome;
+        long seq = paid.seq();
 
         // The goods, checked above in this same tick.
         if (customerBuys) {
             List<ItemStack> goods = chest.isPresent() ? Items.take(chest.get(), target, quantity) : Items.fresh(target, quantity);
             if (Items.total(goods) < quantity) {
                 chest.ifPresent(c -> dropAtChest(server, shop, Items.put(c, goods)));
-                ShopMoney.reverse(true, player.getUUID(), shop.owner(), price, "goods missing, " + note);
+                ShopMoney.reverse(paid, true, player.getUUID(), shop.owner(), price, "goods missing, " + note);
                 tell(player, SHOP + "buy_fail_stock");
                 return;
             }
@@ -114,7 +115,7 @@ final class Trades {
             List<ItemStack> goods = Items.take(player.getInventory(), target, quantity);
             if (Items.total(goods) < quantity) {
                 Items.give(player, goods);
-                ShopMoney.reverse(false, player.getUUID(), shop.owner(), price, "goods missing, " + note);
+                ShopMoney.reverse(paid, false, player.getUUID(), shop.owner(), price, "goods missing, " + note);
                 tell(player, SHOP + "sell_fail_items");
                 return;
             }
@@ -195,7 +196,8 @@ final class Trades {
         ShopMoney.Outcome outcome = ShopMoney.settle(customerBuys, player.getUUID(), null, price,
             customerBuys ? Deal.BUY : Deal.SELL, note, SHOP + "npc_not_enough_money", SHOP + "payment_failed");
         if (!paid(player, outcome, note)) return true;
-        long seq = ((ShopMoney.Paid) outcome).seq();
+        ShopMoney.Paid paid = (ShopMoney.Paid) outcome;
+        long seq = paid.seq();
 
         if (customerBuys) {
             Items.give(player, Items.fresh(target, amount));
@@ -203,7 +205,7 @@ final class Trades {
             List<ItemStack> goods = Items.take(player.getInventory(), target, amount);
             if (Items.total(goods) < amount) {
                 Items.give(player, goods);
-                ShopMoney.reverse(false, player.getUUID(), null, price, "goods missing, " + note);
+                ShopMoney.reverse(paid, false, player.getUUID(), null, price, "goods missing, " + note);
                 tell(player, SHOP + "npc_not_enough_items");
                 return true;
             }
@@ -244,52 +246,40 @@ final class Trades {
         ShopMoney.Outcome outcome = ShopMoney.settle(true, player.getUUID(), null, price, Deal.COMMAND, note,
             SHOP + "buy_fail_no_money", SHOP + "payment_failed");
         if (!paid(player, outcome, note)) return;
-        long seq = ((ShopMoney.Paid) outcome).seq();
+        ShopMoney.Paid paid = (ShopMoney.Paid) outcome;
         if (PaidCommands.run(player, commands, runAsPlayer, label) == 0) {
-            refund(player, seq, label, where);
+            refund(player, paid, price, label, where);
             return;
         }
         sold.accept(price);
         String shown = ShopMoney.format(price);
         ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") bought '" + label + "' for " + shown
-            + " from the server at " + where + transaction(((ShopMoney.Paid) outcome).seq()) + "; ran: " + String.join(" | ", commands));
+            + " from the server at " + where + transaction(paid.seq()) + "; ran: " + String.join(" | ", commands));
         player.sendSystemMessage(MessageUtil.component(SHOP + "cmd_bought", label, shown));
         Shops shops = Shops.get();
         Optional<SignShop> sign = shops == null || signKey == null ? Optional.empty() : shops.sign(signKey);
         ApiEvents.after(NeoForge.EVENT_BUS, new ShopTransactionEvent(sign.map(EventCopy::of).orElse(null), player.getUUID(),
             ShopTransactionEvent.Type.BUY, price, 1));
-        ShopApiEvents.done(trade, ((ShopMoney.Paid) outcome).seq());
+        ShopApiEvents.done(trade, paid.seq());
     }
 
     /**
-     * None of the bought commands worked: pays the sale back as an undo in the bank, so the records
-     * show both, and tells the buyer. A free sale (no transaction) has nothing to pay back.
+     * None of the bought commands worked: pays the sale back as an undo of its transaction, which
+     * other mods can't cancel, so the records show both, and tells the buyer. A free sale (no
+     * transaction) has nothing to pay back; one that can't be paid back is written down for an admin.
      */
-    private static void refund(ServerPlayer player, long seq, String label, String where) {
+    private static void refund(ServerPlayer player, ShopMoney.Paid paid, BigDecimal price, String label, String where) {
         String who = player.getGameProfile().getName() + " (" + player.getUUID() + ")";
-        if (seq <= 0) {
+        if (paid.seq() <= 0 && ShopMoney.bankPays()) {
             ShopLifecycle.trade(who + " got '" + label + "' for free at " + where + ", but none of its commands worked");
             tell(player, SHOP + "cmd_failed", label);
             return;
         }
-        Economy economy = Economy.get();
-        String result;
-        boolean back = false;
-        try {
-            com.zerog.neoessentials.bank.PaymentResult undo = economy == null ? null : economy.undo(seq, "shops");
-            back = undo instanceof com.zerog.neoessentials.bank.PaymentResult.Completed;
-            result = undo == null ? "economy off" : String.valueOf(undo);
-        } catch (java.io.IOException | RuntimeException e) {
-            result = "failed: " + e.getMessage();
-        }
-        ShopLifecycle.trade(who + " bought '" + label + "' at " + where + transaction(seq) + ", but none of its commands worked; "
-            + (back ? "paid back" : "NOT paid back (" + result + "), pay it back by hand"));
-        if (back) {
-            tell(player, SHOP + "cmd_failed_refunded", label);
-        } else {
-            org.slf4j.LoggerFactory.getLogger(Trades.class).error("Shop sale '{}' for {} ran no command and could not be paid back: {}", label, who, result);
-            tell(player, SHOP + "cmd_failed", label);
-        }
+        boolean back = ShopMoney.reverse(paid, true, player.getUUID(), null, price,
+            "none of the commands of '" + label + "' at " + where + " worked");
+        ShopLifecycle.trade(who + " bought '" + label + "' at " + where + transaction(paid.seq()) + ", but none of its commands worked; "
+            + (back ? "paid back" : "NOT paid back, see the notices"));
+        tell(player, SHOP + (back ? "cmd_failed_refunded" : "cmd_failed"), label);
     }
 
     /** True if the money is settled. Otherwise tells the customer why not, and logs a payment the database did not confirm. */

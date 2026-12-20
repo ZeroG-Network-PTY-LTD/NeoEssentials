@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -109,29 +110,29 @@ public class DelKitCommand {
         CommandSourceStack source = context.getSource();
         String kitName = StringArgumentType.getString(context, "kitname");
         
+        ServerPlayer payer = source.getEntity() instanceof ServerPlayer player ? player : null;
+        Fees.Charge paid = null;
         try {
-            // Check and deduct delkit command cost if economy is enabled
-            var entity = source.getEntity();
-            if (entity instanceof ServerPlayer player) {
-                int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("delkit");
-                if (cost > 0) {
-                    var paid = com.zerog.neoessentials.money.Fees.charge(player.getUUID(), cost, "kit.delkit", "/delkit " + kitName);
-                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.NOT_ENOUGH_MONEY) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.delkit.not_enough_money", cost));
-                        return 0;
-                    }
-                    if (paid == com.zerog.neoessentials.money.Fees.Outcome.FAILED) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.delkit.charge_failed"));
-                        return 0;
-                    }
-                }
-            }
             KitManager kitManager = KitManager.getInstance();
             Kit kit = kitManager.getKit(kitName);
             
             if (kit == null) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.delkit.not_found", kitName));
                 return 0;
+            }
+
+            // The delkit cost, exactly, once the kit is known to exist; given back below if it can't be deleted.
+            if (payer != null) {
+                paid = Fees.charge(payer.getUUID(), com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("delkit"),
+                    "kit.delkit", "/delkit " + kitName);
+                if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.delkit.not_enough_money", paid.price()));
+                    return 0;
+                }
+                if (paid.outcome() == Fees.Outcome.FAILED) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.delkit.charge_failed"));
+                    return 0;
+                }
             }
             
             boolean success = kitManager.deleteKit(kitName);
@@ -149,12 +150,14 @@ public class DelKitCommand {
                 
                 return 1;
             } else {
+                if (paid != null) Fees.refund(payer.getUUID(), paid, "kit.refund", "/delkit " + kitName + ": the kit could not be deleted");
                 source.sendFailure(MessageUtil.error("commands.neoessentials.delkit.failed"));
                 return 0;
             }
             
         } catch (Exception e) {
             LOGGER.error("Error confirming delkit for kit '{}': {}", kitName, e.getMessage(), e);
+            if (paid != null) Fees.refund(payer.getUUID(), paid, "kit.refund", "/delkit " + kitName + ": " + e.getMessage());
             source.sendFailure(MessageUtil.error("commands.neoessentials.delkit.error"));
             return 0;
         }

@@ -28,15 +28,20 @@
  * {@code Rejected} means nothing changed: tell the player why. {@code Unconfirmed} means the
  * database stopped answering and the payment may or may not have happened: hand over nothing and
  * refund nothing; the bank sorts it out and writes a notice for the admins. If the goods
- * unexpectedly can't be handed over after a completed payment, give the money back with a second
- * payment the other way ({@code payOut}) with a note saying why; never by changing balances.
+ * unexpectedly can't be handed over after a completed payment, pay it back with
+ * {@link com.zerog.neoessentials.money.Economy#refund}, giving it the {@code Completed}
+ * transaction and a note saying why; never by changing balances. A refund undoes that
+ * transaction exactly and other mods can't cancel it, so a player is never left charged for
+ * nothing. If the bank refuses it anyway (the money was spent since), write down what is owed
+ * with {@link com.zerog.neoessentials.money.Economy#adminNotice}.
  *
  * <h2>Accounts</h2>
  * A player's account opens with the starting balance from {@code bank.json} when they first join
  * ({@link com.zerog.neoessentials.money.Economy#ensureAccount}). Reading a balance never opens one.
- * Payments to or from a player without an account are refused with {@code NO_ACCOUNT}; call
- * {@code ensureAccount} first where giving money to someone who never joined makes sense, such as
- * an admin command.
+ * Payments to or from a player without an account are refused with {@code NO_ACCOUNT}. Where
+ * paying someone who never joined makes sense, such as the API or a crate, use
+ * {@link com.zerog.neoessentials.money.Economy#grant} or {@code pay(payment, true)}: the account
+ * then opens as part of the payment, so a refused payment leaves no new account behind.
  *
  * <h2>Threads</h2>
  * Payments and balance reads are quick and belong on the server thread. Reading history or looking

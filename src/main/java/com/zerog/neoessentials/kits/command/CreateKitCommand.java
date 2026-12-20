@@ -7,6 +7,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -98,20 +99,8 @@ public class CreateKitCommand {
             return 0;
         }
         
+        Fees.Charge paid = null;
         try {
-            // Check and deduct createkit command cost if economy is enabled
-            int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("createkit");
-            if (cost > 0) {
-                var paid = com.zerog.neoessentials.money.Fees.charge(player.getUUID(), cost, "kit.createkit", "/createkit " + kitName);
-                if (paid == com.zerog.neoessentials.money.Fees.Outcome.NOT_ENOUGH_MONEY) {
-                    source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.createkit.not_enough_money", cost));
-                    return 0;
-                }
-                if (paid == com.zerog.neoessentials.money.Fees.Outcome.FAILED) {
-                    source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.createkit.charge_failed"));
-                    return 0;
-                }
-            }
             // Validate kit name
             if (!isValidKitName(kitName)) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.invalid_name", kitName));
@@ -148,6 +137,18 @@ public class CreateKitCommand {
             Kit existingKit = kitManager.getKit(kitName);
             boolean isUpdate = existingKit != null;
             
+            // The createkit cost, exactly, once everything is checked; given back below if the kit can't be made.
+            paid = Fees.charge(player.getUUID(), com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("createkit"),
+                "kit.createkit", "/createkit " + kitName);
+            if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.not_enough_money", paid.price()));
+                return 0;
+            }
+            if (paid.outcome() == Fees.Outcome.FAILED) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.charge_failed"));
+                return 0;
+            }
+
             // Create/update the kit
             String permission = "neoessentials.kits." + kitName.toLowerCase();
 
@@ -162,6 +163,7 @@ public class CreateKitCommand {
                     NeoLog.info(LOGGER, LogCategory.KITS, "Kit '{}' exported to Pastebin by {}: {}", kitName, player.getName().getString(), pastebinUrl);
                     return 1;
                 } else {
+                    Fees.refund(player.getUUID(), paid, "kit.refund", "/createkit " + kitName + ": the Pastebin export failed");
                     source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.pastebin_failed"));
                     return 0;
                 }
@@ -177,12 +179,14 @@ public class CreateKitCommand {
                     NeoLog.info(LOGGER, LogCategory.KITS, "Kit '{}' {} by {}", kitName, isUpdate ? "updated" : "created", player.getName().getString());
                     return 1;
                 } else {
+                    Fees.refund(player.getUUID(), paid, "kit.refund", "/createkit " + kitName + ": the kit could not be saved");
                     source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.failed"));
                     return 0;
                 }
             }
         } catch (Exception e) {
             LOGGER.error("Error creating kit '{}' for player {}: {}", kitName, player.getName().getString(), e.getMessage(), e);
+            if (paid != null) Fees.refund(player.getUUID(), paid, "kit.refund", "/createkit " + kitName + ": " + e.getMessage());
             source.sendFailure(MessageUtil.error("commands.neoessentials.createkit.error"));
             return 0;
         }

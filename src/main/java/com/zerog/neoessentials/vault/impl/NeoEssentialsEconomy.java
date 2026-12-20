@@ -71,9 +71,12 @@ public class NeoEssentialsEconomy extends VaultEconomy {
         if (amount < 0) return fail(amount, playerId, "Cannot deposit a negative amount");
         long units = units(e, amount);
         if (units < 0) return fail(amount, playerId, "Not a number or too large");
-        if (!e.ensureAccount(playerId, BY)) return fail(amount, playerId, "Could not open an account");
-        if (units == 0) return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
-        return answer(e.payOut(playerId, units, "vault.deposit", BY, ""), amount, playerId);
+        if (units == 0) {
+            if (!e.ensureAccount(playerId, BY)) return fail(amount, playerId, "Could not open an account");
+            return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
+        }
+        // A player without an account gets one as part of the payment, so a refused deposit opens nothing.
+        return answer(e.grant(playerId, units, "vault.deposit", BY, ""), amount, playerId);
     }
 
     private EconomyResponse answer(PaymentResult result, double amount, UUID playerId) {

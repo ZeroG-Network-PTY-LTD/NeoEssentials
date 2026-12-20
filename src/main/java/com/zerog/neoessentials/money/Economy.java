@@ -224,7 +224,36 @@ public final class Economy implements EconomyAccess {
      * bank decides. Call it on the server thread; other threads skip {@code PaymentAttemptEvent}.
      */
     public PaymentResult pay(Payment payment) {
-        return gate.pay(payment, false).result();
+        return pay(payment, false);
+    }
+
+    /**
+     * Like {@link #pay(Payment)}, and with {@code openMissing} a player in the payment who has no
+     * account gets one with the starting balance, as part of the payment: a payment that is
+     * cancelled or refused opens nothing.
+     */
+    public PaymentResult pay(Payment payment, boolean openMissing) {
+        return gate.pay(payment, openMissing).result();
+    }
+
+    /**
+     * Pays back a transaction whose goods could not be handed over, such as a kit charge or a
+     * listing fee. Other mods can't cancel it (no {@code PaymentAttemptEvent} or old deposit and
+     * withdraw events), but they hear of it afterwards. The bank still refuses it if the money
+     * was spent since; the caller then writes down what is owed.
+     *
+     * @param original what the charge's {@link PaymentResult.Completed} holds, from this run of the server
+     */
+    public PaymentResult refund(Transaction original, String reason, String by, String note) {
+        return gate.refund(original, reason, by, note);
+    }
+
+    /**
+     * Pays a player from the server, such as money from the API or a crate. A player without an
+     * account gets one in the same payment, so a refused payment leaves no new account behind.
+     */
+    public PaymentResult grant(UUID player, long units, String reason, String by, String note) {
+        return pay(Payment.of(reason, by).move(AccountId.SERVER, AccountId.player(player), currency, units).note(note), true);
     }
 
     /** Takes money from a player for something the server provides, such as a kit. */
@@ -242,11 +271,30 @@ public final class Economy implements EconomyAccess {
      * the balance already is the target, so there was nothing to do.
      */
     public Optional<PaymentResult> setBalance(UUID player, long target, String reason, String by, String note) {
+        return setBalance(player, target, reason, by, note, false);
+    }
+
+    /**
+     * Like {@link #setBalance(UUID, long, String, String, String)}. With {@code openMissing}, a
+     * player without an account gets one in the same payment, counted from the starting balance;
+     * if that already is the target, the account is just opened. A refused payment opens nothing.
+     */
+    public Optional<PaymentResult> setBalance(UUID player, long target, String reason, String by, String note, boolean openMissing) {
         OptionalLong current = balance(player);
-        if (current.isEmpty()) return Optional.of(new Rejected(Reason.NO_ACCOUNT, AccountId.player(player)));
-        long difference = target - current.getAsLong();
-        if (difference == 0) return Optional.empty();
-        return Optional.of(difference > 0 ? payOut(player, difference, reason, by, note) : charge(player, -difference, reason, by, note));
+        if (current.isEmpty() && !openMissing) return Optional.of(new Rejected(Reason.NO_ACCOUNT, AccountId.player(player)));
+        long from = current.isPresent() ? current.getAsLong() : startingUnits(currency);
+        long difference;
+        try {
+            difference = Math.subtractExact(target, from);
+        } catch (ArithmeticException tooLarge) {
+            return Optional.of(new Rejected(Reason.INVALID_PAYMENT, AccountId.player(player)));
+        }
+        if (difference == 0) return current.isPresent() ? Optional.empty() : Optional.of(openAccount(player, by));
+        AccountId account = AccountId.player(player);
+        Payment payment = difference > 0
+            ? Payment.of(reason, by).move(AccountId.SERVER, account, currency, difference)
+            : Payment.of(reason, by).move(account, AccountId.SERVER, currency, -difference);
+        return Optional.of(pay(payment.note(note), openMissing));
     }
 
     /**
@@ -357,9 +405,15 @@ public final class Economy implements EconomyAccess {
     @Override public boolean onServerThread() { return server.isSameThread(); }
     @Override public Executor reads() { return readers; }
 
+    /** Empty without a price, or when the sale would be too large for the currency. */
     @Override public Optional<Long> sellUnits(ItemStack stack, UUID seller) {
-        return ItemPricing.unitPrice(this, stack, seller).map(price -> Amounts.sale(price,
-            seller == null ? BigDecimal.ONE : sellMultiplier(seller), stack.getCount(), currency));
+        Optional<BigDecimal> price = ItemPricing.unitPrice(this, stack, seller);
+        if (price.isEmpty()) return Optional.empty();
+        try {
+            return Optional.of(Amounts.sale(price.get(), seller == null ? BigDecimal.ONE : sellMultiplier(seller), stack.getCount(), currency));
+        } catch (ArithmeticException tooLarge) {
+            return Optional.empty();
+        }
     }
 
     /** Called on the server thread after every transaction, also other servers' ones. */

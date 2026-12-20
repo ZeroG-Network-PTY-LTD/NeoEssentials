@@ -41,9 +41,11 @@ public class NeoEssentials {
     private static final String MINECRAFT_VERSION = "1.21.1-26.1.2";
     private static final String NEOFORGE_VERSION = "21.1.179+";
 
-    @SuppressWarnings("unused") // modEventBus parameter required by NeoForge @Mod constructor
     public NeoEssentials(IEventBus modEventBus) {
         long startTime = System.currentTimeMillis();
+
+        // Keeps hoppers and pipes away from shop chests. HIGH, so it is asked before NeoForge's own chest handler.
+        modEventBus.addListener(EventPriority.HIGH, com.zerog.neoessentials.shop.ShopChestGuard::register);
 
         // Shop NPC events (shop.NpcEntities) use @EventBusSubscriber; no manual registration needed.
         // (Previously registered a custom EntityType here, which caused client disconnects
@@ -541,7 +543,7 @@ public class NeoEssentials {
 
             // Shutdown the shops: they save before the economy closes.
             try {
-                com.zerog.neoessentials.shop.ShopLifecycle.stop();
+                com.zerog.neoessentials.shop.ShopLifecycle.stop(event.getServer());
                 NeoLog.info(LOGGER, LogCategory.GENERAL, "✓ Shops stopped.");
             } catch (Exception e) {
                 LOGGER.error("Failed to stop the shops", e);

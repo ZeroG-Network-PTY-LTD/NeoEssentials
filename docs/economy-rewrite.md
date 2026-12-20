@@ -157,6 +157,17 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - Reading a balance never opens an account. Accounts open at first join or through `/eco` and
   `ensureAccount`. `/pay` to someone without an account is refused, and `EconomyAPI.getBalance` gives
   0 for them.
+- Money paid to a player without an account (Vault, `EconomyService`, `EconomyAPI`, the dashboard's
+  give, take and set, crate money, shop and auction sales) opens the account as part of the payment.
+  A refused payment leaves no new account behind. Before, the account was opened first.
+- Refunds can't be cancelled by other mods: kit costs, shop trades whose goods were gone, command
+  sales whose commands all failed, and auction listing fees. Each refund undoes the charge exactly
+  and names it, so `/bank undo` can't pay it back a second time. A refund the bank refuses (the money
+  was spent since) is written to `bank/records/admin/` as money owed.
+- Kit costs (`/kit`, `/createkit`, `/delkit`, `/listkits`) are charged exactly, decimals included.
+  Before, 2.99 charged 2 and 0.5 was free. A price that is not a number or too large is refused,
+  not charged. `/createkit` and `/delkit` now charge only after the name, the items and the kit are
+  checked, and give the cost back if the kit can't be saved or deleted.
 - Inactive accounts are paid back to the server and left at 0. Before, the account was deleted, so a
   returning player got the starting balance again.
 - Going above the maximum balance is refused (before, it was cut off). Tax is rounded half up to whole
@@ -165,6 +176,8 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   `transactions.log`, and registering an external `EconomyModifierProvider`.
 - `worth.json` is imported once. After that, prices change with `/setworth`, not by editing the file.
 - `/vault convert` adds each balance to the target economy. Before, it set the target to the source.
+  If the target refuses a deposit and putting the money back is refused too, the amount is logged
+  and written to the admin notices, and the command says how many balances need paying by hand.
 - `/bank undo` and history lookups run off the server thread for players. Payments go on while undo
   reads the ledger. From the console and RCON they read on the server thread, so the answer can be
   shown; the game waits for that read. Undo moves only money.
@@ -190,6 +203,10 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   breaking the sign; explosions leave shop blocks standing; one half of a double chest keeps the
   shop going.
 - Shops are removed only after other mods (land claims) had their chance to cancel the break.
+- Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
+  player shop's chest. The old code let anyone drain a shop with a hopper. Owners who feed their
+  shops with hoppers on purpose can set `shop.protectChestsFromAutomation` to `false` in the config
+  (items.json, `shop` section). After `/neoe reload`, `/chestshop reload` applies it.
 - Old admin shops that had a chest lose the chest link (admin shops have unlimited stock). The
   import report lists them.
 - NPC shop windows close when the player is more than 12 blocks away.
@@ -230,7 +247,8 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - A reward without an id gets one from its position (`reward1`, ...).
 - A key item that can't be used is refused; it does not fall back to virtual keys.
 - Closing the opening screen early hands the reward over at once.
-- New: an optional `money` field on rewards, paid through the bank.
+- New: an optional `money` field on rewards, paid through the bank. Money that rounds to less than
+  the currency's smallest unit is not paid, and the player is told.
 
 ### API for other mods
 
@@ -249,7 +267,14 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
   paid. Listeners that throw after a payment (new or old events) are logged and never stop the
   feature from handing over.
 - `/sell` takes the items before paying and puts them back if the payment is refused, so a mod
-  reacting to the payment can't change which items are taken.
+  reacting to the payment can't change which items are taken. If the database does not confirm the
+  payment, the items stay taken and an admin notice names the transaction and the items. Before,
+  they went back, so a payment that was saved after all paid for items the player still had.
+- A `/sell` worth more than one payment can hold is refused with a message. `/setworth` takes prices
+  up to 1,000,000,000.
+- Refunds by NeoEssentials fire no `PaymentAttemptEvent` and no old deposit or withdraw event, so no
+  mod can stop them. They do fire `TransactionCommittedEvent`. See
+  [developers/money.md](developers/money.md#refunds-made-by-neoessentials).
 - Accounts opened for a payment (`openMissingAccounts`, `PaymentRequest.give`) are opened by the
   bank only if the payment then goes through. A player's holding in a currency other than the main
   one opens at their first payment in it, with that currency's starting balance.
@@ -275,6 +300,5 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
-- Hoppers can still move items into and out of shop chests.
 - The economy API events in a running game: they are unit tested on a separate event bus, not with
   real players, shops, lots or crates.

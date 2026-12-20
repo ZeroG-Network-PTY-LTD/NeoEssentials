@@ -41,17 +41,20 @@ public class EconomyAPI {
     public static void setBalance(UUID player, BigDecimal amount) {
         Economy e = Economy.get();
         long units = units(e, amount);
-        if (e == null || units < 0 || !e.ensureAccount(player, BY)) return;
-        e.setBalance(player, units, "api.set", BY, "").ifPresent(r -> {
+        if (e == null || units < 0) return;
+        e.setBalance(player, units, "api.set", BY, "", true).ifPresent(r -> {
             if (!r.ok()) LOGGER.warn("EconomyAPI.setBalance({}, {}) was refused: {}", player, amount, r);
         });
     }
 
-    /** Pays money from the server to a player, opening their account if needed. New: {@code payNow(PaymentRequest.give(...))}. */
+    /**
+     * Pays money from the server to a player, opening their account as part of the payment if
+     * needed: a refused deposit opens nothing. New: {@code payNow(PaymentRequest.give(...))}.
+     */
     public static boolean deposit(UUID player, BigDecimal amount) {
         Economy e = Economy.get();
         long units = units(e, amount);
-        return e != null && units > 0 && e.ensureAccount(player, BY) && e.payOut(player, units, "api.deposit", BY, "").ok();
+        return e != null && units > 0 && e.grant(player, units, "api.deposit", BY, "").ok();
     }
 
     /** Takes money from a player to the server. False if they don't have enough. New: {@code payNow(PaymentRequest.charge(...))}. */

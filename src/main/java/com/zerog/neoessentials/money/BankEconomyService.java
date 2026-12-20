@@ -13,7 +13,9 @@ import java.util.UUID;
 /**
  * {@link EconomyService} for other mods ({@code NeoEssentialsAPI.getEconomyService()}), on top of the
  * bank. Deposits and withdrawals are payments from and to the server account, recorded with the
- * reason {@code api.*}. Everything answers false or zero while the economy is off.
+ * reason {@code api.*}. A deposit or set for a player without an account opens it as part of the
+ * payment, so a refused one leaves no new account behind. Everything answers false or zero while
+ * the economy is off.
  */
 @SuppressWarnings("deprecation") // the old interface, kept working for mods that still use it
 public final class BankEconomyService implements EconomyService {
@@ -29,7 +31,7 @@ public final class BankEconomyService implements EconomyService {
         Economy e = Economy.get();
         if (e == null) return false;
         long units = units(e, amount);
-        return units > 0 && e.ensureAccount(playerId, BY) && e.payOut(playerId, units, "api.deposit", BY, "").ok();
+        return units > 0 && e.grant(playerId, units, "api.deposit", BY, "").ok();
     }
 
     @Override public boolean withdraw(UUID playerId, double amount) {
@@ -44,14 +46,14 @@ public final class BankEconomyService implements EconomyService {
         Economy e = Economy.get();
         if (e == null || amount < 0) return false;
         long units = units(e, amount);
-        if (units < 0 || !e.ensureAccount(playerId, BY)) return false;
-        return e.setBalance(playerId, units, "api.set", BY, "").map(PaymentResult::ok).orElse(true);
+        if (units < 0) return false;
+        return e.setBalance(playerId, units, "api.set", BY, "", true).map(PaymentResult::ok).orElse(true);
     }
 
     @Override public boolean resetBalance(UUID playerId) {
         Economy e = Economy.get();
-        if (e == null || !e.ensureAccount(playerId, BY)) return false;
-        return e.setBalance(playerId, e.startingBalance(), "api.reset", BY, "").map(PaymentResult::ok).orElse(true);
+        if (e == null) return false;
+        return e.setBalance(playerId, e.startingBalance(), "api.reset", BY, "", true).map(PaymentResult::ok).orElse(true);
     }
 
     @Override public boolean hasAccount(UUID playerId) {

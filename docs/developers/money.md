@@ -159,6 +159,12 @@ if (result instanceof PaymentResult.Completed done) {
 // Unconfirmed: hand over nothing, refund nothing.
 ```
 
+`Unconfirmed` is rare. It only happens with a MySQL ledger. "Hand over nothing" is about goods
+you have not handed over yet. If you already took something from the player before paying, keep
+it: giving it back could leave the player with both, if the payment turns out saved. Write the
+transaction number and what you took where an admin will see it. NeoEssentials' own `/sell` works
+this way (see below).
+
 ### Why a payment was refused
 
 | `Refusal` | Why |
@@ -207,6 +213,23 @@ public static void buyTicket(ServerPlayer player) {
 If you can't hand over the goods after a completed payment, pay the money back with a second
 payment the other way, with a note saying why. Never try to fix a balance any other way.
 
+### Refunds made by NeoEssentials
+
+NeoEssentials pays some charges back itself when it can't hand over what was paid for:
+
+- a kit, `/createkit` or `/delkit` cost when the kit could not be given, saved or deleted
+  (`neoessentials:kit.refund`);
+- a shop trade whose goods were gone when they were moved, or a command sale whose commands all
+  failed (`neoessentials:shop.refund`);
+- an auction listing fee when the listing could not be saved (`neoessentials:auction.list_refund`).
+
+These refunds undo the charge exactly. `reverses()` of the refund is the charge's number.
+**Other mods can't cancel them.** They fire no `PaymentAttemptEvent` and no old deposit or
+withdraw event, and a listener that throws can't stop them either: otherwise a mod could leave a
+player charged for nothing. They still fire `TransactionCommittedEvent` like any transaction. The
+bank can still refuse one, for example when a shop owner already spent the money. NeoEssentials
+then writes an admin notice to `neoessentials/bank/records/admin/` with the amount owed.
+
 ## What /sell pays
 
 ```java
@@ -214,9 +237,13 @@ Optional<BigDecimal> price = economy.sellPrice(stack, player.getUUID());
 ```
 
 The price for the whole stack, after the seller's sell multiplier, rounded down to the main
-currency's decimals (with two decimals, 7.25 stays 7.25). Empty if the item has no price or the
-economy is off. Server thread only. Mods
+currency's decimals (with two decimals, 7.25 stays 7.25). Empty if the item has no price, the
+total is too large for the currency, or the economy is off. Server thread only. Mods
 can add prices; see [registries.md](registries.md).
+
+`/sell` itself takes the items first, then pays. A refused payment gives the items back. An
+`Unconfirmed` payment keeps them, and an admin notice names the transaction and the items. If the
+bank later finds the payment was not saved, an admin gives the items back by hand.
 
 ## History and single transactions
 
@@ -247,7 +274,7 @@ A `TransactionRecord` has:
 | `reason()` | With namespace, such as `neoessentials:shop.buy` or `mymod:quest.reward`. |
 | `causedBy()` | A player's UUID, a mod id, or a word such as `console`. |
 | `note()` | Free text, may be empty. |
-| `reverses()` | The transaction this one undoes (`/bank undo`), or 0. |
+| `reverses()` | The transaction this one undoes (`/bank undo`, or a refund by NeoEssentials), or 0. |
 | `changes()` | Every balance change, as `BalanceChange(account, currency, change)`. They add up to zero per currency. |
 | `involves(uuid)` | Whether this player's account is one of the changes. |
 

@@ -13,6 +13,7 @@ import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.bank.PaymentResult.Reason;
 import com.zerog.neoessentials.bank.PaymentResult.Rejected;
+import com.zerog.neoessentials.bank.Transaction;
 import net.neoforged.bus.api.IEventBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,10 @@ import java.util.function.ToLongFunction;
  * A cancel at 2 or 3 changes nothing and is written to the refused records with the message. A
  * listener that throws counts as a cancel, and nothing a listener throws at 5 reaches the caller:
  * the money has moved, so the caller must go on and hand over.
+ *
+ * <p>{@link #refund} is the exception to steps 2 and 3. It pays back a payment whose goods could
+ * not be handed over, so a mod could only leave the player charged for nothing by stopping it.
+ * It goes straight to the bank, and step 5 still tells listeners of it.
  */
 public final class PaymentGate {
     private static final Logger LOGGER = LoggerFactory.getLogger(PaymentGate.class);
@@ -99,6 +104,21 @@ public final class PaymentGate {
         PaymentResult result = bank.pay(payment, openings(payment, openMissing, currencies));
         if (serverThread) tellListeners();
         return new Outcome(result, "");
+    }
+
+    /**
+     * Pays back a transaction made since the start, such as a charge for goods that could not be
+     * handed over (see {@link Bank#refund}). No before-event: other mods can't stop a refund, and
+     * one that throws can't either. Listeners hear of it afterwards, like of any transaction.
+     *
+     * @throws IllegalStateException inside a {@link PaymentAttemptEvent} listener
+     */
+    public PaymentResult refund(Transaction original, String reason, String by, String note) {
+        boolean serverThread = onServerThread.getAsBoolean();
+        if (serverThread && asking) throw new IllegalStateException("No payments inside a PaymentAttemptEvent listener");
+        PaymentResult result = bank.refund(original, reason, by, note);
+        if (serverThread) tellListeners();
+        return result;
     }
 
     /**

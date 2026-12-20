@@ -40,8 +40,7 @@ public class NeoEssentialsShopEconomy implements ShopEconomyAdapter {
     public boolean credit(UUID player, BigDecimal amount) {
         Economy economy = Economy.get();
         long units = units(economy, amount);
-        return units == 0 || units > 0 && economy.ensureAccount(player, "shop")
-            && economy.payOut(player, units, "shop.credit", "shop", "").ok();
+        return units == 0 || units > 0 && economy.grant(player, units, "shop.credit", "shop", "").ok();
     }
 
     @Override

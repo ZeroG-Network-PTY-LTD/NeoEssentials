@@ -23,12 +23,17 @@ public final class Payment {
     private static final Pattern REASON = Pattern.compile("([a-z][a-z0-9_]{1,63}:)?[a-z0-9_]+(\\.[a-z0-9_]+)*");
 
     private Payment(String reason, String by) {
-        if (reason.length() > 128 || !REASON.matcher(reason).matches()) throw new IllegalArgumentException("Bad reason code: " + reason);
+        checkReason(reason);
         this.reason = reason;
         this.by = Objects.requireNonNull(by);
     }
 
     public static Payment of(String reason, String by) { return new Payment(reason, by); }
+
+    /** @throws IllegalArgumentException if this is not a reason code a payment may have */
+    static void checkReason(String reason) {
+        if (reason.length() > 128 || !REASON.matcher(reason).matches()) throw new IllegalArgumentException("Bad reason code: " + reason);
+    }
 
     public Payment move(AccountId from, AccountId to, Currency currency, long units) {
         moves.add(new Move(Objects.requireNonNull(from), Objects.requireNonNull(to), currency.id(), units));

@@ -8,9 +8,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.config.ConfigManager;
-import com.zerog.neoessentials.money.Amounts;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.money.ItemPricing;
+import com.zerog.neoessentials.money.SaleSettlement;
 import com.zerog.neoessentials.util.ItemNames;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.SaveNow;
@@ -35,13 +35,18 @@ import java.util.Optional;
  * {@code /sell}, {@code /worth} and {@code /setworth}. The server buys items at their price times
  * the seller's multiplier. Prices come from {@link ItemPricing}: other mods' price sources and the
  * {@code /setworth} table, which is all {@code /setworth} edits. Selling is check, take the items,
- * pay, all in one server tick; if the payment is not final the items go back. Taking first matters:
+ * pay, all in one server tick. A refused payment gives the items back. One the database did not
+ * confirm keeps them, with an admin notice ({@link SaleSettlement}), because it may have been
+ * saved and giving them back could leave the player with both. Taking first matters:
  * other mods' listeners run during the payment ({@code TransactionCommittedEvent}) and may move
  * items, so the slots checked are only right until then. The player's file is saved right after,
  * so a crash can't give the items back while the payment stays in the ledger.
  */
 final class SellCommands {
     private SellCommands() {}
+
+    /** The highest price {@code /setworth} takes, so a typo can't make one item worth more than any balance. */
+    static final double MAX_WORTH = 1_000_000_000d;
 
     /** What one sale takes: how many items from which inventory slots. */
     private record Sale(Map<Integer, Integer> slots, int count, long units, String what) {}
@@ -85,7 +90,7 @@ final class SellCommands {
             .then(Commands.argument("item", ResourceLocationArgument.id())
                 .then(Commands.literal("remove")
                     .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(), -1)))
-                .then(Commands.argument("price", DoubleArgumentType.doubleArg(0))
+                .then(Commands.argument("price", DoubleArgumentType.doubleArg(0, MAX_WORTH))
                     .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(),
                         DoubleArgumentType.getDouble(ctx, "price"))))));
     }
@@ -170,7 +175,12 @@ final class SellCommands {
         }
         BigDecimal multiplier = economy.sellMultiplier(player.getUUID());
         long units = 0;
-        for (Map.Entry<BigDecimal, Integer> e : byPrice.entrySet()) units += Amounts.sale(e.getKey(), multiplier, e.getValue(), economy.currency());
+        try {
+            for (Map.Entry<BigDecimal, Integer> e : byPrice.entrySet()) units = SaleSettlement.add(units, e.getKey(), multiplier, e.getValue(), economy.currency());
+        } catch (ArithmeticException tooMuch) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.sell.too_much"));
+            return 0;
+        }
         Sale sale = new Sale(slots, count, units, count + "x " + id);
         if (!complete(source, economy, player, sale)) return 0;
         int sold = count;
@@ -203,9 +213,14 @@ final class SellCommands {
                 skippedNamed.add(s.getHoverName().getString());
                 continue;
             }
+            try {
+                units = SaleSettlement.add(units, price.get(), multiplier, s.getCount(), economy.currency());
+            } catch (ArithmeticException tooMuch) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.sell.too_much"));
+                return 0;
+            }
             slots.put(i, s.getCount());
             counts.merge(ItemNames.id(s), s.getCount(), Integer::sum);
-            units += Amounts.sale(price.get(), multiplier, s.getCount(), economy.currency());
             count += s.getCount();
         }
         if (slots.isEmpty() && skippedNamed.isEmpty()) {
@@ -227,8 +242,8 @@ final class SellCommands {
     }
 
     /**
-     * Takes the items, then pays. If the payment is not final (refused, or unconfirmed by the
-     * database), the items go back.
+     * Takes the items, then pays. A refused payment gives them back. An unconfirmed one keeps them
+     * and writes an admin notice with the transaction number and the items.
      */
     private static boolean complete(CommandSourceStack source, Economy economy, ServerPlayer player, Sale sale) {
         // Items worth less than one unit in total are not taken for nothing.
@@ -246,13 +261,19 @@ final class SellCommands {
             putBack(inv, taken);
             throw e;
         }
-        if (!result.ok()) {
+        String seller = player.getGameProfile().getName() + " (" + player.getUUID() + ")";
+        SaleSettlement.Items items = SaleSettlement.settle(result, seller, sale.what(), economy.format(sale.units()), Economy::adminNotice);
+        if (items == SaleSettlement.Items.GIVE_BACK) {
             putBack(inv, taken);
             Talk.notDone(source, economy, result, "commands.neoessentials.economy.storage_failed");
             return false;
         }
         inv.setChanged();
         SaveNow.player(player);
+        if (result instanceof PaymentResult.Unconfirmed u) {
+            source.sendFailure(MessageUtil.warning("commands.neoessentials.sell.unconfirmed", u.transaction().seq()));
+            return false;
+        }
         return true;
     }
 
