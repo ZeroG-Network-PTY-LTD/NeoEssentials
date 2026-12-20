@@ -217,14 +217,34 @@ public final class Bank implements AutoCloseable {
     }
 
     /**
-     * Undoes a transaction by paying everything back. It follows the normal rules, so it is rejected
-     * if someone has already spent the money. Reads storage, so keep it off the server thread.
-     *
-     * <p>The ledger is read without holding the bank's lock, so payments go on meanwhile. An undo
-     * that lands after that read is caught by {@link #reversed}: every transaction reaches
-     * {@link #apply(Transaction, boolean)} before this bank can append after it.
+     * What looking up a transaction for {@code /bank undo} found: the transaction, or why it can't
+     * be undone. Exactly one of the two is set.
+     */
+    public record Reversal(Transaction original, Rejected refused) {
+        /** What undoing it would change: every posting the other way. Empty when refused. */
+        public Map<Holding, Long> changes() {
+            Map<Holding, Long> changes = new LinkedHashMap<>();
+            if (original != null) for (Posting p : original.postings()) changes.merge(p.holding(), Math.negateExact(p.change()), Math::addExact);
+            changes.values().removeIf(change -> change == 0);
+            return changes;
+        }
+    }
+
+    /**
+     * Undoes a transaction by paying everything back: {@link #findReversal} then
+     * {@link #reverse(Transaction, String)}. Reads storage, so keep it off the server thread.
      */
     public PaymentResult reverse(long seq, String by) throws IOException {
+        Reversal found = findReversal(seq);
+        return found.refused() != null ? found.refused() : reverse(found.original(), by);
+    }
+
+    /**
+     * Finds a transaction to undo and checks that it was not undone before. Reads the ledger
+     * without holding the bank's lock, so payments go on meanwhile; keep it off the server thread.
+     * An undo that lands after this read is caught by {@link #reverse(Transaction, String)}.
+     */
+    public Reversal findReversal(long seq) throws IOException {
         long known;
         synchronized (this) { known = lastSeq; }
         Transaction[] original = new Transaction[1];
@@ -236,14 +256,28 @@ public final class Bank implements AutoCloseable {
                 return !undoneBefore[0] && tx.seq() > seq;
             });
         }
-        if (undoneBefore[0]) return new Rejected(Reason.ALREADY_REVERSED, null);
-        if (original[0] == null) return new Rejected(Reason.NO_SUCH_TRANSACTION, null);
-        Map<Holding, Long> changes = new LinkedHashMap<>();
-        for (Posting p : original[0].postings()) changes.put(p.holding(), Math.negateExact(p.change()));
-        synchronized (this) {
-            return commit(() -> reversed.contains(seq) ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes),
-                "reversal", by, "Undo of #" + seq, seq, changes);
+        if (undoneBefore[0]) return new Reversal(null, new Rejected(Reason.ALREADY_REVERSED, null));
+        if (original[0] == null) return new Reversal(null, new Rejected(Reason.NO_SUCH_TRANSACTION, null));
+        return new Reversal(original[0], null);
+    }
+
+    /**
+     * Undoes a transaction found by {@link #findReversal}. It follows the normal rules, so it is
+     * rejected if someone has already spent the money. Reads no storage: an undo since
+     * {@link #findReversal} read the ledger is caught by {@link #reversed}, because every
+     * transaction reaches {@link #apply(Transaction, boolean)} before this bank can append after it.
+     */
+    public synchronized PaymentResult reverse(Transaction original, String by) {
+        long seq = original.seq();
+        Map<Holding, Long> changes;
+        try {
+            changes = new Reversal(original, null).changes();
+        } catch (ArithmeticException overflow) {
+            return new Rejected(Reason.INVALID_PAYMENT, null);
         }
+        if (changes.isEmpty()) return new Rejected(Reason.INVALID_PAYMENT, null);
+        return commit(() -> reversed.contains(seq) ? new Rejected(Reason.ALREADY_REVERSED, null) : check(changes),
+            "reversal", by, "Undo of #" + seq, seq, changes);
     }
 
     /**
@@ -283,7 +317,7 @@ public final class Bank implements AutoCloseable {
      * Balance changes as moves, for the refused records. They add up to zero in every currency, so
      * each currency's payers are paired with its receivers in order.
      */
-    static List<Payment.Move> moves(Map<Holding, Long> changes) {
+    public static List<Payment.Move> moves(Map<Holding, Long> changes) {
         List<Payment.Move> moves = new ArrayList<>();
         Map<String, List<long[]>> payers = new LinkedHashMap<>(), receivers = new LinkedHashMap<>();
         List<Holding> holdings = new ArrayList<>(changes.keySet());

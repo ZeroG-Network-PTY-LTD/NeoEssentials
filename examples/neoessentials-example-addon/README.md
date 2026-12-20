@@ -12,7 +12,7 @@ NeoEssentials repository.
 | `ExampleAddon` | The mod class. It checks the mod id and then the API class itself: NeoEssentials builds from before the API (such as 1.0.9) have the same mod id but no API. Without the API it logs one line and does nothing. |
 | `NeoEssentialsCompat` | The only entry to API code, so the API classes are never loaded without NeoEssentials. Registers everything below. |
 | `ExamplePayCommand` | `/examplepay <payer> <payee> <amount> [note]` (op level 2): one payment with two moves, the amount to the payee and a 5% fee to the server, with the reason `neoessentials_example:command.transfer`. |
-| `PaymentListeners` | Logs every committed transaction (`TransactionCommittedEvent`), and cancels any payment whose note contains `blocked-by-example` (`PaymentAttemptEvent`). |
+| `PaymentListeners` | Logs every committed transaction (`TransactionCommittedEvent`), and cancels any payment whose note contains `blocked-by-example` (`PaymentAttemptEvent`). Also logs `/bank undo` before it happens (`PaymentAttemptEvent.reverses()`), account openings (`AccountOpeningEvent`), auction cancels (`AuctionEvent.Cancelling`) and `/sell` sales with their items (`SellEvent.Post`). |
 | `XpLevelsReward` | A crate reward type, `neoessentials_example:xp_levels`. |
 | `FixedPrices` | An item price source for `/sell` and `/worth`: amethyst shards at 7.25, echo shards at 150. |
 
@@ -37,6 +37,14 @@ Put this jar and the NeoEssentials jar in a server's `mods/` folder.
 
 The payments are in `neoessentials/bank/records/reasons/mod-neoessentials_example/`, the refused one in
 `neoessentials/bank/records/refused/`, and the log shows `[example] tx #...` for every transaction.
+
+```
+/bank undo 12        -> log: [example] payment neoessentials:reversal undoes #12
+/sell hand           -> log: [example] sold 64x minecraft:amethyst_shard for 464.00, transaction #13
+```
+
+A player's first join logs `[example] opening an account for ...`, and taking an auction listing
+back logs `[example] auction lot ... is being taken back by ...`.
 
 A crate reward in `config/neoessentials/crates.json`:
 

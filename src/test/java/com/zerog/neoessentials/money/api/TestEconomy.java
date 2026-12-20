@@ -16,6 +16,7 @@ import net.neoforged.bus.api.IEventBus;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,13 +65,19 @@ final class TestEconomy implements EconomyAccess, AutoCloseable {
     }
 
     TestEconomy(Ledger ledger) throws IOException {
+        this(ledger, Duration.ofSeconds(10));
+    }
+
+    /** @param hopWait how long a payment from another thread waits for the test's server thread */
+    TestEconomy(Ledger ledger, Duration hopWait) throws IOException {
         bank = new Bank(ledger, AccountRules.between(0, 1_000_000), List.of(COINS, GEMS), Clock.systemUTC());
         after = new AfterEvents(bus, tx -> Convert.transaction(tx, CURRENCIES), leaderboardRefreshes::incrementAndGet);
         bank.addListener(after);
         bank.addListener(new BankListener() {
             @Override public void refused(Refusal refusal) { refused.add(refusal); }
         });
-        gate = new PaymentGate(bank, bus, this::onServerThread, COINS, c -> startingUnits.getOrDefault(c, 0L), refused::add, after, Clock.systemUTC());
+        gate = new PaymentGate(bank, bus, server, this::onServerThread, hopWait, COINS, c -> startingUnits.getOrDefault(c, 0L), refused::add,
+            after, Clock.systemUTC());
     }
 
     /** Opens accounts for Alice ($100.00) and Bob ($0.00): transactions 1 and 2. */

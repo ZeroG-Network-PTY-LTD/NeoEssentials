@@ -8,7 +8,7 @@ NeoEssentials had several ways into its economy before the new API. They all sti
 | `com.zerog.neoessentials.api.economy.EconomyService`, from `NeoEssentialsAPI.getEconomyService()` | Deprecated. Keeps working. |
 | `EconomyDepositEvent`, `EconomyWithdrawEvent`, `EconomyTransactionEvent`, `ShopTransactionEvent` | Deprecated. Still fire. |
 | The Vault API (`com.zerog.neoessentials.vault.api`) | Not deprecated. Unchanged. |
-| `ShopEconomyAdapter` and `ShopEconomyRegistry` | Not deprecated. Unchanged. |
+| `ShopEconomyAdapter` and `ShopEconomyRegistry` (`com.zerog.neoessentials.shop.api`) | Deprecated for mods. Keep working. Use `registerShopEconomy` with a `ShopEconomy`. |
 
 The deprecated classes keep their signatures and are not scheduled for removal. You don't have to
 migrate. The new API gives you things the old ones can't:
@@ -19,7 +19,7 @@ migrate. The new API gives you things the old ones can't:
 - `BigDecimal` amounts that are never rounded;
 - an event before every payment with its reason, and one after every transaction;
 - events for shops, the auction house and crates;
-- your own item prices and crate reward types.
+- your own item prices, crate reward types and shop economies.
 
 Watch the name: the API entry point is `com.zerog.neoessentials.api.economy.NeoEssentialsEconomy`.
 There is an internal class `com.zerog.neoessentials.vault.impl.NeoEssentialsEconomy` with the same
@@ -121,7 +121,7 @@ How the two differ on a NeoEssentials server:
 | Amounts | `double`, rounded half up to the currency | `BigDecimal`, never rounded |
 | Reason in the records | `vault.deposit`, `vault.withdraw` | Your own, `modid:path` |
 | Result | `EconomyResponse` with a text error | `PaymentResult` with a `Refusal` |
-| `PaymentAttemptEvent` | Only when called on the server thread | Always (payments always run on the server thread) |
+| `PaymentAttemptEvent` | Always. Called on another thread, the payment moves to the server thread and waits for it, up to 10 seconds. | Always (payments always run on the server thread) |
 
 Before:
 
@@ -137,7 +137,27 @@ NeoEssentialsEconomy.api().pay(PaymentRequest.give(PaymentReason.of("mymod", "qu
 
 `pay` works from any thread. On the server thread you can use `payNow` and get the result at once.
 
-The shop economy adapters (`ShopEconomyAdapter`, `ShopEconomyRegistry`) are not affected either.
+## From ShopEconomyAdapter and ShopEconomyRegistry
+
+The old way to make the shops pay with another economy was to implement
+`com.zerog.neoessentials.shop.api.ShopEconomyAdapter` and call
+`ShopEconomyRegistry.getInstance().register(...)`. That still works, but it has problems: it is not
+in the API jar, it is one slot that NeoEssentials itself fills with its Vault bridge at every server
+start, and the last mod to call `register` wins.
+
+The new way is `ShopEconomy`, registered in `RegisterEconomyExtensionsEvent` with a priority. It is
+in the API jar, it is registered again at every start, and it always wins over the old slot. See
+[registries.md](registries.md#shop-economies).
+
+| `ShopEconomyAdapter` | `ShopEconomy` |
+| --- | --- |
+| `getProviderName()` | `name()` |
+| `getBalance(uuid)` | `balance(uuid)` |
+| `hasBalance(uuid, amount)` | `has(uuid, amount)`, optional |
+| `debit(uuid, amount)` | `withdraw(uuid, amount)` |
+| `credit(uuid, amount)` | `deposit(uuid, amount)` |
+| `format(amount)` | `format(amount)` |
+| `ShopEconomyRegistry.getInstance().register(adapter)` | `event.registerShopEconomy("mymod:coins", priority, economy)` |
 
 ## From the old events
 
@@ -154,8 +174,9 @@ once per payment and has the reason, who caused it, the note and every move.
 
 Differences:
 
-- The old events also fire for payments made off the server thread. `PaymentAttemptEvent` fires
-  only for payments made on the server thread.
+- Both now fire on the server thread for every payment. Before the API, the old events fired on
+  whichever thread paid, such as a Vault call from another mod's thread. Now that payment moves to
+  the server thread first.
 - Both fire for the same payment: first `PaymentAttemptEvent`, then the old ones. If you listen to
   both, you see each payment twice.
 - A listener that throws counts as a cancel, for both the new and the old events: the payment is

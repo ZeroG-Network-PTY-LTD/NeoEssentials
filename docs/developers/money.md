@@ -132,7 +132,7 @@ economy.pay(request).thenAccept(result -> {
 ```
 
 `payNow` throws `IllegalStateException` off the server thread, and inside a
-`PaymentAttemptEvent` listener. Nothing else makes it throw: another mod's listener that throws
+`PaymentAttemptEvent` or `AccountOpeningEvent` listener. Nothing else makes it throw: another mod's listener that throws
 before the payment refuses it with `CANCELLED`, one that throws after it is logged. `pay` works
 from any thread. Called on the server thread, its future is already complete. While the economy is
 off, both give `Refused` with `ECONOMY_OFF`; the future of `pay` never fails for that.
@@ -175,7 +175,7 @@ this way (see below).
 | `NO_ACCOUNT` | A player in the payment has no account, and the request did not ask to open one. `account()` names them. |
 | `INSUFFICIENT_FUNDS` | A payer doesn't have enough. `account()` names them. |
 | `ABOVE_MAXIMUM` | A player would go above the maximum balance in `bank.json`. |
-| `CANCELLED` | A mod cancelled it in `PaymentAttemptEvent`, or in an old deposit or withdraw event, or a listener of those threw. `message()` is that mod's message. |
+| `CANCELLED` | A mod cancelled it in `PaymentAttemptEvent`, `AccountOpeningEvent` (for an account the payment would open), or an old deposit or withdraw event, or a listener of those threw. `message()` is that mod's message. |
 | `STORAGE_FAILED` | The ledger could not be written. |
 | `OTHER` | Anything else. `message()` says what. |
 
@@ -281,5 +281,5 @@ A `TransactionRecord` has:
 NeoEssentials' own payments show with the namespace `neoessentials`. For example
 `neoessentials:pay` is `/pay`, `neoessentials:sell` is `/sell`, `neoessentials:shop.buy` and
 `neoessentials:shop.sell` are shop trades, `neoessentials:auction.buy` is an auction purchase and
-`neoessentials:crate.reward` is crate money. Payments through the old API show as
-`neoessentials:api.*`, and through Vault as `neoessentials:vault.*`.
+`neoessentials:crate.reward` is crate money. `/bank undo` is `neoessentials:reversal`. Payments
+through the old API show as `neoessentials:api.*`, and through Vault as `neoessentials:vault.*`.

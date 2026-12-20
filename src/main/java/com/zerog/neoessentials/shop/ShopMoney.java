@@ -1,10 +1,13 @@
 package com.zerog.neoessentials.shop;
 
+import com.zerog.neoessentials.api.economy.shop.ShopEconomy;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.bank.Transaction;
 import com.zerog.neoessentials.money.Economy;
+import com.zerog.neoessentials.money.api.ApiEvents;
+import com.zerog.neoessentials.money.api.Extensions;
 import com.zerog.neoessentials.shop.api.NeoEssentialsShopEconomy;
 import com.zerog.neoessentials.shop.api.ShopEconomyAdapter;
 import com.zerog.neoessentials.shop.api.ShopEconomyRegistry;
@@ -12,6 +15,8 @@ import com.zerog.neoessentials.vault.api.VaultEconomy;
 import com.zerog.neoessentials.vault.api.VaultServiceRegistry;
 import com.zerog.neoessentials.vault.impl.NeoEssentialsEconomy;
 import com.zerog.neoessentials.vault.impl.VaultShopEconomyAdapter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -20,12 +25,20 @@ import java.util.UUID;
 
 /**
  * Pays for trades. With the NeoEssentials bank (the usual case) every trade is one payment, so
- * it happens completely or not at all. When another mod's economy has taken over the shops
- * (through {@link ShopEconomyRegistry} or a higher-priority Vault economy) the money is not in the
- * bank, and the trade is a withdraw and a deposit through that mod, as before; a deposit it
- * refuses after the withdraw is written down as money owed.
+ * it happens completely or not at all. When another mod's economy has taken over the shops the
+ * money is not in the bank, and the trade is a withdraw and a deposit through that mod, as before;
+ * a deposit it refuses after the withdraw is written down as money owed. Which economy pays, first
+ * match wins:
+ * <ol>
+ * <li>a {@link ShopEconomy} a mod registered in {@code RegisterEconomyExtensionsEvent} (the public way);</li>
+ * <li>an adapter set through the old {@link ShopEconomyRegistry}, other than the Vault bridge;</li>
+ * <li>the highest-priority Vault economy, if it is another mod's;</li>
+ * <li>the NeoEssentials bank.</li>
+ * </ol>
  */
 final class ShopMoney {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShopMoney.class);
+
     private ShopMoney() {}
 
     sealed interface Outcome {}
@@ -42,6 +55,7 @@ final class ShopMoney {
 
     /** Whether trades go through the NeoEssentials bank right now. */
     static boolean bankPays() {
+        if (Extensions.current().shopEconomy().isPresent()) return false;
         ShopEconomyAdapter adapter = ShopEconomyRegistry.getInstance().getAdapter();
         if (adapter instanceof NeoEssentialsShopEconomy) return true;
         if (!(adapter instanceof VaultShopEconomyAdapter)) return false;
@@ -85,7 +99,7 @@ final class ShopMoney {
 
     private static Outcome external(boolean customerBuys, UUID customer, UUID owner, BigDecimal price, String note,
                                     String customerShort, String ownerShort) {
-        ShopEconomyAdapter eco = ShopEconomyRegistry.getInstance().getAdapter();
+        ShopEconomyAdapter eco = outside();
         BigDecimal amount = price.setScale(2, RoundingMode.HALF_UP);
         if (amount.signum() == 0) return Paid.OUTSIDE_THE_BANK;
         UUID payer = customerBuys ? customer : owner;
@@ -118,7 +132,7 @@ final class ShopMoney {
             return false;
         }
         if (bankPays()) return true; // a free trade moved no money
-        ShopEconomyAdapter eco = ShopEconomyRegistry.getInstance().getAdapter();
+        ShopEconomyAdapter eco = outside();
         BigDecimal amount = price.setScale(2, RoundingMode.HALF_UP);
         UUID from = customerBuys ? owner : customer;
         UUID to = customerBuys ? customer : owner;
@@ -134,6 +148,54 @@ final class ShopMoney {
         return true;
     }
 
+    /** The economy for trades outside the bank: a mod's registered one first, else the old registry's adapter. */
+    static ShopEconomyAdapter outside() {
+        Optional<Extensions.Shop> registered = Extensions.current().shopEconomy();
+        return registered.isPresent() ? new Registered(registered.get()) : ShopEconomyRegistry.getInstance().getAdapter();
+    }
+
+    /**
+     * A mod's {@link ShopEconomy} where the trade code expects an adapter. Whatever the mod throws
+     * is logged and counts as a failure (a balance of zero), so a bug in it can't break a trade
+     * halfway without the owed money being written down.
+     */
+    record Registered(Extensions.Shop shop) implements ShopEconomyAdapter {
+        @Override public String getProviderName() {
+            return guarded("name", () -> shop.economy().name(), shop.id());
+        }
+
+        @Override public BigDecimal getBalance(UUID player) {
+            BigDecimal balance = guarded("balance", () -> shop.economy().balance(player), BigDecimal.ZERO);
+            return balance == null ? BigDecimal.ZERO : balance;
+        }
+
+        @Override public boolean hasBalance(UUID player, BigDecimal amount) {
+            return guarded("has", () -> shop.economy().has(player, amount), false);
+        }
+
+        @Override public boolean debit(UUID player, BigDecimal amount) {
+            return guarded("withdraw", () -> shop.economy().withdraw(player, amount), false);
+        }
+
+        @Override public boolean credit(UUID player, BigDecimal amount) {
+            return guarded("deposit", () -> shop.economy().deposit(player, amount), false);
+        }
+
+        @Override public String format(BigDecimal amount) {
+            return guarded("format", () -> shop.economy().format(amount), amount.toPlainString());
+        }
+
+        private <T> T guarded(String what, java.util.function.Supplier<T> call, T failed) {
+            try {
+                return call.get();
+            } catch (Throwable t) {
+                ApiEvents.rethrowIfFatal(t);
+                LOGGER.error("The shop economy {} failed in {}; counted as a failure", shop.id(), what, t);
+                return failed;
+            }
+        }
+    }
+
     /** An amount for messages, such as {@code $1,250.00}. */
     static String format(BigDecimal amount) {
         Economy economy = Economy.get();
@@ -145,11 +207,11 @@ final class ShopMoney {
                 return c.symbol() + amount.toPlainString();
             }
         }
-        return ShopEconomyRegistry.getInstance().getAdapter().format(amount);
+        return outside().format(amount);
     }
 
     /** A player's balance for display, in the economy the shops use. */
     static BigDecimal balance(UUID player) {
-        return bankPays() ? Economy.balanceOrZero(player) : ShopEconomyRegistry.getInstance().getAdapter().getBalance(player);
+        return bankPays() ? Economy.balanceOrZero(player) : outside().getBalance(player);
     }
 }

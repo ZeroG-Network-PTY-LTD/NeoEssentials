@@ -553,8 +553,10 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // The public economy API as its own jar, for other mods to compile against (compileOnly; the
-// classes themselves ship inside the mod jar). Only com.zerog.neoessentials.api.economy, at its own
-// version economy_api_version. Publish it locally with ./gradlew publishApiPublicationToMavenLocal.
+// classes themselves ship inside the mod jar). Only com.zerog.neoessentials.api.economy and its
+// subpackages (events, auction, crate, sell, and shop with ShopEconomy, the public way to pay the
+// shops with another economy), at its own version economy_api_version. The old internal
+// shop.api.ShopEconomyAdapter is deliberately not in it. Publish it locally with ./gradlew publishApiPublicationToMavenLocal.
 // JitPack can't build Minecraft code, so jitpack.yml stays vault-api only.
 def apiIncludes = ['com/zerog/neoessentials/api/economy/**']
 def economyApiVersion = project.property('economy_api_version')

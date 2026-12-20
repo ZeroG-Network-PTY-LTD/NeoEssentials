@@ -29,6 +29,9 @@ final class NeoEssentialsCompat {
 
         NeoForge.EVENT_BUS.addListener(PaymentListeners::logTransaction);
         NeoForge.EVENT_BUS.addListener(PaymentListeners::blockMarkedPayments);
+        NeoForge.EVENT_BUS.addListener(PaymentListeners::logAccountOpening);
+        NeoForge.EVENT_BUS.addListener(PaymentListeners::logAuctionCancel);
+        NeoForge.EVENT_BUS.addListener(PaymentListeners::logSale);
         NeoForge.EVENT_BUS.addListener(NeoEssentialsCompat::registerExtensions);
         NeoForge.EVENT_BUS.addListener(NeoEssentialsCompat::economyStarted);
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> ExamplePayCommand.register(event.getDispatcher()));

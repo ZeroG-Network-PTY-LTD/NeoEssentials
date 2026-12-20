@@ -666,6 +666,7 @@
     "commands.neoessentials.sell.item_sold":  "§aSold §f{0}x {1}§a for §2{2}§a (§2{3}§a each).",
     "commands.neoessentials.sell.inventory_sold":  "§aSold §f{0}§a item type(s) for §2{1}§a.",
     "commands.neoessentials.sell.nothing_to_sell":  "§cYou have no items with a sell price in your inventory.",
+    "commands.neoessentials.sell.cancelled_by_mod":  "§cAnother mod stopped this sale. Your items were not taken.",
     "commands.neoessentials.sell.too_much":  "§cThat sale is worth more than one payment can hold. Sell fewer items at once.",
     "commands.neoessentials.sell.unconfirmed":  "§eThe database did not confirm transaction §f#{0}§e. Your items were taken. If the payment turns out not saved, an admin gives them back. Check it with §f/bank tx {0}§e.",
     "commands.neoessentials.sell.named_items_skipped":  "§e{0} named item(s) were skipped (selling named items is disabled).",

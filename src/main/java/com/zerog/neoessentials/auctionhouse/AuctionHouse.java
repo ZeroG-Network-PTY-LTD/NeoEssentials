@@ -473,6 +473,9 @@ public final class AuctionHouse {
         Lot seen = market.lot(id).orElse(null);
         ItemStack stack = seen == null ? ItemStack.EMPTY : stack(seen);
         boolean deliver = !stack.isEmpty() && Goods.fits(seller.getInventory(), stack);
+        // Other mods only get a say about a cancel that can happen: the seller's own lot, for sale.
+        if (seen != null && seen.seller().equals(seller.getUUID()) && seen.state() == Lot.State.ACTIVE
+            && !AuctionApiEvents.allowed(seller, new AuctionEvent.Cancelling(AuctionApiEvents.view(seen, stack), seller, !deliver))) return;
         Market.Change change = market.cancel(id, seller.getUUID(), deliver);
         if (!(change instanceof Market.Change.Done done)) {
             failed(seller, change, "cancel", seen, "commands.neoessentials.ah.gui.cancel_failed");

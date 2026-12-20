@@ -22,7 +22,8 @@ Package names below are short for `com.zerog.neoessentials.api.economy.*`.
 
 | Event | When it fires | Thread | Cancellable | What cancelling does |
 | --- | --- | --- | --- | --- |
-| `event.PaymentAttemptEvent` | Before a payment made on the server thread: NeoEssentials' own and every API payment | Server | Yes | The payment is refused with `CANCELLED`. Nothing changes. The refusal is recorded with your message. |
+| `event.PaymentAttemptEvent` | Before every payment, from any thread: NeoEssentials' own (also `/bank undo`), every API payment, Vault and the old APIs | Server | Yes | The payment is refused with `CANCELLED`. Nothing changes. The refusal is recorded with your message. |
+| `event.AccountOpeningEvent` | Before a player's account opens: first join, `/balance`, `/eco`, Vault, the old APIs, or a payment that opens it | Server | Yes | No account opens. For a payment, the payment is refused with `CANCELLED`. |
 | `event.TransactionCommittedEvent` | After every committed transaction, once, in ledger order. Also transactions of other servers on a shared MySQL ledger. | Server | No | |
 | `event.EconomyStateEvent.Started` | The economy started: at server start, or at `/neoe reload` if it was off | Server | No | |
 | `event.EconomyStateEvent.Stopping` | The economy is about to stop, after shops and the auction house stopped. It still works during the event. | Server | No | |
@@ -33,18 +34,21 @@ Package names below are short for `com.zerog.neoessentials.api.economy.*`.
 | `auction.AuctionEvent.Listed` | The lot is saved, the fee paid, the item gone from the hand | Server | No | |
 | `auction.AuctionEvent.Buying` | A player is about to buy, after the lot, item and money were checked, before the lot is reserved and paid | Server | Yes | Nothing is bought or paid. The player sees your message, or a general one. |
 | `auction.AuctionEvent.Sold` | A lot was paid for | Server | No | |
+| `auction.AuctionEvent.Cancelling` | The seller is about to take a listing back, after the lot was checked | Server | Yes | The lot stays for sale. The player sees your message, or a general one. |
 | `auction.AuctionEvent.Cancelled` | The seller took the listing back | Server | No | |
 | `auction.AuctionEvent.Expired` | The listing ran out and the item is in the seller's collection box. Listings that ran out while the server was off fire at the next start. | Server | No | |
 | `crate.CrateEvent.Open` | A player is about to open a crate, before a key is spent | Server | Yes | No key is spent, a key item stays as it is. The player sees your message, or a general one. |
 | `crate.CrateEvent.KeyUsed` | A key was spent and the reward picked. The opening screen comes next. | Server | No | |
 | `crate.CrateEvent.RewardGiven` | A reward was handed over: item, money, custom parts and commands | Server | No | |
+| `sell.SellEvent.Pre` | `/sell` counted and priced the items, before they are taken | Server | Yes | Nothing is taken or paid. The player sees your message, or a general one. |
+| `sell.SellEvent.Post` | `/sell` took the items and the payment went through | Server | No | |
 
 The old events still fire. They are deprecated; see [migrating.md](migrating.md).
 
 | Old event | When it fires | Thread | Cancellable | What cancelling does |
 | --- | --- | --- | --- | --- |
-| `com.zerog.neoessentials.api.event.EconomyDepositEvent` | Before a payment, once per player who receives money, per currency. Also off the server thread. Not for refunds, account openings or `/bank undo`. | The thread that pays | Yes | The payment is refused with `CANCELLED`. Nothing changes. |
-| `com.zerog.neoessentials.api.event.EconomyWithdrawEvent` | The same, per player who pays | The thread that pays | Yes | The same |
+| `com.zerog.neoessentials.api.event.EconomyDepositEvent` | Before a payment, once per player who receives money, per currency, right after `PaymentAttemptEvent`. Not for refunds, account openings or `/bank undo`. | Server | Yes | The payment is refused with `CANCELLED`. Nothing changes. |
+| `com.zerog.neoessentials.api.event.EconomyWithdrawEvent` | The same, per player who pays | Server | Yes | The same |
 | `com.zerog.neoessentials.economy.events.EconomyTransactionEvent` | After a `/pay`, with the amount the recipient got | Server | No | |
 | `com.zerog.neoessentials.shop.events.ShopTransactionEvent` | After a shop trade, just before `ShopTradeEvent.Post` | Server | No | |
 
@@ -55,13 +59,23 @@ on your compile classpath.
 
 ### PaymentAttemptEvent
 
-Fired before every payment made on the server thread. That covers NeoEssentials' own payments
-(`/pay`, `/sell`, shops, the auction house, crates, kits, `/eco`, the dashboard) and every payment
-of this API.
+Fired before every payment. That covers NeoEssentials' own payments (`/pay`, `/sell`, shops, the
+auction house, crates, kits, `/eco`, `/bank undo`, the dashboard), every payment of this API, and
+payments through Vault, `EconomyService` and `EconomyAPI`.
+
+It always fires on the server thread. A payment asked for on another thread (Vault and the old
+APIs may be called from anywhere, the dashboard answers web requests on its own threads) moves to
+the server thread, and the caller waits for it. If the server thread has not taken it within 10
+seconds, because it is frozen or stopping, the payment is refused with `CANCELLED`, nothing
+changes, and it can't happen later. So never make the server thread wait for a thread that pays
+through Vault or the old APIs: that payment would wait the full 10 seconds and then be refused.
+
+`/bank undo` fires it with the reason `neoessentials:reversal`, and `reverses()` is the number of
+the transaction being undone. For every other payment `reverses()` is 0.
 
 It is **not** fired for:
 
-- account openings and `/bank undo`;
+- account openings: they have their own `AccountOpeningEvent` (below);
 - refunds NeoEssentials makes when it can't hand over what was paid for: kit costs, shop trades
   whose goods were gone, command sales whose commands all failed, and auction listing fees. Their
   reasons are `kit.refund`, `shop.refund` and `auction.list_refund`. No mod can stop them, so a
@@ -69,8 +83,6 @@ It is **not** fired for:
 - the one-time import of old balances;
 - transactions of other servers on a shared database (they were checked on the server that made
   them);
-- payments made off the server thread through the old synchronous APIs (Vault, `EconomyService`,
-  `EconomyAPI`). Those fire only the old deposit and withdraw events.
 - payments the bank refuses for their shape alone (an unknown currency, an amount of zero or less).
   They go straight to the bank, which refuses them.
 
@@ -84,6 +96,7 @@ What you can read:
 | `moves()` | Every move, with the currency always filled in |
 | `changes()` | What the payment would change: one entry per account and currency |
 | `involves(uuid)` | Whether this player pays or receives |
+| `reverses()` | For `/bank undo`, the transaction being undone; otherwise 0 |
 
 Cancel with `cancel(message)`. A mod that paid through this API gets `Refusal.CANCELLED` with your
 message in `Refused.message()`. NeoEssentials' own commands and features (`/pay`, shops, the
@@ -110,6 +123,33 @@ public static void onPaymentAttempt(PaymentAttemptEvent event) {
 ```
 
 `FrozenAccounts` is your own code. `BalanceChange` is `TransactionRecord.BalanceChange`.
+
+### AccountOpeningEvent
+
+Fired before a player's account opens with the starting balance from `bank.json`: at the first
+join, through `/balance` and `/eco`, through Vault and the old APIs, and when a payment opens a
+missing account (`PaymentRequest.give`, `openMissingAccounts()`, shop and auction sales to a
+player who has none). Like `PaymentAttemptEvent`, it always fires on the server thread; an
+opening asked for on another thread waits for it.
+
+Not fired for the one-time import of old balances, or for accounts other servers on a shared
+database opened.
+
+| Method | What |
+| --- | --- |
+| `player()` | Whose account |
+| `currency()` | The main currency's id |
+| `startingBalance()` | What the account starts with |
+| `causedBy()` | A player's UUID, a mod id, or a word such as `console` |
+| `forPayment()` | True when the account opens as part of a payment |
+
+Cancel with `cancel(message)`. Then no account opens, and the player can't pay or be paid until
+one does. A player refused at their first join is asked about again at their next join. When the
+opening is part of a payment, it fires before that payment's `PaymentAttemptEvent`, and cancelling
+it refuses the whole payment with `CANCELLED` and your message. If the bank later refuses the
+payment, the account is not opened either.
+
+The event is read only. Making a payment inside the listener throws `IllegalStateException`.
 
 ### TransactionCommittedEvent
 
@@ -206,6 +246,9 @@ one), `seller()`, `sellerName()`, `item()`, `itemId()`, `count()`, `price()`, `c
 - `Sold` has `buyer()` (a UUID), `buyerName()`, `tax()`, `transaction()` and `itemState()`:
   `HANDED_OVER` (in the buyer's inventory) or `IN_BOX` (in the buyer's collection box,
   `/ah expired`).
+- `Cancelling` has `seller()`, the player, and `toBox()`: true if the item would go to the
+  seller's collection box because the inventory is full. It fires only for a lot that can be
+  cancelled: the seller's own, still for sale.
 - `Cancelled` has `toBox()`: true if the item went to the seller's collection box because the
   inventory was full.
 
@@ -251,6 +294,42 @@ public static void onCrateOpen(CrateEvent.Open event) {
 }
 ```
 
+## Selling
+
+`SellEvent.Pre` and `SellEvent.Post` fire for `/sell` (hand, an item, or the whole inventory). The
+order of a sale:
+
+1. The items are counted and priced.
+2. `SellEvent.Pre`.
+3. The items are taken from the inventory.
+4. The payment, reason `neoessentials:sell`, with its `PaymentAttemptEvent` and
+   `TransactionCommittedEvent`. If it is refused, the items go back and nothing else fires.
+5. `SellEvent.Post`.
+
+| Method | What |
+| --- | --- |
+| `player()` | Who sells |
+| `items()` | Copies of what is sold, one per inventory slot, each with the count taken from it |
+| `count()` | How many items in total |
+| `price()` | What the server pays for all of them, after the seller's sell multiplier |
+| `Post.transaction()` | The bank transaction |
+
+Don't move the items yourself in `Pre`; `/sell` takes them right after. `Post` is not fired when the
+database did not confirm the payment. The server keeps the items then, and
+`TransactionCommittedEvent` tells you once the payment is known to be saved.
+
+Example: no selling in the nether.
+
+```java
+@SubscribeEvent
+public static void onSell(SellEvent.Pre event) {
+    if (event.player().level().dimension() == Level.NETHER) {
+        event.cancel("You can't sell items in the nether.");
+    }
+}
+```
+
 ## RegisterEconomyExtensionsEvent
 
-Where you register item price sources and crate reward types. See [registries.md](registries.md).
+Where you register item price sources, crate reward types and shop economies. See
+[registries.md](registries.md).

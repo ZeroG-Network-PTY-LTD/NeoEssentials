@@ -10,6 +10,7 @@ import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
+import com.zerog.neoessentials.webdashboard.util.DashboardActor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.players.GameProfileCache;
 import org.slf4j.Logger;
@@ -18,8 +19,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,9 +28,12 @@ import java.util.UUID;
  * Read-only leaderboard/stats live at {@code /api/stats/economy}.
  *
  * <pre>
- * GET  /api/economy/{username}   – current balance (read-only: never creates an account)
- * POST /api/economy/{username}   – adjust balance {action: give|take|set, amount}
+ * GET  /api/economy/{username}   current balance (read-only: never creates an account)
+ * POST /api/economy/{username}   adjust balance {action: give|take|set, amount}
  * </pre>
+ * Amounts are exact: more decimals than the currency has is refused with 400, never rounded.
+ * Balances are shown with the currency's decimals. The bank records the logged-in dashboard user
+ * as who acted ({@link DashboardActor}). See {@link EconomyAdjustment}.
  */
 public class EconomyEndpoint implements HttpHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(EconomyEndpoint.class);
@@ -96,12 +98,11 @@ public class EconomyEndpoint implements HttpHandler {
         }
         var units = economy.balance(uuid);
         boolean hasAccount = units.isPresent();
-        BigDecimal balance = economy.amount(units.orElse(0));
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);
         obj.addProperty("username", username);
         obj.addProperty("uuid", uuid.toString());
-        obj.addProperty("balance", balance.setScale(2, RoundingMode.HALF_UP).toPlainString());
+        obj.addProperty("balance", EconomyAdjustment.format(units.orElse(0), economy.currency()));
         obj.addProperty("hasAccount", hasAccount);
         sendJson(exchange, 200, obj);
     }
@@ -111,73 +112,43 @@ public class EconomyEndpoint implements HttpHandler {
             sendJson(exchange, 403, error("Admin permission required"));
             return;
         }
-
         JsonObject body = readBody(exchange);
-        if (body == null || !body.has("action") || !body.has("amount")) {
-            sendJson(exchange, 400, error("Body must contain 'action' (give|take|set) and 'amount'"));
-            return;
-        }
-
-        String action = body.get("action").getAsString().toLowerCase();
-        BigDecimal amount;
-        try {
-            amount = BigDecimal.valueOf(body.get("amount").getAsDouble());
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment rejected: 'amount' not numeric for player '{}'", username);
-            sendJson(exchange, 400, error("'amount' must be a number"));
-            return;
-        }
-        if (amount.compareTo(BigDecimal.ZERO) < 0) {
-            sendJson(exchange, 400, error("'amount' must not be negative"));
-            return;
-        }
-
-        if (!"give".equals(action) && !"take".equals(action) && !"set".equals(action)) {
-            sendJson(exchange, 400, error("'action' must be 'give', 'take', or 'set'"));
-            return;
-        }
-
         Economy economy = Economy.get();
         if (economy == null) {
             sendJson(exchange, 503, error(Economy.offReason()));
             return;
         }
-        long units;
-        try {
-            units = economy.currency().toUnits(amount.setScale(economy.currency().decimals(), RoundingMode.HALF_UP));
-        } catch (ArithmeticException tooLarge) {
-            sendJson(exchange, 400, error("'amount' is too large"));
+        EconomyAdjustment.Parsed parsed = EconomyAdjustment.parse(body, economy.currency());
+        if (parsed.problem() != null) {
+            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment for '{}' refused: {}", username, parsed.problem().message());
+            sendJson(exchange, parsed.problem().status(), error(parsed.problem().message()));
             return;
         }
-        boolean success;
-        try {
-            // Payments fire events that main-thread listeners expect on the main thread.
-            String by = "dashboard";
-            // A player without an account gets one as part of the payment, so a refused change opens nothing.
-            success = server.submit(() -> switch (action) {
-                case "give" -> units > 0 && economy.grant(uuid, units, "admin.give", by, "").ok();
-                case "take" -> units > 0 && economy.pay(Payment.of("admin.take", by)
-                    .move(AccountId.player(uuid), AccountId.SERVER, economy.currency(), units), true).ok();
-                default -> economy.setBalance(uuid, units, "admin.set", by, "Set to " + economy.format(units), true)
-                    .map(PaymentResult::ok).orElse(true);
-            }).get();
-        } catch (Exception e) {
-            LOGGER.error("Error applying economy adjustment on main thread for player '{}'", username, e);
-            sendJson(exchange, 500, error("Internal server error: " + e.getMessage()));
-            return;
-        }
-
-        if (!success) {
-            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment rejected for player '{}': action={} amount={}", username, action, amount);
-            sendJson(exchange, 400, error("Balance adjustment rejected (insufficient funds or over limit)"));
+        long units = parsed.request().units();
+        String by = DashboardActor.of(exchange.getAttribute("auth-username"));
+        // Payments run on the server thread (the gate moves them there, and setBalance counts the
+        // difference there). A player without an account gets one as part of the payment, so a
+        // refused change opens nothing.
+        Optional<PaymentResult> result = switch (parsed.request().action()) {
+            case GIVE -> Optional.of(economy.grant(uuid, units, "admin.give", by, "From the dashboard"));
+            case TAKE -> Optional.of(economy.pay(Payment.of("admin.take", by)
+                .move(AccountId.player(uuid), AccountId.SERVER, economy.currency(), units).note("From the dashboard"), true));
+            case SET -> economy.setBalance(uuid, units, "admin.set", by, "Set to " + economy.format(units) + " from the dashboard", true);
+        };
+        Optional<EconomyAdjustment.Problem> problem = result.flatMap(EconomyAdjustment::problem);
+        if (problem.isPresent()) {
+            NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment for '{}' not made: {}", username, problem.get().message());
+            sendJson(exchange, problem.get().status(), error(problem.get().message()));
             return;
         }
 
-        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment applied for player '{}': action={} amount={}", username, action, amount);
+        NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Economy adjustment applied for player '{}' by {}: {} {}", username, by,
+            parsed.request().action(), economy.format(units));
         JsonObject obj = new JsonObject();
         obj.addProperty("success", true);
         obj.addProperty("username", username);
-        obj.addProperty("newBalance", economy.amount(economy.balance(uuid).orElse(0)).setScale(2, RoundingMode.HALF_UP).toPlainString());
+        obj.addProperty("newBalance", EconomyAdjustment.format(economy.balance(uuid).orElse(0), economy.currency()));
+        result.ifPresent(r -> obj.addProperty("transaction", ((PaymentResult.Completed) r).transaction().seq()));
         sendJson(exchange, 200, obj);
     }
 

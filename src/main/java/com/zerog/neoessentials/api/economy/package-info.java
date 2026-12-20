@@ -1,6 +1,7 @@
 /**
  * The NeoEssentials economy for other mods: balances, payments that are recorded like every other
- * payment, events before and after money moves, and ways to add item prices and crate rewards.
+ * payment, events before and after money moves, and ways to add item prices, crate rewards and
+ * shop economies.
  * Start at {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}. The developer
  * guide is in {@code docs/developers/} of the NeoEssentials repository.
  *
@@ -56,20 +57,24 @@
  * <h2>Events</h2>
  * All on {@code NeoForge.EVENT_BUS}, all on the server thread.
  * <ul>
- * <li>{@link com.zerog.neoessentials.api.economy.event.PaymentAttemptEvent}: before a payment;
- * cancel it and nothing changes.</li>
+ * <li>{@link com.zerog.neoessentials.api.economy.event.PaymentAttemptEvent}: before every payment,
+ * {@code /bank undo} and payments through Vault and the old APIs included; cancel it and nothing
+ * changes.</li>
+ * <li>{@link com.zerog.neoessentials.api.economy.event.AccountOpeningEvent}: before a player's
+ * account opens; cancel it and the player stays without one.</li>
  * <li>{@link com.zerog.neoessentials.api.economy.event.TransactionCommittedEvent}: after every
  * transaction, once, in the ledger's order, also those of other servers on a shared database. It
  * can't undo anything; pay the other way to make up for something.</li>
  * <li>{@link com.zerog.neoessentials.api.economy.event.EconomyStateEvent}: the economy started or
  * is stopping.</li>
  * <li>{@link com.zerog.neoessentials.api.economy.shop.ShopTradeEvent},
- * {@link com.zerog.neoessentials.api.economy.auction.AuctionEvent} and
- * {@link com.zerog.neoessentials.api.economy.crate.CrateEvent}: the trades behind the payments,
- * with the items. The {@code Pre}, {@code Listing}, {@code Buying} and {@code Open} events can be
- * cancelled; the others tell what happened.</li>
+ * {@link com.zerog.neoessentials.api.economy.auction.AuctionEvent},
+ * {@link com.zerog.neoessentials.api.economy.crate.CrateEvent} and
+ * {@link com.zerog.neoessentials.api.economy.sell.SellEvent}: the trades behind the payments,
+ * with the items. The {@code Pre}, {@code Listing}, {@code Buying}, {@code Cancelling} and
+ * {@code Open} events can be cancelled; the others tell what happened.</li>
  * <li>{@link com.zerog.neoessentials.api.economy.event.RegisterEconomyExtensionsEvent}: once per
- * server start, to register item price sources and crate reward types.</li>
+ * server start, to register item price sources, crate reward types and shop economies.</li>
  * </ul>
  *
  * <h2>From the old API</h2>
@@ -89,7 +94,9 @@
  * <tr><td>{@code ShopTransactionEvent}</td><td>{@code ShopTradeEvent.Post}</td></tr>
  * </tbody>
  * </table>
- * The Vault-style API ({@code vault-api}) and the shop economy adapters are not affected.
+ * The Vault-style API ({@code vault-api}) is not affected. The old shop economy slot
+ * ({@code shop.api.ShopEconomyRegistry}) keeps working; register a
+ * {@link com.zerog.neoessentials.api.economy.shop.ShopEconomy} instead.
  *
  * <p>{@link com.zerog.neoessentials.api.economy.EconomyService} lives in this package for
  * historical reasons and is in the jar, but is not part of this API.

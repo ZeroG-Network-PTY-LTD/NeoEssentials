@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.zerog.neoessentials.bank.AccountId;
 import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.money.api.PaymentGate;
 import net.minecraft.commands.SharedSuggestionProvider;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.MessageUtil;
@@ -109,17 +110,31 @@ final class BankCommand {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
         String by = Talk.by(source);
-        Talk.read(source, economy, () -> economy.undo(seq, by), result -> {
+        // Find it off the server thread (it reads the ledger), then undo it on the server thread,
+        // where other mods get their say (PaymentAttemptEvent) like for any payment.
+        Talk.read(source, economy, () -> economy.findUndo(seq), found -> {
+            if (found.refused() != null) {
+                refused(source, economy, seq, found.refused(), "");
+                return;
+            }
+            PaymentGate.Outcome outcome = economy.undo(found.original(), by);
+            PaymentResult result = outcome.result();
             if (result instanceof PaymentResult.Completed done) {
                 source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.bank.undone", seq, done.transaction().seq()), true);
             } else if (result instanceof PaymentResult.Rejected r) {
-                source.sendFailure(MessageUtil.error("commands.neoessentials.bank.undo_refused", seq,
-                    r.why().name().toLowerCase().replace('_', ' ') + (r.account() == null ? "" : " (" + economy.name(r.account()) + ")")));
+                refused(source, economy, seq, r, outcome.message());
             } else {
                 Talk.notDone(source, economy, result, "commands.neoessentials.economy.storage_failed");
             }
         });
         return 1;
+    }
+
+    /** @param message why a mod cancelled it, or empty */
+    private static void refused(CommandSourceStack source, Economy economy, long seq, PaymentResult.Rejected r, String message) {
+        String why = message.isEmpty() ? r.why().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ') : message;
+        source.sendFailure(MessageUtil.error("commands.neoessentials.bank.undo_refused", seq,
+            why + (r.account() == null ? "" : " (" + economy.name(r.account()) + ")")));
     }
 
     private static void send(CommandSourceStack source, List<String> lines) {

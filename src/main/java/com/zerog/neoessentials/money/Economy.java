@@ -16,6 +16,7 @@ import com.zerog.neoessentials.money.api.AfterEvents;
 import com.zerog.neoessentials.money.api.Convert;
 import com.zerog.neoessentials.money.api.EconomyAccess;
 import com.zerog.neoessentials.money.api.PaymentGate;
+import com.zerog.neoessentials.money.api.ServerHop;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
@@ -90,8 +91,8 @@ public final class Economy implements EconomyAccess {
         // The leaderboard refresh goes with the after-events: server.execute would run it at once
         // on the server thread, still under the bank's lock.
         this.after = new AfterEvents(NeoForge.EVENT_BUS, tx -> Convert.transaction(tx, currencies()), Economy::leaderboardChanged);
-        this.gate = new PaymentGate(bank, NeoForge.EVENT_BUS, server::isSameThread, currency, this::startingUnits, records::refused, after,
-            Clock.systemDefaultZone());
+        this.gate = new PaymentGate(bank, NeoForge.EVENT_BUS, server, server::isSameThread, ServerHop.PAYMENT_WAIT, currency,
+            this::startingUnits, records::refused, after, Clock.systemDefaultZone());
         bank.addListener(new BankListener() {
             @Override public void committed(Transaction transaction) {
                 // Only hand on: the bank is locked while it tells us.
@@ -219,9 +220,10 @@ public final class Economy implements EconomyAccess {
 
     /**
      * Makes a payment: the one way a feature changes money. Goes through the {@link PaymentGate}:
-     * on the server thread mods may cancel it ({@code PaymentAttemptEvent}), the old cancellable
-     * deposit and withdraw events fire for every player whose balance goes up or down, then the
-     * bank decides. Call it on the server thread; other threads skip {@code PaymentAttemptEvent}.
+     * mods may cancel it ({@code PaymentAttemptEvent}), the old cancellable deposit and withdraw
+     * events fire for every player whose balance goes up or down, then the bank decides. From
+     * another thread the payment runs on the server thread and the caller waits for it, up to
+     * {@link ServerHop#PAYMENT_WAIT}; then it is refused with nothing changed.
      */
     public PaymentResult pay(Payment payment) {
         return pay(payment, false);
@@ -280,6 +282,12 @@ public final class Economy implements EconomyAccess {
      * if that already is the target, the account is just opened. A refused payment opens nothing.
      */
     public Optional<PaymentResult> setBalance(UUID player, long target, String reason, String by, String note, boolean openMissing) {
+        // The difference must be counted on the thread that pays, or a payment in between would be counted wrong.
+        if (!server.isSameThread()) {
+            return ServerHop.call(server, server::isSameThread, ServerHop.PAYMENT_WAIT,
+                () -> setBalance(player, target, reason, by, note, openMissing),
+                () -> Optional.of(new Rejected(Reason.CANCELLED, AccountId.player(player))));
+        }
         OptionalLong current = balance(player);
         if (current.isEmpty() && !openMissing) return Optional.of(new Rejected(Reason.NO_ACCOUNT, AccountId.player(player)));
         long from = current.isPresent() ? current.getAsLong() : startingUnits(currency);
@@ -298,11 +306,12 @@ public final class Economy implements EconomyAccess {
     }
 
     /**
-     * Opens a player's account with the starting balance, as a transaction from the server.
-     * Rejected with {@code ACCOUNT_EXISTS} if there already is one.
+     * Opens a player's account with the starting balance, as a transaction from the server, after
+     * {@code AccountOpeningEvent}. Rejected with {@code ACCOUNT_EXISTS} if there already is one,
+     * and with {@code CANCELLED} if a mod refused it. From any thread, like {@link #pay(Payment)}.
      */
     public PaymentResult openAccount(UUID player, String by) {
-        return bank.openAccount(AccountId.player(player), currency, startingBalance(), by);
+        return gate.open(player, by).result();
     }
 
     /** Opens the account if there is none yet. True if the player has an account afterwards. */
@@ -353,12 +362,23 @@ public final class Economy implements EconomyAccess {
     }
 
     /**
-     * Undoes a transaction by paying everything back, as a new transaction. Refused if the money
-     * was spent since. Reads the whole ledger to check it wasn't undone before, so it runs off the
-     * server thread; it moves only money, never items.
+     * Finds a transaction for {@link #undo} and checks it wasn't undone before. Reads the whole
+     * ledger, so run it through {@link #read}, off the server thread.
      */
-    public PaymentResult undo(long seq, String by) throws IOException {
-        return bank.reverse(seq, by);
+    public Bank.Reversal findUndo(long seq) throws IOException {
+        return bank.findReversal(seq);
+    }
+
+    /**
+     * Undoes a transaction by paying everything back, as a new transaction, after a
+     * {@code PaymentAttemptEvent} (reason {@code neoessentials:reversal}). Refused if the money was
+     * spent since, or if a mod cancelled it ({@link PaymentGate.Outcome#message()} says why). Reads
+     * no storage; call it on the server thread. It moves only money, never items.
+     *
+     * @param original what {@link #findUndo} found
+     */
+    public PaymentGate.Outcome undo(Transaction original, String by) {
+        return gate.undo(original, by);
     }
 
     /**

@@ -62,8 +62,13 @@ public final class Convert {
 
     /** A bank payment's moves as the API shows them, with the currency always filled in. */
     public static List<PaymentRequest.Move> moves(Payment payment, Map<String, Currency> currencies) {
+        return moves(payment.moves(), currencies);
+    }
+
+    /** Bank moves as the API shows them, with the currency always filled in. */
+    public static List<PaymentRequest.Move> moves(List<Payment.Move> bankMoves, Map<String, Currency> currencies) {
         List<PaymentRequest.Move> moves = new ArrayList<>();
-        for (Payment.Move m : payment.moves()) {
+        for (Payment.Move m : bankMoves) {
             moves.add(new PaymentRequest.Move(account(m.from()), account(m.to()), m.currency(), amount(m.units(), m.currency(), currencies)));
         }
         return moves;

@@ -119,15 +119,18 @@ All on `NeoForge.EVENT_BUS`, on the server thread.
 
 | Event | When | Can cancel |
 | --- | --- | --- |
-| `event.PaymentAttemptEvent` | Before every payment made on the server thread | Yes; nothing changes, the refusal is recorded |
+| `event.PaymentAttemptEvent` | Before every payment, `/bank undo` included (`reverses()`) | Yes; nothing changes, the refusal is recorded |
+| `event.AccountOpeningEvent` | Before a player's account opens, also as part of a payment (`forPayment()`) | Yes; no account, and such a payment is refused |
 | `event.TransactionCommittedEvent` | After every transaction, once, in ledger order, also from other servers on a shared MySQL ledger (`origin()`) | No |
 | `event.EconomyStateEvent.Started` / `.Stopping` | The economy started or reloaded / is stopping | No |
 | `event.RegisterEconomyExtensionsEvent` | Once per server start | No |
 | `shop.ShopTradeEvent.Pre` / `.Post` | Before / after a sign shop, admin shop or NPC trade | `Pre` |
 | `auction.AuctionEvent.Listing` / `.Listed` | Before / after a lot is listed | `Listing` |
 | `auction.AuctionEvent.Buying` / `.Sold` | Before / after a lot is bought | `Buying` |
-| `auction.AuctionEvent.Cancelled` / `.Expired` | A lot was taken off sale | No |
+| `auction.AuctionEvent.Cancelling` / `.Cancelled` | Before / after the seller takes a lot back | `Cancelling` |
+| `auction.AuctionEvent.Expired` | A lot ran out | No |
 | `crate.CrateEvent.Open` / `.KeyUsed` / `.RewardGiven` | Before opening / key spent / reward handed over | `Open` |
+| `sell.SellEvent.Pre` / `.Post` | Before / after `/sell`, with the items and the price | `Pre` |
 
 A listener that throws in a cancellable event cancels it. A listener that throws in an after-event
 is logged; the change stands and the feature still hands over. NeoForge's bus stops posting an
@@ -140,10 +143,13 @@ When you cancel a `PaymentAttemptEvent`, your message reaches a mod that paid th
 the refused records. NeoEssentials' own features (pay, shops, auction, crates) show the player
 their general "cancelled" text; send your reason to the player yourself.
 
-Payments made off the server thread (Vault, the old API) don't fire `PaymentAttemptEvent`, as
-listeners expect the server thread. They still fire the old deposit and withdraw events.
+Payments asked for on another thread (Vault, the old API, the dashboard) move to the server thread
+and wait for it, so they fire `PaymentAttemptEvent` there too. If the server thread does not take
+one within 10 seconds, it is refused and nothing changes. Refunds NeoEssentials makes when it can't
+hand over what was paid for fire no before-event at all, so no mod can leave a player charged for
+nothing.
 
-## Item prices and crate rewards
+## Item prices, crate rewards and shop economies
 
 ```java
 @SubscribeEvent
@@ -163,6 +169,8 @@ static void register(RegisterEconomyExtensionsEvent event) {
   Crates with an unknown type or a part `validate` refuses are left out at load, with the reason in
   the log. `Later` is owed and given at the next join; `Failed` is not tried again and shows in the
   crate journal.
+- `event.registerShopEconomy("mymod:coins", 10, economy)` makes the sign and NPC shops pay with your
+  mod's money (`shop.ShopEconomy`). The highest priority wins.
 
 ## From the old API
 
@@ -182,4 +190,5 @@ has every method:
 | `ShopTransactionEvent` | `ShopTradeEvent.Post` |
 
 The old API's payments are recorded with the reasons `api.*` as before. The Vault-style API
-(`vault-api`) and the shop economy adapters are unchanged.
+(`vault-api`) is unchanged. The old shop economy adapters (`ShopEconomyRegistry`) keep working;
+new code registers a `ShopEconomy` instead.

@@ -78,9 +78,13 @@ final class EcoCommand {
         long units = amount.getAsLong();
         String by = Talk.by(source);
         // Like the old economy, an admin may give to a player who has no account yet: it is opened first.
-        if (!economy.ensureAccount(player, by)) {
-            source.sendFailure(MessageUtil.error("commands.neoessentials.economy.storage_failed"));
-            return 0;
+        if (!economy.hasAccount(player)) {
+            PaymentResult opened = economy.openAccount(player, by);
+            if (!opened.ok() && !economy.hasAccount(player)) {
+                // Cancelled by a mod (AccountOpeningEvent) or not saved.
+                Talk.notDone(source, economy, opened, "commands.neoessentials.economy.storage_failed");
+                return 0;
+            }
         }
         Optional<PaymentResult> result = switch (action) {
             case GIVE -> Optional.of(economy.payOut(player, units, "admin.give", by, ""));

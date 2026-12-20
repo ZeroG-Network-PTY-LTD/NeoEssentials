@@ -45,6 +45,10 @@ final class AuctionApiEvents {
         return allowed(player, ApiEvents.cancelled(NeoForge.EVENT_BUS, event), event.cancelMessage());
     }
 
+    static boolean allowed(ServerPlayer player, AuctionEvent.Cancelling event) {
+        return allowed(player, ApiEvents.cancelled(NeoForge.EVENT_BUS, event), event.cancelMessage());
+    }
+
     private static boolean allowed(ServerPlayer player, boolean cancelled, String message) {
         if (!cancelled) return true;
         player.sendSystemMessage(message.isEmpty() ? MessageUtil.error("commands.neoessentials.ah.cancelled_by_mod") : Component.literal(message));

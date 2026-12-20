@@ -4,6 +4,7 @@ import com.zerog.neoessentials.api.economy.ItemPriceSource;
 import com.zerog.neoessentials.api.economy.PaymentReason;
 import com.zerog.neoessentials.api.economy.crate.CrateRewardType;
 import com.zerog.neoessentials.api.economy.event.RegisterEconomyExtensionsEvent;
+import com.zerog.neoessentials.api.economy.shop.ShopEconomy;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +23,8 @@ import java.util.regex.Pattern;
 
 /**
  * What mods registered in {@link RegisterEconomyExtensionsEvent} for one server start: crate
- * reward types and item price sources. Frozen when the event ends. A bad or repeated id is logged
- * and left out.
+ * reward types, item price sources and shop economies. Frozen when the event ends. A bad or
+ * repeated id is logged and left out.
  */
 public final class Extensions implements RegisterEconomyExtensionsEvent.Registrar {
     private static final Logger LOGGER = LoggerFactory.getLogger(Extensions.class);
@@ -33,9 +34,13 @@ public final class Extensions implements RegisterEconomyExtensionsEvent.Registra
     /** @param order registration order, so ties in priority keep it */
     private record Source(String id, int priority, int order, ItemPriceSource source) {}
 
+    /** A shop economy a mod registered. */
+    public record Shop(String id, int priority, ShopEconomy economy) {}
+
     private final Map<String, CrateRewardType> rewardTypes = new LinkedHashMap<>();
     private final List<Source> sources = new ArrayList<>();
     private final Set<String> priceIds = new HashSet<>();
+    private final List<Shop> shops = new ArrayList<>();
     private volatile boolean frozen;
 
     public static Extensions current() { return current; }
@@ -64,6 +69,27 @@ public final class Extensions implements RegisterEconomyExtensionsEvent.Registra
             return;
         }
         sources.add(new Source(id, priority, sources.size(), source));
+    }
+
+    @Override public synchronized void registerShopEconomy(String id, int priority, ShopEconomy economy) {
+        if (!usable(id, economy, "shop economy")) return;
+        if (shops.stream().anyMatch(s -> s.id().equals(id))) {
+            skip(id, "shop economy", "it is already registered");
+            return;
+        }
+        shops.add(new Shop(id, priority, economy));
+    }
+
+    /**
+     * The shop economy that pays for shop trades: the highest priority, the first registered of
+     * equal ones. Empty when no mod registered one.
+     */
+    public synchronized Optional<Shop> shopEconomy() {
+        Shop best = null;
+        for (Shop s : shops) {
+            if (best == null || s.priority() > best.priority()) best = s;
+        }
+        return Optional.ofNullable(best);
     }
 
     /**

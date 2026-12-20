@@ -171,16 +171,21 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - Inactive accounts are paid back to the server and left at 0. Before, the account was deleted, so a
   returning player got the starting balance again.
 - Going above the maximum balance is refused (before, it was cut off). Tax is rounded half up to whole
-  cents. Amounts with more decimals than the currency are refused.
+  cents. Commands, the new economy API and the dashboard refuse amounts with more decimals than the
+  currency has. The old ways in for other mods (`EconomyAPI`, `EconomyService`, Vault and the shop
+  economy adapters) still round half up to the currency's decimals, as before, so mods built for
+  them keep working.
 - Removed: pay cooldown, `transactionHistoryLimit`, `logTransactions`, cache settings,
   `transactions.log`, and registering an external `EconomyModifierProvider`.
 - `worth.json` is imported once. After that, prices change with `/setworth`, not by editing the file.
 - `/vault convert` adds each balance to the target economy. Before, it set the target to the source.
   If the target refuses a deposit and putting the money back is refused too, the amount is logged
   and written to the admin notices, and the command says how many balances need paying by hand.
-- `/bank undo` and history lookups run off the server thread for players. Payments go on while undo
-  reads the ledger. From the console and RCON they read on the server thread, so the answer can be
-  shown; the game waits for that read. Undo moves only money.
+- `/bank undo` and history lookups read the ledger off the server thread for players. Payments go on
+  while undo reads the ledger. The undo itself then runs on the server thread, after
+  `PaymentAttemptEvent`, so another mod can stop it like any payment. From the console and RCON they
+  read on the server thread, so the answer can be shown; the game waits for that read. Undo moves
+  only money.
 - `EconomyAPI.getTransactionHistory` keeps its signature but now reads the ledger instead of a list in
   memory, and can read all of it for a player with few transactions. Mods should call it off the
   server thread (its javadoc shows how). It returns up to 50 transactions, then the old history.
@@ -213,6 +218,22 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - `/chestshop export` and `import` read and write the file off the server thread.
 - If another mod's economy has taken over the shops, a trade is a withdraw and a deposit through
   that mod, as before.
+
+### Dashboard
+
+- The economy page's give, take and set (`POST /api/economy/<player>`) take the amount exactly, as a
+  JSON number or a string. More decimals than the currency has is refused with 400, never rounded.
+  Before, 0.005 was paid as 0.01, and 0.004 gave a misleading "insufficient funds".
+- Balances (`GET` and the answer to `POST`) have the currency's own decimals. Before, always 2.
+- The bank records the logged-in dashboard user as who acted, as `dashboard:<login>` (an API key
+  shows as `dashboard:apikey:<label>`). Before, every change said `dashboard`.
+- A refused change says why (not enough money, above the maximum, stopped by a mod, not saved), and
+  a done one gives its transaction number.
+- The shop price change (`PUT /api/shops/price`) and CSV import (`POST /api/shops/csv/import`) wait
+  for the change on the server thread and answer with what it did: the new prices, 404 if the shop
+  is gone, 503 if the server did not take it within 30 seconds (then it never runs later). Before,
+  the price change answered "success" before it ran. Both record the logged-in user, not the IP
+  address.
 
 ### Auction house
 
@@ -255,7 +276,10 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - New: a public economy API in `com.zerog.neoessentials.api.economy` with its own jar
   (`./gradlew publishApiPublicationToMavenLocal`), events before and after payments, shop, auction
   and crate events, item price sources and crate reward types. The developer guide is
-  [developers/README.md](developers/README.md); a short overview is in `docs/economy-api.md`.
+  [developers/README.md](developers/README.md); a short overview is in `docs/economy-api.md`. The
+  API is still version 1.0.0: it has never been released, so the hooks added on 2026-12-20 are part
+  of 1.0 and not a 1.1. Bump `economy_api_version` and `NeoEssentialsEconomy.API_VERSION` together
+  for the first change after a release.
 - The old `EconomyAPI`, `EconomyService` and economy and shop events still work and are deprecated.
 - A mod's payment reason is `modid:path`; the records file it under `reasons/mod-<modid>/`.
 - A cancelled payment (by the new or an old event) is written to the records as refused, with the
@@ -275,6 +299,32 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 - Refunds by NeoEssentials fire no `PaymentAttemptEvent` and no old deposit or withdraw event, so no
   mod can stop them. They do fire `TransactionCommittedEvent`. See
   [developers/money.md](developers/money.md#refunds-made-by-neoessentials).
+- Payments asked for on another thread (Vault, `EconomyService`, `EconomyAPI`, the dashboard) now
+  move to the server thread and wait for it, so `PaymentAttemptEvent` and the old deposit and
+  withdraw events fire there for every payment. Before, `PaymentAttemptEvent` was skipped for them
+  and the old events fired on the calling thread. If the server thread does not take such a payment
+  within 10 seconds (frozen or stopping), it is refused with nothing changed, and it can't run later.
+  A mod that makes the server thread wait for its own thread while that thread pays through Vault
+  now gets that payment refused after 10 seconds.
+- New before-events, each cancellable with nothing changed:
+  - `AccountOpeningEvent` before any account opens: at the first join, `/balance`, `/eco`, Vault,
+    the old APIs, and when a payment opens a missing account (then cancelling refuses the payment).
+    A player refused at the first join is asked about again at the next join.
+  - `/bank undo` fires `PaymentAttemptEvent` (reason `neoessentials:reversal`, `reverses()` set).
+  - `AuctionEvent.Cancelling` before a seller takes a listing back.
+  - `SellEvent.Pre` before `/sell` takes the items, and `SellEvent.Post` after it was paid. Both
+    carry copies of the items and the price.
+- Deliberately left without a before-event, because there is nothing a mod could safely stop:
+  - refunds NeoEssentials makes (see above): stopping one leaves a player charged for nothing;
+  - the one-time imports of old data: they bring over what players already had;
+  - other servers' transactions on a shared database: they were checked on the server that made them;
+  - an auction lot running out: it is time-based, and stopping it would leave a lot on sale past its end;
+  - taking an item out of the auction collection box: it is the player's own item, and no money moves;
+  - settling an auction sale from the ledger after a crash: the buyer has already paid.
+- New: `registerShopEconomy` in `RegisterEconomyExtensionsEvent`, with `ShopEconomy` in the API jar,
+  lets another mod's money pay for sign and NPC shop trades. It wins over the Vault economy and the
+  old `ShopEconomyRegistry`, which keeps working and is deprecated for mods. Before, the only way was
+  that internal single slot, which NeoEssentials refills with its Vault bridge at every start.
 - Accounts opened for a payment (`openMissingAccounts`, `PaymentRequest.give`) are opened by the
   bank only if the payment then goes through. A player's holding in a currency other than the main
   one opens at their first payment in it, with that currency's starting balance.
@@ -301,4 +351,11 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
 - The economy API events in a running game: they are unit tested on a separate event bus, not with
-  real players, shops, lots or crates.
+  real players, shops, lots or crates. Only the payment events have run in game (checklist section
+  12). The new hooks (`AccountOpeningEvent`, the `/bank undo` check, `AuctionEvent.Cancelling`,
+  `SellEvent`) and payments from other threads waiting for the server thread are unit tested only;
+  `SellEvent` and `AuctionEvent.Cancelling` are wired in game code that has no unit test.
+- A shop economy registered by a real mod (`registerShopEconomy`): the choice of economy and its
+  failure handling are unit tested, a real trade is not.
+- The dashboard's economy and shop changes from the built-in page and the external Laravel app. The
+  request handling is unit tested.

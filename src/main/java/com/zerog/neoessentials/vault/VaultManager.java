@@ -30,6 +30,7 @@ public final class VaultManager {
 
     private VaultManager() {}
 
+    @SuppressWarnings("deprecation") // the old shop slot is NeoEssentials' own place for its Vault bridge
     public static synchronized void initialize() {
         if (registered) return;
         VaultServiceRegistry registry = VaultServiceRegistry.getInstance();

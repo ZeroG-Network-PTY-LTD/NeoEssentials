@@ -280,6 +280,45 @@ The unit tests cover the money side of these. What is left needs the game.
       and buy from it. The buyer gets the money back, and `/bank tx <number>` of the refund shows
       `shop.refund` and "undoes #...". This is hard to set up; skip it if no command fails that way.
 
+## 15. Developer API hooks and the dashboard, changed on 2026-12-20
+
+The unit tests cover the bank and request side of these. What is left needs the game, a client or
+the dashboard. The example add-on (`examples/neoessentials-example-addon`) logs the new events, so
+put its jar in `run/mods/` for the event items.
+
+Can be done without you (a bot, RCON and the REST API with a key):
+
+- [ ] Dashboard give with too many decimals: `POST /api/economy/<player>` with
+      `{"action":"give","amount":0.005}` answers 400 "'amount' has more than 2 decimals", and nothing
+      shows in `reasons/admin/`.
+- [ ] Dashboard give of `12.5`: answers 200 with `newBalance` and a `transaction` number. `/bank tx
+      <number>` shows `by dashboard:apikey:<label>` (or your login name), not just `dashboard`.
+- [ ] Dashboard take of more than the player has: answers 400 "the player does not have enough money".
+- [ ] Dashboard set to `0` and to the current balance: both answer 200; the second makes no transaction.
+- [ ] Shop price change: `PUT /api/shops/price` with `{"signKey":"<key>","buyPrice":"30"}` answers 200
+      with the new prices, and the sign shows them. An unknown `signKey` answers 404.
+- [ ] Shop CSV import: export with `GET /api/shops/csv/export`, change one price, and send it back with
+      `POST /api/shops/csv/import`. The answer counts one update, and `shops/records/changes/` names
+      the dashboard login.
+- [ ] `/bank undo <number>` with the example add-on: the log shows `[example] payment
+      neoessentials:reversal undoes #<number>` before the undo.
+- [ ] A bot that joins for the first time: the log shows `[example] opening an account for ...` once.
+      A second join shows nothing.
+- [ ] `/sell hand` as a bot with the example add-on: the log shows `[example] sold ...` with the items,
+      the price and the transaction number.
+- [ ] Vault from another thread: `/examplepay` is on the server thread, so this one needs a mod that
+      pays through Vault from its own thread. If you have none, skip it; the unit tests cover it.
+
+Needs you (a real client or your judgment):
+
+- [ ] Auction cancel with the example add-on: list an item, then take it back in `/ah`. The log shows
+      `[example] auction lot <id> is being taken back`, and the item comes back.
+- [ ] The built-in dashboard's economy page: give, take and set from the page itself. Each shows the
+      new balance with the currency's decimals, and a refused one shows the reason.
+- [ ] The external Laravel dashboard: a balance change from there still works. It sends the amount as
+      a number, which is read exactly; an amount typed with more than 2 decimals is now refused.
+- [ ] Read `docs/developers/events.md` and `registries.md`: are the new events and shop economies clear?
+
 ## Done
 
 - [ ] Everything above is ticked or has a note. Send the notes back and they will be fixed.

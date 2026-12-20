@@ -10,7 +10,7 @@ Economy API version: **1.0.0**. Minecraft 1.21.1, NeoForge 21.1, Java 21.
 | [README.md](README.md) (this page) | The dependency, getting the economy, threads, versions |
 | [money.md](money.md) | Balances, payments, refusals, history |
 | [events.md](events.md) | Every event: when it fires, its thread, what cancelling does |
-| [registries.md](registries.md) | Your own item prices and crate reward types |
+| [registries.md](registries.md) | Your own item prices, crate reward types and shop economies |
 | [migrating.md](migrating.md) | From `EconomyAPI`, `EconomyService`, Vault and the old events |
 
 Every class also has Javadoc. It ships as `neoessentials-api-1.0.0-javadoc.jar`.
@@ -22,13 +22,15 @@ Every class also has Javadoc. It ships as `neoessentials-api-1.0.0-javadoc.jar`.
 - **Make several moves at once.** A price with tax, a split between two players. All moves happen,
   or none does.
 - **Check payments before they happen.** Refuse payments into a frozen account, for example. When
-  you refuse one, nothing changes.
+  you refuse one, nothing changes. Account openings, `/bank undo`, `/sell` and auction cancels can
+  be checked the same way.
 - **React to money that moved.** Statistics, achievements, Discord messages. You hear about every
   transaction once, in order.
 - **React to trades.** Sign and NPC shops, the auction house and crates have their own events, with
   the item and the player.
 - **Price items.** Your mod can answer what `/sell` pays and what `/worth` shows.
 - **Add crate rewards.** Server owners can use your reward type in `crates.json`.
+- **Pay shops with your own money.** Sign and NPC shop trades can use your mod's economy.
 
 ## The rules that always hold
 
@@ -198,7 +200,7 @@ change in the middle of a trade.
 | `payNow`, `sellPrice` | Server thread only. Elsewhere they throw `IllegalStateException`. |
 | `pay` | Any thread. It runs on the server thread, and the future completes there. |
 | `history`, `transaction` | Any thread. They read storage on a NeoEssentials thread, and the future completes there. |
-| Every event of the new API | Posted on the server thread. |
+| Every event of the new API | Posted on the server thread. Also for payments made through Vault and the old APIs on other threads: those payments move to the server thread and wait for it (see [events.md](events.md#paymentattemptevent)). |
 
 Rules of thumb:
 
@@ -207,7 +209,10 @@ Rules of thumb:
   until it completes.
 - To use a history result in the game, come back to the server thread:
   `future.thenAcceptAsync(records -> ..., server)`. `MinecraftServer` is an `Executor`.
-- Don't make a payment inside a `PaymentAttemptEvent` listener. That throws.
+- Don't make a payment inside a `PaymentAttemptEvent` or `AccountOpeningEvent` listener. That
+  throws.
+- Never make the server thread wait for a thread of yours that pays through Vault or the old
+  APIs. That payment waits for the server thread, so after 10 seconds it is refused.
 
 ## Versioning
 
@@ -239,4 +244,6 @@ So that minor versions can add things, follow these rules:
 
 Classes in other NeoEssentials packages, such as `bank`, `money`, `shop`, `auctionhouse` and
 `crates`, are internal. They change without notice. Use only `com.zerog.neoessentials.api.economy`
-and its subpackages.
+and its subpackages. The old ways listed in [migrating.md](migrating.md) (`EconomyAPI`,
+`EconomyService`, the Vault API, `ShopEconomyAdapter` and `ShopEconomyRegistry`) are the only
+exceptions: they keep working as described there, but new code should not use them.

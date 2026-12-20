@@ -210,7 +210,8 @@ public final class EconomyLifecycle {
         economy.rememberName(player.getUUID(), player.getGameProfile().getName());
         economy.activity.touch(player.getUUID(), System.currentTimeMillis());
         if (!economy.ensureAccount(player.getUUID(), player.getUUID().toString())) {
-            LOGGER.error("Could not open an economy account for {}", player.getGameProfile().getName());
+            // A mod may refuse it (AccountOpeningEvent); the gate logs why. The next join tries again.
+            LOGGER.warn("{} has no economy account after joining; see the line above for why", player.getGameProfile().getName());
         }
     }
 

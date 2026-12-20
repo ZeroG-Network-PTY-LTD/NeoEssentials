@@ -20,12 +20,15 @@ import java.util.UUID;
  * own features (pay, shops, auction, crates) show the player their general "cancelled" text, not
  * your message; to tell the player why, send it yourself.
  *
- * <p>Fired on {@code NeoForge.EVENT_BUS}, on the server thread, for every payment made on the
- * server thread: NeoEssentials' own (pay, sell, shops, auction, crates, kits, {@code /eco}, the
- * dashboard) and every payment of this API. Not fired for account openings, {@code /bank undo},
- * imports, other servers' transactions (they were checked on the server that made them), or
- * payments made off the server thread through the old synchronous APIs (Vault,
- * {@code EconomyService}, {@code EconomyAPI}).
+ * <p>Fired on {@code NeoForge.EVENT_BUS}, always on the server thread, for every payment:
+ * NeoEssentials' own (pay, sell, shops, auction, crates, kits, {@code /eco}, {@code /bank undo},
+ * the dashboard), every payment of this API, and payments through Vault and the old
+ * {@code EconomyService} and {@code EconomyAPI}. A payment asked for on another thread waits for
+ * the server thread to run it, up to 10 seconds; if the server thread does not get to it in time,
+ * it is refused and nothing changes. Account openings have their own {@link AccountOpeningEvent}.
+ * Not fired for refunds NeoEssentials makes when it can't hand over what was paid for (no mod
+ * may stop those), imports, or other servers' transactions (they were checked on the server that
+ * made them).
  *
  * <p>Read only. A listener that throws counts as a cancel. Making a payment inside a listener
  * throws {@link IllegalStateException}. The bank may still refuse the payment after this event,
@@ -36,6 +39,7 @@ public class PaymentAttemptEvent extends Event implements ICancellableEvent {
     private final String causedBy;
     private final String note;
     private final List<PaymentRequest.Move> moves;
+    private final long reverses;
     private String message = "";
 
     /**
@@ -44,10 +48,21 @@ public class PaymentAttemptEvent extends Event implements ICancellableEvent {
      * @param moves with their currency always filled in
      */
     public PaymentAttemptEvent(String reason, String causedBy, String note, List<PaymentRequest.Move> moves) {
+        this(reason, causedBy, note, moves, 0);
+    }
+
+    /**
+     * Made by NeoEssentials.
+     *
+     * @param moves    with their currency always filled in
+     * @param reverses the transaction this payment undoes, or 0
+     */
+    public PaymentAttemptEvent(String reason, String causedBy, String note, List<PaymentRequest.Move> moves, long reverses) {
         this.reason = reason;
         this.causedBy = causedBy;
         this.note = note;
         this.moves = List.copyOf(moves);
+        this.reverses = reverses;
     }
 
     /** What the payment is for, with namespace, such as {@code neoessentials:shop.buy}. */
@@ -56,6 +71,12 @@ public class PaymentAttemptEvent extends Event implements ICancellableEvent {
     public String causedBy() { return causedBy; }
     public String note() { return note; }
     public List<PaymentRequest.Move> moves() { return moves; }
+
+    /**
+     * The transaction this payment undoes, for {@code /bank undo} (reason
+     * {@code neoessentials:reversal}); 0 for every other payment.
+     */
+    public long reverses() { return reverses; }
 
     /** What the payment would change: one entry per account and currency, in the order they appear. */
     public List<BalanceChange> changes() {

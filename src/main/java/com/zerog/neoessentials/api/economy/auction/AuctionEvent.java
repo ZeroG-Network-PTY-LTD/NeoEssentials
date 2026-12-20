@@ -121,6 +121,37 @@ public abstract class AuctionEvent extends Event {
         public ItemState itemState() { return itemState; }
     }
 
+    /**
+     * The seller is about to take a listing back, after the lot was checked (it is theirs and for
+     * sale) and before it is taken off the market. Cancel it and the lot stays for sale. A
+     * listener that throws counts as a cancel.
+     */
+    public static class Cancelling extends AuctionEvent implements ICancellableEvent {
+        private final ServerPlayer seller;
+        private final boolean toBox;
+        private String message = "";
+
+        /** Made by NeoEssentials. */
+        public Cancelling(AuctionLotView lot, ServerPlayer seller, boolean toBox) {
+            super(lot);
+            this.seller = seller;
+            this.toBox = toBox;
+        }
+
+        public ServerPlayer seller() { return seller; }
+
+        /** True if the item would go to the seller's collection box because the inventory is full. */
+        public boolean toBox() { return toBox; }
+
+        /** Keeps the lot for sale. {@code message} is shown to the player; empty for the general message. */
+        public void cancel(String message) {
+            this.message = message == null ? "" : message;
+            setCanceled(true);
+        }
+
+        public String cancelMessage() { return message; }
+    }
+
     /** The seller took the listing back. */
     public static class Cancelled extends AuctionEvent {
         private final boolean toBox;

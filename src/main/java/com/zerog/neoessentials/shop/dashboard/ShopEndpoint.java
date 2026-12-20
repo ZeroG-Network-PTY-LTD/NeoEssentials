@@ -3,7 +3,10 @@ package com.zerog.neoessentials.shop.dashboard;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.zerog.neoessentials.shop.NpcShop;
@@ -11,6 +14,8 @@ import com.zerog.neoessentials.shop.ShopCsv;
 import com.zerog.neoessentials.shop.ShopDashboard;
 import com.zerog.neoessentials.shop.Shops;
 import com.zerog.neoessentials.shop.SignShop;
+import com.zerog.neoessentials.money.api.ServerHop;
+import com.zerog.neoessentials.webdashboard.util.DashboardActor;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
@@ -20,11 +25,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * REST endpoint for the web dashboard, mounted at {@code /api/shops/}. Routes and JSON are as before.
@@ -37,12 +43,56 @@ import java.util.concurrent.TimeUnit;
  *   POST /api/shops/csv/import        CSV text in the body; updates prices of existing shops
  *   PUT  /api/shops/price             {signKey, buyPrice, sellPrice}
  * </pre>
- * Reads use the shops' immutable records from this thread; changes run on the server thread.
- * Anything but GET needs an admin login.
+ * Reads use the shops' immutable records from this thread; changes run on the server thread,
+ * and the answer says what they did. A change the server thread does not take within 30 seconds
+ * is called off (503) and never runs later. Anything but GET needs an admin login. Changes are
+ * recorded with the logged-in dashboard user ({@link DashboardActor}).
  */
 public class ShopEndpoint implements HttpHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(ShopEndpoint.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Duration CHANGE_WAIT = Duration.ofSeconds(30);
+
+    /** The changes this endpoint makes. Called on the server thread. */
+    interface Changes {
+        /** @return empty while the shops are not running */
+        Optional<ShopCsv.Applied> importCsv(String csv, String by);
+
+        /** @return the changed shop, or empty if there is no such shop */
+        Optional<SignShop> setPrices(String key, BigDecimal buy, BigDecimal sell, String by);
+    }
+
+    /** Runs work on the server thread and waits for it. */
+    interface ServerThread {
+        /** @return the work's answer, or empty if the server thread did not run it (not started, busy, stopping) */
+        <T> Optional<T> call(Supplier<T> work);
+    }
+
+    private final Supplier<Shops> shops;
+    private final ServerThread serverThread;
+    private final Changes changes;
+
+    public ShopEndpoint() {
+        this(Shops::get, ShopEndpoint::onServerThread, new Changes() {
+            @Override public Optional<ShopCsv.Applied> importCsv(String csv, String by) { return ShopDashboard.importCsv(csv, by); }
+
+            @Override public Optional<SignShop> setPrices(String key, BigDecimal buy, BigDecimal sell, String by) {
+                return ShopDashboard.setPrices(key, buy, sell, by);
+            }
+        });
+    }
+
+    ShopEndpoint(Supplier<Shops> shops, ServerThread serverThread, Changes changes) {
+        this.shops = shops;
+        this.serverThread = serverThread;
+        this.changes = changes;
+    }
+
+    private static <T> Optional<T> onServerThread(Supplier<T> work) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return Optional.empty();
+        return ServerHop.call(server, server::isSameThread, CHANGE_WAIT, () -> Optional.of(work.get()), Optional::empty);
+    }
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
@@ -52,7 +102,7 @@ public class ShopEndpoint implements HttpHandler {
             respond(exchange, 403, "{\"success\":false,\"error\":\"Admin access required\"}");
             return;
         }
-        Shops shops = Shops.get();
+        Shops shops = this.shops.get();
         if (shops == null) {
             respond(exchange, 503, "{\"error\":\"Shops are not running\"}");
             return;
@@ -153,20 +203,28 @@ public class ShopEndpoint implements HttpHandler {
 
     private void csvImport(HttpExchange exchange) throws IOException {
         String csv = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) {
-            respond(exchange, 503, "{\"error\":\"Server not ready\"}");
+        if (csv.isBlank()) {
+            respond(exchange, 400, "{\"error\":\"The body must be the CSV text\"}");
             return;
         }
-        String by = "the dashboard (" + exchange.getRemoteAddress() + ")";
-        ShopCsv.Applied result;
+        String by = DashboardActor.of(exchange.getAttribute("auth-username"));
+        Optional<Optional<ShopCsv.Applied>> done;
         try {
-            result = CompletableFuture.supplyAsync(() -> ShopDashboard.importCsv(csv, by), server).get(30, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            LOGGER.error("Shop CSV import from the dashboard failed or timed out", e);
-            respond(exchange, 500, "{\"error\":\"CSV import failed or timed out\"}");
+            done = serverThread.call(() -> changes.importCsv(csv, by));
+        } catch (RuntimeException e) {
+            LOGGER.error("Shop CSV import from the dashboard failed", e);
+            respond(exchange, 500, "{\"error\":\"CSV import failed\"}");
             return;
         }
+        if (done.isEmpty()) {
+            respond(exchange, 503, "{\"error\":\"The server did not take the import in time; nothing changed\"}");
+            return;
+        }
+        if (done.get().isEmpty()) {
+            respond(exchange, 503, "{\"error\":\"Shops are not running\"}");
+            return;
+        }
+        ShopCsv.Applied result = done.get().get();
         JsonObject body = new JsonObject();
         body.addProperty("updated", result.updated());
         body.addProperty("created", result.created());
@@ -176,9 +234,20 @@ public class ShopEndpoint implements HttpHandler {
     }
 
     private void setPrice(HttpExchange exchange, Shops shops) throws IOException {
-        JsonObject request = GSON.fromJson(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), JsonObject.class);
-        String key = request != null && request.has("signKey") ? request.get("signKey").getAsString() : null;
-        if (key == null) {
+        JsonObject request;
+        try {
+            JsonElement parsed = JsonParser.parseString(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            request = parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        } catch (JsonParseException e) {
+            request = null;
+        }
+        if (request == null) {
+            respond(exchange, 400, "{\"error\":\"The body must be a JSON object\"}");
+            return;
+        }
+        JsonElement keyJson = request.get("signKey");
+        String key = keyJson != null && keyJson.isJsonPrimitive() ? keyJson.getAsString() : null;
+        if (key == null || key.isBlank()) {
             respond(exchange, 400, "{\"error\":\"signKey required\"}");
             return;
         }
@@ -194,23 +263,38 @@ public class ShopEndpoint implements HttpHandler {
             respond(exchange, 400, "{\"error\":\"Prices must be numbers of 0 or more\"}");
             return;
         }
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) {
-            respond(exchange, 503, "{\"error\":\"Server not ready\"}");
+        String by = DashboardActor.of(exchange.getAttribute("auth-username"));
+        Optional<Optional<SignShop>> done;
+        try {
+            done = serverThread.call(() -> changes.setPrices(key, buy, sell, by));
+        } catch (RuntimeException e) {
+            LOGGER.error("Setting shop prices from the dashboard failed", e);
+            respond(exchange, 500, "{\"error\":\"Setting the prices failed\"}");
             return;
         }
-        String by = "the dashboard (" + exchange.getRemoteAddress() + ")";
-        server.execute(() -> ShopDashboard.setPrices(key, buy, sell, by));
+        if (done.isEmpty()) {
+            respond(exchange, 503, "{\"error\":\"The server did not take the change in time; nothing changed\"}");
+            return;
+        }
+        if (done.get().isEmpty()) {
+            respond(exchange, 404, "{\"error\":\"Shop not found\"}");
+            return;
+        }
+        SignShop changed = done.get().get();
         JsonObject body = new JsonObject();
         body.addProperty("success", true);
         body.addProperty("signKey", key);
+        body.addProperty("buyPrice", changed.buy() != null ? changed.buy().toPlainString() : null);
+        body.addProperty("sellPrice", changed.sell() != null ? changed.sell().toPlainString() : null);
         respond(exchange, 200, GSON.toJson(body));
     }
 
     /** A price from the request, or null when absent (that side stays as it is). */
     private static BigDecimal amount(JsonObject request, String field) {
         if (!request.has(field) || request.get(field).isJsonNull()) return null;
-        BigDecimal value = new BigDecimal(request.get(field).getAsString());
+        JsonElement json = request.get(field);
+        if (!json.isJsonPrimitive() || json.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException("not a number");
+        BigDecimal value = new BigDecimal(json.getAsString().trim());
         if (value.signum() < 0) throw new IllegalArgumentException("negative");
         return value;
     }

@@ -16,8 +16,13 @@ import java.util.UUID;
 
 /**
  * Public API for other mods to use the NeoEssentials economy. Every change is a payment in the
- * bank, to or from the server account, so it shows in the records. Call the changing methods on
- * the server thread. While the economy is off, balances read as zero and changes return false.
+ * bank, to or from the server account, so it shows in the records. The changing methods work from
+ * any thread: from another thread the payment runs on the server thread and the call waits for it,
+ * up to 10 seconds, then returns false with nothing changed. While the economy is off, balances
+ * read as zero and changes return false.
+ *
+ * <p>Amounts are rounded half up to the currency's decimals, as this class always did, so mods
+ * built for it keep working. The new API refuses such amounts instead.
  *
  * @deprecated Use {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}, which
  * says why a payment was refused and records the mod's own reason. Each method here names its
@@ -127,7 +132,7 @@ public class EconomyAPI {
         return e.pay(payment).ok();
     }
 
-    /** Units, rounded half up to the currency; -1 if unusable or the economy is off. */
+    /** Units, rounded half up to the currency (kept for compatibility); -1 if unusable or the economy is off. */
     private static long units(Economy e, BigDecimal amount) {
         if (e == null || amount == null) return -1;
         try {

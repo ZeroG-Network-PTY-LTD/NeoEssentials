@@ -1,13 +1,14 @@
-# Registries: item prices and crate rewards
+# Registries: item prices, crate rewards and shop economies
 
-Your mod can add two things to the NeoEssentials economy:
+Your mod can add three things to the NeoEssentials economy:
 
 - **Item price sources:** what `/sell` pays and what `/worth` shows.
 - **Crate reward types:** a new kind of reward that server owners can use in `crates.json`.
+- **Shop economies:** your mod's own money for the sign and NPC shops.
 
 ## Registering
 
-Both are registered in `RegisterEconomyExtensionsEvent`, on `NeoForge.EVENT_BUS`.
+All three are registered in `RegisterEconomyExtensionsEvent`, on `NeoForge.EVENT_BUS`.
 
 - It fires at every server start (`ServerAboutToStartEvent`), into a fresh registry. Register again
   each time; the same listener does that for you.
@@ -205,3 +206,37 @@ given twice, also not after a crash. The other side: if the server dies between 
 
 The `CrateEvent.RewardGiven` event lists what every part did, custom parts included. See
 [events.md](events.md).
+
+## Shop economies
+
+A shop economy lets the sign and NPC shops pay with your mod's money instead of the NeoEssentials
+bank. Everything else (`/pay`, the auction house, crates, kits) keeps using the bank.
+
+```java
+event.registerShopEconomy("mymod:coins", 10, new MyCoinsShopEconomy());
+```
+
+`ShopEconomy` (in `com.zerog.neoessentials.api.economy.shop`) has these methods:
+
+| Method | What to do |
+| --- | --- |
+| `name()` | A name for logs, such as `MyMod coins` |
+| `balance(player)` | What the player has |
+| `has(player, amount)` | Whether they have at least that much. Optional: by default it compares with `balance`. |
+| `withdraw(player, amount)` | Take the amount. Return false, with nothing changed, if you can't. |
+| `deposit(player, amount)` | Give the amount. Return false, with nothing changed, if you can't. |
+| `format(amount)` | The amount for chat, such as `12.50 coins` |
+
+How it works:
+
+- The one with the highest priority pays for every shop trade until the next server start. With
+  equal priorities, the first registered wins.
+- It wins over the Vault economy and over an adapter set through the old `ShopEconomyRegistry`.
+- The money is not in the NeoEssentials bank, so a trade is not one payment. The shop takes the price
+  from one side, then gives it to the other. If the second step fails, the shop records say the
+  money is owed, for an admin to settle.
+- Amounts are the shop's price rounded half up to 2 decimals.
+- All methods run on the server thread. Keep them quick.
+- A method that throws is logged and counts as a failure (a balance of zero, a refused withdraw or
+  deposit). It never breaks a trade halfway without a record.
+- `ShopTradeEvent.Pre` and `Post` still fire, with transaction 0.

@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.zerog.neoessentials.money.api.TestEconomy.ALICE;
 import static com.zerog.neoessentials.money.api.TestEconomy.BOB;
@@ -69,18 +68,22 @@ class LegacyEventsTest {
         }
     }
 
-    /** Vault and the old synchronous APIs may pay from any thread; the old events still fire there, the new one can't. */
-    @Test void offTheServerThreadOnlyTheOldEventsFire() throws Exception {
+    /**
+     * Vault and the old synchronous APIs may pay from any thread. The payment moves to the server
+     * thread, so the new event and the old ones both fire there, and the caller gets the answer.
+     */
+    @Test void offTheServerThreadEveryEventFiresOnTheServerThread() throws Exception {
         try (TestEconomy e = TestEconomy.inFolder(dir).withAliceAndBob()) {
-            AtomicInteger attempts = new AtomicInteger();
+            List<Thread> attemptThreads = new CopyOnWriteArrayList<>();
             List<Thread> withdrawThreads = new CopyOnWriteArrayList<>();
-            e.bus.addListener(PaymentAttemptEvent.class, event -> attempts.incrementAndGet());
+            e.bus.addListener(PaymentAttemptEvent.class, event -> attemptThreads.add(Thread.currentThread()));
             e.bus.addListener(EconomyWithdrawEvent.class, event -> withdrawThreads.add(Thread.currentThread()));
             var out = e.gate.pay(pay(ALICE, BOB, 500), false);
-            assertTrue(out.result().ok());
-            assertEquals(0, attempts.get());
-            assertEquals(List.of(Thread.currentThread()), withdrawThreads);
-            assertEquals(3, e.after.queued(), "the two openings and the payment wait for the server thread");
+            assertTrue(out.result().ok(), out.toString());
+            assertEquals(List.of(e.serverThread()), attemptThreads);
+            assertEquals(List.of(e.serverThread()), withdrawThreads);
+            assertEquals(0, e.after.queued(), "told on the server thread right after the payment");
+            assertEquals(9_500, e.balance(ALICE));
         }
     }
 }

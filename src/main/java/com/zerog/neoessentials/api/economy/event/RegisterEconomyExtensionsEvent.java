@@ -2,10 +2,11 @@ package com.zerog.neoessentials.api.economy.event;
 
 import com.zerog.neoessentials.api.economy.ItemPriceSource;
 import com.zerog.neoessentials.api.economy.crate.CrateRewardType;
+import com.zerog.neoessentials.api.economy.shop.ShopEconomy;
 import net.neoforged.bus.api.Event;
 
 /**
- * Register crate reward types and item price sources here. Fired on {@code NeoForge.EVENT_BUS}
+ * Register crate reward types, item price sources and shop economies here. Fired on {@code NeoForge.EVENT_BUS}
  * at {@code ServerAboutToStartEvent}, on every server start, into a fresh registry; register again
  * each time. Registering after the event has ended throws {@link IllegalStateException}.
  *
@@ -19,6 +20,7 @@ public class RegisterEconomyExtensionsEvent extends Event {
     public interface Registrar {
         void registerCrateRewardType(String id, CrateRewardType type);
         void registerPriceSource(String id, int priority, ItemPriceSource source);
+        void registerShopEconomy(String id, int priority, ShopEconomy economy);
     }
 
     private final Registrar registrar;
@@ -44,5 +46,16 @@ public class RegisterEconomyExtensionsEvent extends Event {
      */
     public void registerPriceSource(String id, int priority, ItemPriceSource source) {
         registrar.registerPriceSource(id, priority, source);
+    }
+
+    /**
+     * Another mod's money for the sign and NPC shops. The one with the highest priority pays for
+     * every shop trade until the next server start; with equal priorities, the first registered.
+     * Without one, the shops use the NeoEssentials bank (or the highest-priority Vault economy).
+     *
+     * @param priority higher wins. A bad, reserved or repeated id is logged and left out.
+     */
+    public void registerShopEconomy(String id, int priority, ShopEconomy economy) {
+        registrar.registerShopEconomy(id, priority, economy);
     }
 }

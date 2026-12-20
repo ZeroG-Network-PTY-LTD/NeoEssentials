@@ -6,11 +6,13 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.zerog.neoessentials.api.economy.sell.SellEvent;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.config.ConfigManager;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.money.ItemPricing;
 import com.zerog.neoessentials.money.SaleSettlement;
+import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.util.ItemNames;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.SaveNow;
@@ -19,10 +21,12 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -242,8 +246,9 @@ final class SellCommands {
     }
 
     /**
-     * Takes the items, then pays. A refused payment gives them back. An unconfirmed one keeps them
-     * and writes an admin notice with the transaction number and the items.
+     * Asks other mods ({@link SellEvent.Pre}), takes the items, then pays. A refused payment gives
+     * them back. An unconfirmed one keeps them and writes an admin notice with the transaction
+     * number and the items. A completed one is told to other mods ({@link SellEvent.Post}).
      */
     private static boolean complete(CommandSourceStack source, Economy economy, ServerPlayer player, Sale sale) {
         // Items worth less than one unit in total are not taken for nothing.
@@ -252,6 +257,15 @@ final class SellCommands {
             return false;
         }
         Inventory inv = player.getInventory();
+        List<ItemStack> selling = new ArrayList<>();
+        sale.slots().forEach((slot, n) -> selling.add(inv.getItem(slot).copyWithCount(n)));
+        BigDecimal price = economy.amount(sale.units());
+        SellEvent.Pre pre = new SellEvent.Pre(player, selling, price);
+        if (ApiEvents.cancelled(NeoForge.EVENT_BUS, pre)) {
+            source.sendFailure(pre.cancelMessage().isEmpty() ? MessageUtil.error("commands.neoessentials.sell.cancelled_by_mod")
+                : Component.literal(pre.cancelMessage()));
+            return false;
+        }
         Map<Integer, ItemStack> taken = new LinkedHashMap<>();
         sale.slots().forEach((slot, n) -> taken.put(slot, inv.removeItem(slot, n)));
         PaymentResult result;
@@ -274,6 +288,8 @@ final class SellCommands {
             source.sendFailure(MessageUtil.warning("commands.neoessentials.sell.unconfirmed", u.transaction().seq()));
             return false;
         }
+        long seq = ((PaymentResult.Completed) result).transaction().seq();
+        ApiEvents.after(NeoForge.EVENT_BUS, new SellEvent.Post(player, new ArrayList<>(taken.values()), price, seq));
         return true;
     }
 
