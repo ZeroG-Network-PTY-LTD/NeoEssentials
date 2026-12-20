@@ -6,6 +6,7 @@ import { GalaxyBackground } from './components/ui/chrome';
 import { ChartBand } from './components/ui/panels';
 import { Notice } from './components/ui/status';
 import Login from './pages/Login';
+import LoginLink from './pages/LoginLink';
 import Overview from './pages/Overview';
 import Players from './pages/Players';
 import Economy from './pages/Economy';
@@ -64,6 +65,8 @@ export default function App() {
         <GalaxyBackground />
         <Routes>
           <Route path="/login" element={<Login />} />
+          {/* The one-time link from /dashboard in game. */}
+          <Route path="/login/link" element={<LoginLink />} />
           <Route
             path="/"
             element={

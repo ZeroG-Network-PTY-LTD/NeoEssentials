@@ -236,6 +236,10 @@ public class PermissionRegistry {
         register("neoessentials.use", "Basic mod usage", PermissionCategory.CORE, true);
         register("neoessentials.admin", "Administrative access", PermissionCategory.ADMIN, false);
         register("neoessentials.dashboard.apikeys", "Create/list/revoke API keys for external dashboard integrations (/apikey)", PermissionCategory.ADMIN, false);
+        register("neoessentials.dashboard.access", "Log in to the web dashboard with /dashboard (an account is made on first login)", PermissionCategory.CORE, false);
+        register("neoessentials.dashboard.admin", "Dashboard role ADMIN at login", PermissionCategory.ADMIN, false);
+        register("neoessentials.dashboard.moderator", "Dashboard role MODERATOR at login", PermissionCategory.ADMIN, false);
+        register("neoessentials.dashboard.manage", "Dashboard role OPERATOR at login", PermissionCategory.ADMIN, false);
         register("neoessentials.dashboard.pair", "Pair/unpair this server with an external dashboard (/dashboard pair, /dashboard unpair)", PermissionCategory.ADMIN, false);
         register("neoessentials.reload", "Reload configuration", PermissionCategory.ADMIN, false);
         

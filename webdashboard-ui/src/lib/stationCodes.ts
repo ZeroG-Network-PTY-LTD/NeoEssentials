@@ -25,6 +25,7 @@ export const NAV_CODES: Record<string, string> = {
   '/lookup': 'LKP',
   '/settings': 'SET',
   '/login': 'AUTH',
+  '/login/link': 'AUTH',
 };
 export const navCode = (pathname: string): string | undefined => NAV_CODES[pathname];
 

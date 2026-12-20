@@ -17,6 +17,8 @@ export interface AuthUser {
   role: 'ADMIN' | 'OPERATOR' | 'MODERATOR' | 'VIEWER' | 'CUSTOM' | string;
   mcUuid?: string | null;
   mcUsername?: string | null;
+  /** False for accounts made by the Minecraft login until a password is set in Settings. */
+  hasPassword?: boolean;
 }
 
 interface AuthContextValue {
@@ -25,6 +27,10 @@ interface AuthContextValue {
   isAdmin: boolean;
   loading: boolean;
   login: (username: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  /** Uses a session the mod just issued (Minecraft link or confirm login). */
+  adoptSession: (sessionId: string, user: AuthUser) => void;
+  /** Reloads the user from the mod (e.g. after the password was set or removed). */
+  refreshUser: () => Promise<void>;
   logout: () => void;
   /**
    * Whether the current user can see (write=false) or act on (write=true) a given dashboard
@@ -93,6 +99,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { success: true };
   };
 
+  const adoptSession = (sessionId: string, adopted: AuthUser) => {
+    sessionStorage.setItem(TOKEN_KEY, sessionId);
+    setToken(sessionId);
+    setUser(adopted);
+    setTabs([]);
+  };
+
+  const refreshUser = async () => {
+    if (!token) return;
+    const res = await fetch('/api/auth/validate', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const data = await res.json();
+    setUser(data.user ?? { username: data.username, role: data.role });
+    setTabs(Array.isArray(data.tabs) ? data.tabs : []);
+  };
+
   const logout = () => {
     if (token) {
       fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
@@ -118,6 +140,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: user?.role === 'ADMIN',
       loading,
       login,
+      adoptSession,
+      refreshUser,
       logout,
       can,
     }),
