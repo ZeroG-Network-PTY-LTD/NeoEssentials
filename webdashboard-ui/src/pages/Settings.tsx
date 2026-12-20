@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import PageHeading from '../components/Dashboard/PageHeading';
 import PlayerRender from '../components/PlayerRender';
@@ -7,89 +7,70 @@ import { useToast } from '../lib/toast';
 import { useAuth } from '../lib/auth';
 import * as mcApi from '../lib/mcApi';
 
-/** New this pass: no direct external-dashboard equivalent to port line-for-line; mirrors its
- * Profile/Edit.tsx conceptually (password + account-linking sections) but built against this
- * repo's own mcApi/auth plumbing. See MinecraftLinkForm.tsx on the external side for the same
- * code+poll UX. */
+/**
+ * Your account: an optional password and the Minecraft and Discord status. Logging in works
+ * without a password (/dashboard in game, or Confirm in game from the login page); a password
+ * is only for logging in while you are not in the game. See docs/dashboard-login.md.
+ */
 export default function SettingsPage() {
   const { showToast } = useToast();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const hasPassword = user?.hasPassword === true;
 
-  // --- Change password ---
-  const [oldPassword, setOldPassword] = useState('');
+  // --- Password: set, change or remove ---
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [changingPassword, setChangingPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [removingPassword, setRemovingPassword] = useState(false);
 
-  const submitPasswordChange = async (e: FormEvent) => {
+  const clearPasswordFields = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const submitPassword = async (e: FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
       showToast("New password and confirmation don't match.", true);
       return;
     }
-    setChangingPassword(true);
+    setSavingPassword(true);
     try {
-      await mcApi.changePassword(oldPassword, newPassword);
-      showToast('Password changed. Please log in again.');
-      setOldPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+      await mcApi.setPassword(newPassword, hasPassword ? currentPassword : undefined);
+      showToast(hasPassword ? 'Password changed.' : 'Password set.');
+      clearPasswordFields();
+      await refreshUser();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Password change failed.', true);
+      showToast(err instanceof Error ? err.message : 'Saving the password failed.', true);
     } finally {
-      setChangingPassword(false);
+      setSavingPassword(false);
     }
   };
 
-  // --- Link Minecraft account ---
-  const [mcUuid, setMcUuid] = useState<string | null>(user?.mcUuid ?? null);
-  const [mcUsername, setMcUsername] = useState<string | null>(user?.mcUsername ?? null);
-  const [linkCode, setLinkCode] = useState<string | null>(null);
-  const [linking, setLinking] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
-
-  const startMinecraftLink = async () => {
-    setLinking(true);
+  const removePassword = async () => {
+    if (!currentPassword) {
+      showToast('Enter your current password to remove it.', true);
+      return;
+    }
+    if (!confirm('Remove your password? You can still log in with Minecraft.')) return;
+    setRemovingPassword(true);
     try {
-      const result = await mcApi.linkMinecraftStart();
-      setLinkCode(result.code);
-      pollRef.current = setInterval(async () => {
-        const status = await mcApi.linkMinecraftStatus();
-        if (status.linked) {
-          if (pollRef.current) clearInterval(pollRef.current);
-          setLinkCode(null);
-          setMcUuid(status.mcUuid ?? null);
-          setMcUsername(status.mcUsername ?? null);
-          showToast('Minecraft account linked!');
-        }
-      }, 3000);
+      await mcApi.removePassword(currentPassword);
+      showToast('Password removed.');
+      clearPasswordFields();
+      await refreshUser();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not start linking.', true);
+      showToast(err instanceof Error ? err.message : 'Removing the password failed.', true);
     } finally {
-      setLinking(false);
+      setRemovingPassword(false);
     }
   };
 
-  const unlinkMinecraftAccount = async () => {
-    if (!confirm('Unlink this Minecraft account from your dashboard account?')) return;
-    try {
-      await mcApi.unlinkMinecraft();
-      setMcUuid(null);
-      setMcUsername(null);
-      showToast('Minecraft account unlinked.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unlink failed.', true);
-    }
-  };
-
-  const copyCode = () => {
-    if (linkCode) {
-      navigator.clipboard.writeText(linkCode).catch(() => {});
-      showToast('Code copied.');
-    }
-  };
+  // --- Minecraft account (read only: the account is tied to it by logging in with Minecraft) ---
+  const mcUuid = user?.mcUuid ?? null;
+  const mcUsername = user?.mcUsername ?? null;
 
   // --- Discord status (read-only: this mod never performs Discord OAuth2 itself) ---
   const [discordLinked, setDiscordLinked] = useState<boolean | null>(null);
@@ -110,22 +91,28 @@ export default function SettingsPage() {
 
   return (
     <DashboardLayout>
-      <PageHeading title="Settings" subtitle="Your account, linked Minecraft account, and Discord status." />
+      <PageHeading title="Settings" subtitle="Your password, Minecraft account, and Discord status." />
 
       <div className="flex max-w-[640px] flex-col gap-12">
-        <Instrument label="CHANGE PASSWORD">
-          <form onSubmit={submitPasswordChange} className="flex flex-col gap-5">
-            <FormField label="Current password" htmlFor="settings-old-password" required>
-              <input
-                id="settings-old-password"
-                type="password"
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-                className="field"
-              />
-            </FormField>
+        <Instrument label="PASSWORD">
+          <p className="mb-5 text-[14px] text-ink-2">
+            A password is optional. It is only needed to log in while you are not in the game. In game you can always use{' '}
+            <span className="mono">/dashboard</span>.
+          </p>
+          <form onSubmit={submitPassword} className="flex flex-col gap-5">
+            {hasPassword && (
+              <FormField label="Current password" htmlFor="settings-current-password" required>
+                <input
+                  id="settings-current-password"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  className="field"
+                />
+              </FormField>
+            )}
             <FormField label="New password" htmlFor="settings-new-password" required help="At least 8 characters.">
               <input
                 id="settings-new-password"
@@ -151,11 +138,19 @@ export default function SettingsPage() {
                 className="field"
               />
             </FormField>
-            <div>
-              <SubmitButton pending={changingPassword} pendingLabel="Saving">
-                Change password
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pending={savingPassword} pendingLabel="Saving">
+                {hasPassword ? 'Change password' : 'Set password'}
               </SubmitButton>
+              {hasPassword && user?.mcUuid && (
+                <Button variant="danger" onClick={removePassword} pending={removingPassword} pendingLabel="Removing">
+                  Remove password
+                </Button>
+              )}
             </div>
+            {hasPassword && user?.mcUuid && (
+              <p className="text-[13px] text-ink-2">To remove the password, enter your current password above first.</p>
+            )}
           </form>
         </Instrument>
 
@@ -166,40 +161,23 @@ export default function SettingsPage() {
               <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
                 <Callsign>{mcUsername}</Callsign>
                 <Phase status="linked" />
+                <p className="text-[14px] text-ink-2">
+                  This dashboard account belongs to this player. Log in with <span className="mono">/dashboard</span> in game.
+                </p>
               </div>
-              <Button variant="danger" size="sm" onClick={unlinkMinecraftAccount}>
-                Unlink
-              </Button>
-            </div>
-          ) : linkCode ? (
-            <div className="flex flex-col gap-3">
-              <p className="text-[14px] text-ink-2">Run this command in-game to finish linking (expires in 5 minutes):</p>
-              <div className="flex items-center gap-2">
-                <code className="field field--log flex flex-1 items-center justify-center text-[15px] text-accent">
-                  /linkaccount {linkCode}
-                </code>
-                <Button onClick={copyCode} title="Copy code">
-                  Copy
-                </Button>
-              </div>
-              <p className="acquiring" role="status">
-                Waiting for you to run the command…
-              </p>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[14px] text-ink-2">No Minecraft account linked yet.</p>
-              <Button variant="primary" onClick={startMinecraftLink} pending={linking} pendingLabel="Starting" className="shrink-0">
-                Link Minecraft account
-              </Button>
-            </div>
+            <p className="text-[14px] text-ink-2">
+              This account is not tied to a Minecraft player (for example the default admin account). It logs in with its
+              password.
+            </p>
           )}
         </Panel>
 
         <Panel title="Discord">
           {!mcUuid ? (
             <p className="text-[14px] text-ink-2">
-              Link your Minecraft account above first: Discord status is resolved from there.
+              Discord status is resolved from your Minecraft account, which this account does not have.
             </p>
           ) : discordLinked === null ? (
             <Acquiring lines={1} className="max-w-[320px]" />

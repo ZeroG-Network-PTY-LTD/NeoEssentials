@@ -184,7 +184,8 @@ public class DiscordAuthConfig {
     }
     
     /**
-     * Get highest Dashboard role from multiple Discord role IDs
+     * Get highest Dashboard role from multiple Discord role IDs. The default role is the
+     * floor: a mapping can only raise the result above it.
      * 
      * @param discordRoleIds List of Discord role IDs (not names)
      * @return Highest dashboard role found
@@ -198,9 +199,7 @@ public class DiscordAuthConfig {
         
         for (String discordRoleId : discordRoleIds) {
             User.Role mappedRole = mapDiscordRole(discordRoleId);
-            if (mappedRole.ordinal() > highestRole.ordinal()) {
-                highestRole = mappedRole;
-            }
+            highestRole = User.higher(highestRole, mappedRole);
         }
         
         return highestRole;

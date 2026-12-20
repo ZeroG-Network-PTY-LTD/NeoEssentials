@@ -624,9 +624,13 @@ export async function setModUserRole(id: string, role: ModUserRole) {
   return postJson(`/api/users/${encodeURIComponent(id)}/role`, { role });
 }
 
-/** Omit password to have the mod generate and return a temp one. */
-export async function setModUserPassword(id: string, password = '') {
+export async function setModUserPassword(id: string, password: string) {
   return postJson(`/api/users/${encodeURIComponent(id)}/password`, { password });
+}
+
+/** Removes the password (Minecraft-only login). The mod refuses it for accounts with no Minecraft login. */
+export async function removeModUserPassword(id: string) {
+  return postJson(`/api/users/${encodeURIComponent(id)}/password`, { remove: true });
 }
 
 export async function enableModUser(id: string) {
@@ -890,23 +894,17 @@ export async function removePermissionAlias(alias: string) {
   return del(`/api/permissions/aliases/${encodeURIComponent(alias)}`);
 }
 
-// --- Account settings (the logged-in dashboard user's own password, linked Minecraft
-// account, and Discord status — see docs/API.md's /api/auth/* table) -------------------
+// --- Account settings (the logged-in dashboard user's own password and Discord status, see
+// docs/dashboard-login.md). Logging in lives in lib/loginApi.ts, not here. ---------------
 
-export async function changePassword(oldPassword: string, newPassword: string) {
-  return postJson('/api/auth/change-password', { oldPassword, newPassword });
+/** Sets a password, or changes it (currentPassword is needed only when the account has one). */
+export async function setPassword(newPassword: string, currentPassword?: string) {
+  return postJson('/api/auth/password', { newPassword, ...(currentPassword ? { currentPassword } : {}) });
 }
 
-export async function linkMinecraftStart(): Promise<{ code: string; expiresAt: number }> {
-  return postJson('/api/auth/link-minecraft/start');
-}
-
-export async function linkMinecraftStatus(): Promise<{ linked: boolean; mcUuid?: string; mcUsername?: string }> {
-  return getJson('/api/auth/link-minecraft/status');
-}
-
-export async function unlinkMinecraft() {
-  return postJson('/api/auth/unlink-minecraft');
+/** Removes the password: back to Minecraft-only login. */
+export async function removePassword(currentPassword: string) {
+  return del('/api/auth/password', { currentPassword });
 }
 
 export async function accountDiscordStatus(): Promise<{ linked: boolean; discordUsername?: string }> {
