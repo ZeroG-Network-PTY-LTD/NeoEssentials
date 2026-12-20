@@ -414,7 +414,7 @@ If the external dashboard has its own user accounts and wants a matching mod-sid
 exist (or vice versa), see the **"Keeping dashboard accounts in sync"** section under `/api/users`
 in `docs/API.md` — covers `POST /api/users/sync` (idempotent create-or-update, for the external
 dashboard pushing its accounts into the mod) and the outbound webhook fired whenever a
-dashboard_user is created/updated/deleted here (in-game `/dashboardregister` included), so the
+dashboard_user is created/updated/deleted here (including a player's first in-game `/dashboard` login), so the
 external dashboard can mirror it back out automatically. The webhook's target URL and auth token
 are set automatically by pairing (see above), not hand-configured.
 
