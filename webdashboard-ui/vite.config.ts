@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Base "" (relative) — this SPA is served from the mod's own embedded HTTP server at "/",
-// but the exact host:port is whatever the admin configured (webDashboard.port), so asset URLs
-// must not assume a fixed origin.
+// Base "/" (root-absolute): the SPA is served from the root of the mod's own embedded HTTP
+// server, on whatever host:port the admin configured. A root path does not assume an origin,
+// and unlike a relative base it still finds /assets/* on nested routes such as /login/link
+// (BrowserRouter has no basename, so the app already assumes it lives at "/").
 export default defineConfig({
   plugins: [react()],
-  base: '',
+  base: '/',
   build: {
     outDir: 'dist',
     emptyOutDir: true,
