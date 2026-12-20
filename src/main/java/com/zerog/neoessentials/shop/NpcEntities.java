@@ -78,12 +78,34 @@ public final class NpcEntities {
         return data.hasUUID(SHOP_ID_TAG) ? Optional.of(data.getUUID(SHOP_ID_TAG)) : Optional.empty();
     }
 
+    /**
+     * A right-click on a shop entity opens its menu. The client sends a click "at" the entity
+     * first, for every entity; for an armor stand it sends nothing else (the stand takes the click
+     * to swap equipment), so the menu opens here. Cancelling it also keeps players from taking or
+     * putting items on a shop's armor stand.
+     */
+    @SubscribeEvent
+    public static void onInteractAt(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (shopId(event.getTarget()).isEmpty()) return;
+        event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player) open(player, event.getTarget());
+    }
+
+    /**
+     * For a mob the client sends a plain click as well, after the one above. The menu is already
+     * open, so this only stops the mob's own reaction (a villager's trades).
+     */
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return;
-        Optional<UUID> id = shopId(event.getTarget());
-        if (id.isEmpty()) return;
+        if (shopId(event.getTarget()).isEmpty()) return;
         event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+    }
+
+    private static void open(ServerPlayer player, Entity target) {
+        Optional<UUID> id = shopId(target);
+        if (id.isEmpty()) return;
         Shops shops = Shops.get();
         Optional<NpcShop> shop = shops == null ? Optional.empty() : shops.npc(id.get());
         if (shop.isEmpty()) {
@@ -99,8 +121,8 @@ public final class NpcEntities {
             return;
         }
         // Remember the entity, so the leash and /npcshop respawn find it after a restart.
-        if (!event.getTarget().getUUID().equals(shop.get().entity())) shops.put(shop.get().withEntity(event.getTarget().getUUID()));
-        NpcMenu.open(player, shop.get().id(), event.getTarget());
+        if (!target.getUUID().equals(shop.get().entity())) shops.put(shop.get().withEntity(target.getUUID()));
+        NpcMenu.open(player, shop.get().id(), target);
     }
 
     /** Puts a shop mob that keeps its AI back at its spawn point when it wanders off. */
