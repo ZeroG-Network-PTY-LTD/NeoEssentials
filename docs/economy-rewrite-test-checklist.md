@@ -205,12 +205,15 @@ The server was started for the first time with a copy of your dev server's data.
 
 ## 9. Restart and crash safety
 
-- [ ] Do some payments and a shop trade, then restart normally. Balances, shops, listings and keys
+- [x] Do some payments and a shop trade, then restart normally. Balances, shops, listings and keys
       are all still right.
-- [ ] Crash test: do a `/sell` and a shop buy, then close the SERVER window with the X (a hard
+      > Checked by Claude: 2026-12-20, stopped in 6s with bots online; every balance, last transaction #54, shops, the open auction listing #5 and crate keys came back the same.
+- [x] Crash test: do a `/sell` and a shop buy, then close the SERVER window with the X (a hard
       kill). Start it again with `testing\start-server.bat`. Your items and money match: nothing doubled,
       nothing lost.
-- [ ] After the restart, `run/neoessentials/bank/records/` has no gaps and no repeated lines.
+      > Checked by Claude: two hard kills right after a /sell (#55) and an Admin Shop buy (#56). After each restart the seller had no shards and the money, the buyer had the sword and paid once. Nothing doubled or lost, no errors on start.
+- [x] After the restart, `run/neoessentials/bank/records/` has no gaps and no repeated lines.
+      > Checked by Claude: transactions #1 to #57, no gaps, no repeats, in order; no repeats in any account file; crate journal #1 to #13 without gaps.
 
 ## 10. Reload and settings
 
@@ -236,9 +239,12 @@ These need the example add-on. Build it with `gradlew publishApiPublicationToMav
 `gradlew build` in `examples/neoessentials-example-addon`, and copy its jar from `build/libs` into
 `run/mods` (make the folder). Then restart the server.
 
-- [ ] The log says the example add-on found the economy API.
-- [ ] `/examplepay <payer> <payee> <amount> <note>` pays, and the records file it under `reasons/mod-neoessentials_example/`.
-- [ ] A payment with the note `blocked-by-example` is refused by the add-on.
+- [x] The log says the example add-on found the economy API.
+      > Checked by Claude: "NeoEssentials economy API 1.0.0 found (compiled against 1.0.0)".
+- [x] `/examplepay <payer> <payee> <amount> <note>` pays, and the records file it under `reasons/mod-neoessentials_example/`.
+      > Checked by Claude: #57 paid, filed in reasons/mod-neoessentials_example/.
+- [x] A payment with the note `blocked-by-example` is refused by the add-on.
+      > Checked by Claude: "Refused (CANCELLED): The example add-on blocks payments marked blocked-by-example."
 - [ ] Read `docs/developers/README.md`: is it clear enough for another developer?
 
 ## 13. MySQL (optional, needs a database)

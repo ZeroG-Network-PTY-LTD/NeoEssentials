@@ -97,9 +97,12 @@ public final class BalanceNotices {
         return line;
     }
 
-    /** A few words for a transaction reason. Unknown ones (a mod's {@code modid:path}) show their path. */
+    /** A few words for a transaction reason. Unknown ones (another mod's {@code modid:path}) show their path. */
     static String label(String reason) {
         if (reason == null || reason.isBlank()) return "";
+        // The API names this mod's own reasons "neoessentials:<reason>".
+        String prefix = com.zerog.neoessentials.api.economy.PaymentReason.NEOESSENTIALS + ":";
+        if (reason.startsWith(prefix)) reason = reason.substring(prefix.length());
         return switch (reason) {
             case "pay" -> "payment";
             case "shop.buy", "shop.sell" -> "shop sale";
