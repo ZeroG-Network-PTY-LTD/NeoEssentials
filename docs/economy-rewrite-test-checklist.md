@@ -167,7 +167,8 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] `/npcshop create` makes a new NPC shop; `/npcshop delete` removes it.
       > Checked by you: you created and removed shops.
       > Command items: a plain `rtp` run as the console charged and did nothing; fixed 2026-12-20
-      > (runs for the buyer, refunds if no command works). You confirmed the RTP grass block works.
+      > (runs for the buyer, refunds if no command works). You confirmed the RTP grass block works,
+      > and the "Random teleport" compass (`rtp menu {player}`) opens the biome menu.
 
 ## 7. Auction house
 
@@ -189,7 +190,7 @@ The server was started for the first time with a copy of your dev server's data.
 ## 8. Crates
 
 - [x] `/crate list` shows your crates. `/crate preview <crate>` shows the rewards.
-      > Checked by Claude: list shows vote and common. Preview not checked (it's a menu).
+      > Checked by Claude: list shows vote and common. You checked the preview menu: works.
 - [x] Open a crate with one of your old keys (`/crate open vote` or right-click a crate block).
       One key is used, the reward arrives.
       > Checked by Claude: tested with a bot's virtual key: key used, 5 gold ingots given.
