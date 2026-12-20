@@ -39,42 +39,73 @@ against and reads/writes through the API.
    - **An external dashboard backend (recommended path):** create an API key in-game with
      `/apikey create <label> [role]` and give the printed token to that dashboard's server
      config. See [API System → Authentication](APISystem#authentication) for the full picture.
-   - **A human dashboard account:** register in-game via `/dashboardregister start` then
-     `/dashboardregister complete <username>` (or `/dashboardregister discord` if a supported
-     Discord companion mod is linked). You can also use one of the other paths below. The temp
-     password is generated server-side and shown only to the registering player. It is never
-     passed as a command argument, so it never ends up in the server console log.
+   - **A human dashboard account:** nothing to set up. A player with `neoessentials.dashboard.access`
+     runs `/dashboard` in-game, and the account is made the first time they log in. See
+     [Account Login](#account-login) below.
 5. Point your external dashboard app at `http://<server-ip>:<port>/api/...` (`port` from step 2)
    using the API key or session token as a Bearer token.
 
 ---
 
-## Account Registration
+## Account Login
 
-Players register their dashboard account **in-game**, via the separate `/dashboardregister`
-command (not a subcommand of `/dashboard`). Password logins don't require the player to be online.
+Dashboard accounts are tied to your Minecraft account. There is no registration step and no
+password to create. Anyone with `neoessentials.dashboard.access` gets an account automatically the
+first time they log in.
 
-```
-/dashboardregister start
-/dashboardregister complete <username>
-```
+**Log in from the game (recommended):**
 
-The server generates a temporary password and shows it only to the registering player. It's
-never a command argument, so it can't leak into the console log.
+1. Run `/dashboard` in chat. (`/dashboard link` and `/dashboard login` do the same.)
+2. Click the link in the chat message. It opens the dashboard, already logged in.
 
-If this server is paired with an external dashboard (see `/dashboard pair` under
-[Commands](#commands) below), `/dashboardregister` and `/dashboardregister start` instead point
-the player at that dashboard's own website `/register` page and skip this in-game token flow.
+The link works once and expires after 5 minutes. Do not share it. If the dashboard is off or not set up
+yet, the chat says so.
 
-Or, if a supported Discord companion mod (Simple Discord Link, Mc2Discord, or DCIntegration) is installed and the player has linked their Discord account:
+[screenshot: chat showing the clickable "Click here to open the dashboard" line]
 
-```
-/dashboardregister discord
-```
+**Log in from the website:**
 
-Requires permission `neoessentials.dashboard.access`. Registration tokens from `start` expire
-after 5 minutes. Passwords you set must be at least 8 characters. Run `/dashboardregister status` to
-check your current registration state.
+1. Open the dashboard login page and choose **Log in with Minecraft**.
+2. Type your Minecraft name and press continue. The page shows a 4-letter code.
+3. If you are online, the game shows: `Someone wants to log in to the dashboard as you. Code: K7QD`
+   with **[Confirm]** and **[Deny]**. The chat line also shows the first two parts of the IP address
+   that asked, so you can spot a request that is not yours.
+4. Click **[Confirm]** only if the code matches the one on the website. The browser logs in. Click
+   **[Deny]** if it was not you. Nobody is logged in.
+
+[screenshot: website login page showing the match code]
+[screenshot: in-game chat with the Confirm and Deny buttons]
+
+Each request expires after 120 seconds. A new request for the same player replaces the older one.
+
+**Password (optional):** a password is only for logging in while you are **not** in the game. Nobody is
+asked to set one. To set, change or remove it, open **Settings → Password** on the dashboard. Passwords
+must be at least 8 characters. Removing the password is blocked if the account has no Minecraft
+login, because nothing else could log you in.
+
+**Discord (optional):** if the server has Discord login turned on, the login page shows a Discord
+option too. It is never required.
+
+**Roles:** your role comes from your permissions each time you log in:
+
+| Permission | Role |
+|---|---|
+| `neoessentials.dashboard.admin` | ADMIN |
+| `neoessentials.dashboard.moderator` | MODERATOR |
+| `neoessentials.dashboard.manage` | OPERATOR |
+| (only `neoessentials.dashboard.access`) | VIEWER |
+
+An admin can pin a role for an account in the dashboard's **Users** page. Pinned roles are not
+changed by permissions. If you lose `neoessentials.dashboard.access`, you can no longer log in, and
+open sessions end at their next request.
+
+**Existing accounts:** accounts from older versions keep working. Their hand-set roles are kept as
+pinned roles. Accounts made by the old in-game registration are linked to the player's Minecraft
+account the first time they log in.
+
+**`/dashboardregister` is gone.** It only shows a message that points to `/dashboard`. Remove it from
+old notes and scripts. `/linkaccount` and `/dashboardlogin` are removed too. The `/apikey` commands are
+not affected.
 
 **Other ways to get dashboard access:**
 
@@ -82,36 +113,34 @@ check your current registration state.
    [role]` in-game, or `POST /api/apikeys` once a first key exists. Not a login account at all.
    See [API System](APISystem) and `docs/API.md`.
 2. **Default admin account**: the first time the dashboard starts with no accounts at all, an
-   `admin` account is auto-created with a **random** temporary password. The password is printed
-   once to the server console/log (`Temporary password: ...`), and the account is flagged to
-   require a password change on first login. There is no fixed default password. Check the boot
-   log if you've lost it, or reset it via `POST /api/users/{id}/password` (admin session) if you
-   still have another admin account.
-3. **In-game confirmation login (no password, works for any dashboard account)**: the login page asks the server for a short code for a claimed username. You then run `/dashboardlogin <code>` in-game to prove you control that Minecraft account. The browser polls until the login is confirmed.
-   - The code is 8 characters and expires after 5 minutes.
-   - `/dashboardlogin` has no permission node, so every player can use it.
-   - For a Minecraft-account login, the player needs the `neoessentials.dashboard.access` permission. The role is derived from your dashboard permission nodes (`neoessentials.dashboard.admin`, `neoessentials.dashboard.moderator`, and `neoessentials.dashboard.access`).
-   - The browser only gets a session after the in-game confirmation. A username typed into the login page is never trusted on its own.
-   - The same flow is used for Discord-linked logins (see below), with `method` set to `discord`.
-4. **Discord-linked login (optional, self-service)**: see [Discord Auth](#discord-auth-optional) below. Requires `allowAutoRegistration: true` (the default) to create an account on first use.
-5. **Admin-created accounts**: an existing admin can create accounts directly via
+   `admin` account is auto-created with a **random** password. The password is printed once to the
+   server console/log (`Password (shown once): ...`). There is no fixed default password. Check the
+   boot log if you've lost it, or reset it via `POST /api/users/{id}/password` (admin session) if you
+   still have another admin account. This account has no Minecraft login, so it keeps its password.
+3. **Discord-linked login (optional)**: see [Discord Auth](#discord-auth-optional) below.
+4. **Admin-created accounts**: an existing admin can create accounts directly via
    `POST /api/users/create` (or whatever user-management screen the external dashboard exposes
    for it), or push-sync one from the external dashboard's own user table with
    `POST /api/users/sync`. See `docs/API.md`.
 
 ### Login API (for dashboard developers)
 
+The full endpoint list, bodies and answers are in `docs/API.md` under "Human login".
+
 | Route | Method | Description |
 |---|---|---|
-| `/api/auth/login` | POST | Username and password login |
-| `/api/auth/login-request` | POST | Body `{"username": "<claimed>", "method": "minecraft"}`, or `"method": "discord"` for a Discord-linked login. Returns a `code` and `requestId`. |
-| `/api/auth/login-request/status?requestId=<id>` | GET | Returns `pending`, `expired`, or `completed`. On `completed` it sets a `sessionId` cookie (24 hours) and returns the session. |
+| `/api/auth/options` | GET | `{"discordLogin"}`: whether to show the Discord button |
+| `/api/auth/link/redeem` | POST | Body `{"token"}`. Redeems the one-time link from `/dashboard`. |
+| `/api/auth/confirm/start` | POST | Body `{"minecraftName"}`. Returns `{requestId, matchCode, expiresIn}`. |
+| `/api/auth/confirm/status?requestId=<id>` | GET | Returns `pending`, `denied` or `expired`. On `confirmed` it sets the `sessionId` cookie and returns the session. |
+| `/api/auth/login` | POST | Username (or Minecraft name) and password login. Refused for accounts with no password. |
+| `/api/auth/password` | POST / DELETE | Set, change or remove your password. Needs a session sent as `Authorization: Bearer` and a JSON body. |
 
 ### Discord Auth (Optional)
 
 If a supported Discord companion mod (**Simple Discord Link**, **Mc2Discord**, or **DCIntegration**) is installed, players can link
 their Discord account, and the dashboard can source their Discord identity and roles from it. The mod is fully
-optional. Standalone account registration works without it.
+optional. Dashboard login works without it.
 
 ---
 
@@ -125,16 +154,18 @@ NeoEssentials does **not** talk to Discord's API directly. There is no bot token
 
 ```
 1. Player links their account in-game (via the companion mod's own linking command)
-2. Browser: POST /api/auth/login-request  {"username": "<name>", "method": "discord"}
-           -> shows the returned code to the player
-3. Player runs /dashboardlogin <code> in-game
-4. Browser polls GET /api/auth/login-request/status?requestId=<id>
+2. Browser: POST /api/auth/confirm/start  {"minecraftName": "<name>", "method": "discord"}
+           -> shows the returned matchCode to the player
+3. Player clicks [Confirm] in chat (or runs /dashboard confirm <id>)
+4. Browser polls GET /api/auth/confirm/status?requestId=<id>
 5. On confirmation, the mod:
      - looks up the linked Discord account (ChatIntegrationManager.findLinkedDiscordId)
      - checks the blacklist / whitelist roles
      - maps Discord roles to a dashboard role
      - gets or creates the dashboard user, then creates a session
 ```
+
+When a player has several mapped Discord roles, the **highest** one is used.
 
 There is no "Login with Discord" OAuth2 button. A player must first link their account in-game through
 the companion mod's own linking flow.
@@ -190,14 +221,15 @@ Discord role IDs (not names) are mapped to dashboard roles. Enable **Developer M
 
 ### Without a Discord companion mod
 
-If none of SDLink, Mc2Discord, or DCIntegration is installed or ready, `GET /api/auth/discord/status` reports `linkAdapterAvailable: false`, and Discord-linked login can't complete. Standalone username/password login
-is unaffected.
+If none of SDLink, Mc2Discord, or DCIntegration is installed or ready, `GET /api/auth/discord-status` reports `linkAdapterAvailable: false`, and Discord-linked login can't complete. Minecraft login and
+username/password login are unaffected.
 
 ### Troubleshooting
 
 | Symptom | Likely Cause |
 |---|---|
-| `GET /api/auth/discord/status` reports `linkAdapterAvailable: false` | No supported companion mod is installed, or its bot connection isn't ready yet |
+| `GET /api/auth/discord-status` reports `linkAdapterAvailable: false` | No supported companion mod is installed, or its bot connection isn't ready yet |
+| Discord login is missing on the login page | Discord login is off, or `GET /api/auth/options` returns `discordLogin: false` |
 | "No Discord account linked" error | Player hasn't linked their account in-game via the companion mod's own command |
 | Login rejected for a role reason | The user doesn't hold one of the `whitelistedRoles` IDs, or the role mapping gives no usable role |
 
@@ -250,11 +282,10 @@ Full endpoint detail is in [API System](APISystem) and `docs/API.md`.
 
 Both dashboards have an account Settings/Profile page covering:
 
-- **Change password**: same on both dashboards.
-- **Link a Minecraft account**: the Settings page generates a short one-time code, and you type
-  `/linkaccount <code>` in-game to confirm ownership. This works without needing Discord. It works for any dashboard account regardless
-  of how it was created (self-registered, admin-created, or via `/dashboardregister`). Self-service
-  unlink is also available. See `docs/API.md`'s `/api/auth/link-minecraft/*` routes.
+- **Password (optional)**: set, change or remove it under Settings → Password. It is only needed to
+  log in while you are not in game. The built-in UI and the Laravel dashboard both use the mod for this.
+- **Minecraft account**: there is nothing to link. Your dashboard account is tied to your Minecraft
+  account from the first login, so `/linkaccount` and its unlink/status routes are gone.
 - **Discord status**: read-only on the internal dashboard (resolved via whichever Discord
   companion mod is installed, see [above](#discord-linked-dashboard-identity)). The external
   dashboard keeps its own full "Connect Discord" flow. A browser-initiated Discord OAuth2 flow
@@ -361,14 +392,16 @@ to keep using one of the two dashboards.
 
 ## Commands
 
-All `/dashboard` subcommands (including the bare `/dashboard`) require `neoessentials.admin.dashboard`.
-This is checked on the `dashboard` literal itself, so `pair`/`unpair` need it **in addition to**
-`neoessentials.dashboard.pair` listed below. Account registration is a **separate** command tree, `/dashboardregister`,
-gated by `neoessentials.dashboard.access`.
+`/dashboard` with no subcommand, `/dashboard link` and `/dashboard login` need
+`neoessentials.dashboard.access`. The admin subcommands (`start`, `stop`, `restart`, `status`, `url`)
+need the admin permission (`neoessentials.admin.dashboard`). `pair` and `unpair` need it **in addition to**
+`neoessentials.dashboard.pair` listed below.
 
 | Command | Permission | Description |
 |---|---|---|
-| `/dashboard` | `neoessentials.admin.dashboard` | Show the REST API + WebSocket server's status |
+| `/dashboard` | `neoessentials.dashboard.access` | Get a one-time login link for the dashboard (valid 5 minutes, single use). Admins: see the subcommands below. |
+| `/dashboard link` | `neoessentials.dashboard.access` | Same as `/dashboard` |
+| `/dashboard login` | `neoessentials.dashboard.access` | Same as `/dashboard` |
 | `/dashboard start` | `neoessentials.admin.dashboard` | Start the API server if stopped |
 | `/dashboard stop` | `neoessentials.admin.dashboard` | Stop the API server |
 | `/dashboard restart` | `neoessentials.admin.dashboard` | Restart the API server |
@@ -376,23 +409,18 @@ gated by `neoessentials.dashboard.access`.
 | `/dashboard url` | `neoessentials.admin.dashboard` | Show the API base URL |
 | `/dashboard pair "<dashboardUrl>" <code>` | `neoessentials.dashboard.pair` | Complete the pairing handshake with an external dashboard. See [API System → Pairing](APISystem#pairing). |
 | `/dashboard unpair` | `neoessentials.dashboard.pair` | Clear the paired connection and revoke its API key |
-| `/dashboardregister` | `neoessentials.dashboard.access` | Show registration help |
-| `/dashboardregister start` | `neoessentials.dashboard.access` | Begin manual registration (issues a 5-minute token) |
-| `/dashboardregister complete <username>` | `neoessentials.dashboard.access` | Finish manual registration. The temp password is generated server-side and shown to the player, not passed as an argument. |
-| `/dashboardregister discord` | `neoessentials.dashboard.access` | Register instantly using a linked Discord account (via SDLink, Mc2Discord, or DCIntegration) |
-| `/dashboardregister status` | `neoessentials.dashboard.access` | Check your registration status |
-| `/dashboardlogin <code>` | none (open to everyone) | Confirm a dashboard login that was started on the login page, using the code shown there |
+| `/dashboardregister` | none | Removed. Only shows "Dashboard accounts are made automatically now. Use /dashboard". Remove in the next version. |
 | `/apikey create <label> [role]` | `neoessentials.dashboard.apikeys` | Create an API key for an external dashboard backend. Prints the token once, as a click-to-copy chat component. Default role is `ADMIN`. |
 | `/apikey list` | `neoessentials.dashboard.apikeys` | List keys (label/role/enabled/last-used, never the secret) |
 | `/apikey revoke <id>` | `neoessentials.dashboard.apikeys` | Revoke a key immediately |
-| `/linkaccount <code>` | none (open to everyone) | Finish linking your Minecraft account to a dashboard account, using the code shown on that account's Settings page |
 
-`/apikey` is a **separate** command tree from `/dashboard`/`/dashboardregister`. See
+The Confirm and Deny buttons in the login chat message run `/dashboard confirm <id>` and
+`/dashboard deny <id>`. They are hidden from help and tab completion, and only the player the request is
+for can use them.
+
+`/apikey` is a **separate** command tree from `/dashboard`. See
 [API System → Authentication](APISystem#authentication) for the full picture of what these
-keys are for and how they differ from a human dashboard account. `/linkaccount` is the reverse
-direction of `/dashboardregister`. It links an MC account to an *existing* dashboard account
-(started from the dashboard's own Settings page), rather than creating a brand-new dashboard
-account starting from an in-game player.
+keys are for and how they differ from a human dashboard account.
 
 ---
 
@@ -400,11 +428,11 @@ account starting from an in-game player.
 
 | Node | Default | Description |
 |---|---|---|
-| `neoessentials.dashboard.access` | 🔒 | Register an account and log in to the dashboard (`/dashboardregister`) |
+| `neoessentials.dashboard.access` | 🔒 | Log in to the dashboard with `/dashboard`. The account is made on first login. |
 | `neoessentials.dashboard.view` | 🔒 | View dashboard (read-only) |
-| `neoessentials.dashboard.manage` | 🔒 | Access console and management tools |
-| `neoessentials.dashboard.moderator` | 🔒 | Moderator-level dashboard access |
-| `neoessentials.dashboard.admin` | 🔒 | Full admin dashboard access |
+| `neoessentials.dashboard.manage` | 🔒 | Dashboard role OPERATOR at login (checked at every login) |
+| `neoessentials.dashboard.moderator` | 🔒 | Dashboard role MODERATOR at login |
+| `neoessentials.dashboard.admin` | 🔒 | Dashboard role ADMIN at login |
 | `neoessentials.admin.dashboard` | 🔒 | Start/stop/manage the API server (`/dashboard`) |
 | `neoessentials.dashboard.apikeys` | 🔒 | Create/list/revoke API keys for external dashboard integrations (`/apikey`) |
 | `neoessentials.dashboard.pair` | 🔒 | Pair/unpair this server with an external dashboard (`/dashboard pair`, `/dashboard unpair`) |

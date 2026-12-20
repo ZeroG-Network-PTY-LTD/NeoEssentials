@@ -126,22 +126,20 @@ Both `webDashboard.enabled` and `modules.webDashboardEnabled` must be `true`. `w
 `unpair`.
 
 **How do I get a dashboard account?**
-- In-game: `/dashboardregister start`, then `/dashboardregister complete <username>`. The temporary
-  password is generated on the server and shown only to you. It is never typed as a command argument.
-  If Simple Discord Link is installed, `/dashboardregister discord` is also available.
-- The `admin` account is created on first boot with a random temporary password printed once to the
-  server log. You must change it on first login.
+- Nothing to set up. Run `/dashboard` in chat (you need `neoessentials.dashboard.access`), then click
+  the link. Your account is made the first time you log in.
+- You can also log in on the website with **Log in with Minecraft**. Type your Minecraft name, then
+  click **[Confirm]** in the game chat when it shows the code that matches the website.
+- A password is optional. Set one in Settings → Password if you want to log in while you are not in game.
+- The `admin` account is created on first boot with a random password printed once to the server log.
 - An existing admin can create an account from the dashboard's Users page.
-- Discord OAuth, if configured, creates an account on first login.
-- Once you have an account, link a Minecraft account from its Settings page, then run
-  `/linkaccount <code>` in-game.
+- Discord login, if the server has it turned on, is an extra option. It is never required.
 
 **What can the dashboard do?**
 Overview (stats, TPS, memory), Players (per-player controls for game mode, permissions, economy,
 moderation history, freeze/vanish/jail, items, effects, sudo, and more), Economy, Warps, Kits,
 Holograms, Discord, dashboard account management, Backups, Commands/console, Logs, Permissions,
-a public player-lookup page, and an account Settings page for password change, Minecraft account linking,
-and Discord status.
+a public player-lookup page, and an account Settings page for the optional password and Discord status.
 
 **Does it have account-security options?**
 Yes. `/apikey create` shows the token as a click-to-copy chat component. The paired external dashboard's
@@ -152,8 +150,11 @@ grants or revokes a linked player's dashboard `ADMIN` role based on their in-gam
 Yes, on the [Web Dashboard](WebDashboard) page. All routes except the public moderation lookups require a
 Bearer token (`Authorization: Bearer <sessionId>`). Routes that change data also need moderator or admin role.
 
-**`/dashboardregister` says "Unknown command".**
-That was a registration bug in older builds. Update to a current build and restart the server.
+**`/dashboardregister` says "Use /dashboard".**
+That command is a stub for one version. Use `/dashboard` instead. `/linkaccount` and `/dashboardlogin` are gone.
+
+**Old accounts after the update?**
+They carry over. Roles you set by hand stay as they are. Other roles now come from your permissions at each login.
 
 ---
 
