@@ -482,6 +482,9 @@ tasks.register("buildDashboardUI", Exec) {
     commandLine npmExecutable, 'run', 'build'
     inputs.dir(file("$dashboardUiDir/src"))
     inputs.file(file("$dashboardUiDir/package.json"))
+    // Build settings change the output too (vite base path, Tailwind, TypeScript, index.html).
+    inputs.files(["vite.config.ts", "tailwind.config.js", "postcss.config.js", "tsconfig.json", "index.html"].collect { file("$dashboardUiDir/$it") })
+    inputs.dir(file("$dashboardUiDir/public"))
     outputs.dir(file("$dashboardUiDir/dist"))
 }
 
