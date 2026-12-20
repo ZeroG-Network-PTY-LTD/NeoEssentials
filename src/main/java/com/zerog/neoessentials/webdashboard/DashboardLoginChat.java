@@ -42,9 +42,9 @@ public final class DashboardLoginChat {
             return;
         }
 
-        String token = MinecraftLogin.getInstance().issueLinkToken(player.getUUID(), player.getGameProfile().getName());
+        String token = MinecraftLogin.getInstance().issueLinkToken(player.getUUID(), player.getGameProfile().name());
         String link = buildLink(token);
-        auth.logAuditEvent("LINK_ISSUED", player.getGameProfile().getName(), "in-game", "Dashboard login link issued");
+        auth.logAuditEvent("LINK_ISSUED", player.getGameProfile().name(), "in-game", "Dashboard login link issued");
 
         MutableComponent clickable = MessageUtil.component("commands.neoessentials.dashboard.login.link_text")
             .copy()
