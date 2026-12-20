@@ -226,6 +226,8 @@ The server was started for the first time with a copy of your dev server's data.
 - [x] `/vault info` shows NeoEssentials as the economy.
 - [ ] Dashboard: `/dashboard start`, open `http://127.0.0.1:25690`, log in, and check the economy
       page shows balances and lets you give or take money.
+      > Not tested: the dashboard registration and login flow is being redone first (too many
+      > commands, misleading password step). Test the economy page after that.
 - [ ] The external Laravel dashboard (if you connect it) still reads balances and shops.
 
 ## 12. Developer API (optional)
