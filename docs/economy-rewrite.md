@@ -245,6 +245,10 @@ import has already run there. To see the import again, take a fresh copy of the 
   shows as `dashboard:apikey:<label>`). Before, every change said `dashboard`.
 - A refused change says why (not enough money, above the maximum, stopped by a mod, not saved), and
   a done one gives its transaction number.
+- The player is found by name the same way `/eco` finds them. On an offline-mode server, a name
+  that has not joined yet gets the UUID that player will have when they join with exactly that
+  name. Before, the dashboard used a lower-case guess, so `NewPlayer`'s money went to an account
+  the real player never gets. Found in the live test of 2026-12-20.
 - The shop price change (`PUT /api/shops/price`) and CSV import (`POST /api/shops/csv/import`) wait
   for the change on the server thread and answer with what it did: the new prices, 404 if the shop
   is gone, 503 if the server did not take it within 30 seconds (then it never runs later). Before,

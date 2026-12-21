@@ -10,9 +10,10 @@ import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
+import com.zerog.neoessentials.util.InputValidator;
+import com.zerog.neoessentials.util.PlayerLookup;
 import com.zerog.neoessentials.webdashboard.util.DashboardActor;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.players.GameProfileCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -126,6 +127,12 @@ public class EconomyEndpoint implements HttpHandler {
         }
         long units = parsed.request().units();
         String by = DashboardActor.of(exchange.getAttribute("auth-username"));
+        // A player who is not online was found by exactly this name (see resolveUuid), so the
+        // records show it, also for a player who has not joined yet. Online players' names are
+        // remembered when they join.
+        if (!username.equals(uuid.toString()) && PlayerLookup.online(server, username).isEmpty()) {
+            economy.rememberName(uuid, username);
+        }
         // Payments run on the server thread (the gate moves them there, and setBalance counts the
         // difference there). A player without an account gets one as part of the payment, so a
         // refused change opens nothing.
@@ -152,21 +159,19 @@ public class EconomyEndpoint implements HttpHandler {
         sendJson(exchange, 200, obj);
     }
 
-    /** Resolve a path segment that may be a raw UUID or a username to a UUID. */
+    /**
+     * Resolve a path segment that may be a raw UUID or a username to a UUID, with the same rules
+     * as {@code /eco} ({@link PlayerLookup}). On an offline-mode server a name nobody has used
+     * yet gets the UUID that player will have when they join with exactly that name.
+     */
     private UUID resolveUuid(String usernameOrUuid) {
         try {
             return UUID.fromString(usernameOrUuid);
         } catch (IllegalArgumentException ignored) {
             // Not a UUID — fall through to username resolution
         }
-
-        var online = server.getPlayerList().getPlayerByName(usernameOrUuid);
-        if (online != null) return online.getUUID();
-
-        GameProfileCache cache = server.getProfileCache();
-        if (cache == null) return null;
-        Optional<com.mojang.authlib.GameProfile> profile = cache.get(usernameOrUuid);
-        return profile.map(com.mojang.authlib.GameProfile::getId).orElse(null);
+        if (!InputValidator.validatePlayerName(usernameOrUuid).isValid()) return null;
+        return PlayerLookup.uuid(server, usernameOrUuid).orElse(null);
     }
 
     private boolean isAdmin(HttpExchange exchange) {
