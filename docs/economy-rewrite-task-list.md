@@ -1,6 +1,8 @@
 # Economy rewrite: final task list
 
-Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `a84368c78` and this file).
+Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `a84368c78` and this file), plus the
+open items finished on branch `economy-open-items` the same evening (commits `c24d59d62`, `5754c9989`,
+`19dcfcbb1` and this file).
 This replaces the old test checklist. The old file now only points here.
 
 The list has two parts:
@@ -27,6 +29,14 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
   - `check3-two-servers.txt`: two servers on one database.
   - `run1-latest.log` to `run3-serverB-latest.log`: server logs. `records-after/`: bank records and
     crate journals of that run. `restore-check.txt`: `run/` was put back exactly.
+- Open items of 2026-12-20, evening, with a second throwaway MySQL 8.4 database behind a fault
+  proxy: `build/open-items/` in the `economy-open-items` worktree (not committed).
+  - `before-fix.txt`: the old refusal times, from the MySQL run's server log.
+  - `live-results.txt`: database stopped, `/pay`, `/msg` and `/sell` timed, then started again.
+    Its phases 4 and 5 are not valid (see the note at its end) and were run again in
+    `live-results-2.txt`: the unconfirmed `/sell`, and a lost answer that the bank found saved.
+  - `proxy-log.txt`, `server-latest.log`, `admin-notices-2026-12.log`, `build-mysql.log`.
+  - `item3-settings-live.txt`: an old `bank.json` gaining its missing setting at start.
 - Earlier test runs by you and the agents (2026-12-17 to 2026-12-20): the notes in the old
   checklist, kept below as "earlier run". Their records are in `run/neoessentials/bank/records/`.
 - Commits: `591b66f71` (safe imports), `1496a96bf` (money paths), `031f746e9` (API and dashboard),
@@ -35,10 +45,12 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 
 ## Build result
 
-- [x] `gradle compileJava test` passes. 387 tests: 0 failed, 0 errors, 0 skipped.
-      > Run on 2026-12-20 after the MySQL fixes, with the throwaway database set: BUILD SUCCESSFUL,
-      > EXIT 0. The 29 MySQL tests (`MySqlLedgerTest` 9, `MySqlLotStoreTest` 6, `MySqlDataStoreTest`
-      > 14) ran and passed. Without `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
+- [x] `gradle compileJava test` passes. 416 tests: 0 failed, 0 errors, 0 skipped.
+      > Run on 2026-12-20 after the open items, with a throwaway database set: BUILD SUCCESSFUL,
+      > EXIT 0 (`build/open-items/build-mysql.log`). The 29 MySQL tests (`MySqlLedgerTest` 9,
+      > `MySqlLotStoreTest` 6, `MySqlDataStoreTest` 14) ran and passed. New: `BankOutageTest` 7,
+      > `IgnoreListsTest` 5, `MuteBookTest` 5, `BackgroundLoadTest` 3, `SettingsFileTest` 9.
+      > Earlier the same day, after the MySQL fixes: 387 tests, all passed. Without `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
       > `NE_STORE_TEST_MYSQL_URL` they are skipped.
 
 ---
@@ -163,8 +175,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Earlier run: two hard kills after #55 and #56.
 - [x] `/sell` with an unconfirmed payment keeps the items taken and writes an admin notice.
       > `SaleSettlementTest` with a simulated in-doubt ledger, and `MySqlLedgerTest` on the real
-      > database with a lost answer. Not reproduced live: stopping the database only ever gave a clean
-      > refusal (see below). Optional by hand, B5.
+      > database with a lost answer. Also live on 2026-12-20, with a fault proxy that dropped the
+      > answer to the COMMIT: items kept, admin notice `UNCONFIRMED /sell #9`, the bank found #9
+      > saved and paid it once. See B5.
 - [x] A MySQL write that failed is kept and retried; one flush can't hide another's failure.
       > `PendingWritesTest`; `MySqlDataStoreTest` on the real database. Found and fixed two bugs:
       > a collection first written during an outage never got its table (`02c69e593`), and a failed
@@ -176,10 +189,17 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > not save this payment, so nothing changed. Tell an admin.", no money moved, the items stayed
       > with the player. After `docker start` payments worked without a restart and every balance
       > was right (ledger #1 to #8, postings add up to 0). `check2a` to `check2d`.
-- [ ] A database outage holds the server thread.
-      > Each refused payment waits about 3 seconds for the database. The first `/pay` after a start
-      > that falls in an outage waited 13 seconds, because the old chat code (`IgnoreManager`) loads
-      > its ignore lists then, with 5-second waits. Your decision, see B8.
+- [x] A database outage no longer holds the server thread.
+      > Before: each refused payment waited about 3 seconds for the database, and the first `/pay`
+      > after a start that fell in an outage waited 13 seconds, because `IgnoreManager` read its
+      > ignore lists then, with 5-second waits (`before-fix.txt`). Fixed on `economy-open-items`
+      > (`c24d59d62`, `5754c9989`): the bank refuses at once once it knows the database is down and
+      > lets payments through again when a read works; ignore lists and mutes are read at start, off
+      > the server thread. Live: the first `/pay`, the first `/msg`, later `/pay` and `/sell` all
+      > answered in about 50 ms, RCON answered in 1 ms meanwhile, no "Can't keep up" warning, and the
+      > economy recovered 2.3 seconds after the database was back (`live-results.txt`). One wait is
+      > left on purpose: a payment whose commit answer is lost still waits up to 15 seconds while the
+      > bank asks whether it was saved (16.6 s in B5). That is the in-doubt handling, unchanged.
 
 ## A7. Worth and /sell
 
@@ -462,8 +482,7 @@ Your live server is never touched. Everything runs in
 
 Use a new empty database made only for this. Never the live one on port 3306.
 
-The agents did these on 2026-12-20 with a throwaway MySQL 8.4 database in Docker. Only the
-unconfirmed `/sell` is left, and it is optional.
+The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in Docker.
 
 - [x] **MySQL unit tests.** Set `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
       `NE_STORE_TEST_MYSQL_URL` to the throwaway database and run the build. The MySQL tests now
@@ -475,15 +494,24 @@ unconfirmed `/sell` is left, and it is optional.
       > Done by the agents. See A5.
 - [x] **Database stops, `/pay`.** Stop the database while the server runs and type `/pay TestBuyer 1`.
       It is refused with a clear message. Start the database: nothing is lost.
-      > Done by the agents. See A6.
-- [ ] **Database stops, `/sell hand` (optional).** If the bank says the payment is not confirmed,
+      > Done by the agents. See A6. Again after the outage fix: every refusal (`/pay`, `/sell`) and
+      > the first `/msg` answered in about 50 ms, and RCON was never held. The economy noticed the
+      > database was back 2.3 seconds after it answered, with no restart
+      > (`build/open-items/live-results.txt`).
+- [x] **Database stops, `/sell hand` (optional).** If the bank says the payment is not confirmed,
       the items stay taken, and `bank/records/admin/` has an `UNCONFIRMED /sell #...` line with the
       items. When the database is back, the admin log says whether it was saved. If not, give the
       items back by hand.
-      > The agents only got the clean refusal: `/sell hand` refused, items given back, no money
-      > moved. "Not confirmed" needs the database to die in the instant after the commit, which
-      > `docker stop` did not hit. It is unit tested on the real database. Skip it unless you want
-      > to try the timing.
+      > Done by the agents with a fault proxy between the server and MySQL. The proxy let the
+      > `/sell` COMMIT reach MySQL, dropped the answer, and kept MySQL unreachable for 25 seconds.
+      > `/sell hand` (4 iron ingots, $30.00) answered after 16.6 s: "The database did not confirm
+      > transaction #9. Your items were taken." The player had no iron left. The admin log had
+      > `UNCONFIRMED /sell #9 for TestBuyer (...): 4x minecraft:iron_ingot for $30.00`. MySQL already
+      > held #9. The balance stayed $210.50 while in doubt, and a `/pay` then was refused in 51 ms.
+      > 8 seconds later the admin log said "Transaction #9 that was in doubt was saved after all",
+      > and the balance was $240.50, exactly $30.00 more. A second run where MySQL answered the
+      > follow-up question at once: the bank found the commit saved and the sale simply completed,
+      > paid once. Ledger 10 transactions, postings sum to 0. See `build/open-items/live-results-2.txt`.
 - [x] **Crate key claim on two servers (optional).** Two test servers on the same throwaway
       database, started at the same time. Only one imports the old crate keys.
       > Done by the agents: the second server reached the import 17 seconds after the first and
@@ -524,9 +552,13 @@ unconfirmed `/sell` is left, and it is optional.
       - `/listkits` charges before it checks the page number.
       - `PermissionRegistry` still registers `economy.admin` nodes that nothing checks.
       - The economy-off message says "because The storage collection ..." with a capital T.
-  - During a MySQL outage each refused payment holds the server for about 3 seconds, and the old
-    chat code (`IgnoreManager`) can add 10 seconds at its first use after a start. It then also
-    starts with empty ignore lists for that session. Old code, the same on `1.21.x`.
+      - ~~During a MySQL outage each refused payment holds the server for about 3 seconds, and the
+        old chat code (`IgnoreManager`) can add 10 seconds at its first use after a start.~~
+        **Fixed** on `economy-open-items`: once the bank knows the database is down it refuses at
+        once, and recovers by itself when it is back. Ignore lists and mutes (the same problem,
+        20 seconds) are read at start off the server thread and retried until they are read,
+        never taken as empty. Live: the first `/pay` after a start went from 13 s to about 50 ms,
+        each later refusal from about 3.1 s to about 50 ms. See `build/open-items/`.
       - A mistyped name in the dashboard or `/eco give` on an offline server opens an account for
         that name, as `/eco` always did.
 - [ ] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?

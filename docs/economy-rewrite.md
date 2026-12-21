@@ -42,18 +42,36 @@ also with MySQL. Prices, pay toggles, last activity and shops are DataStore coll
 
 ### If the database stops
 
-Tested live on 2026-12-20 (task list, Part A6):
+Tested live on 2026-12-20 (task list, Parts A6 and B5):
 
 - `/pay`, `/sell` and every other payment is refused with "The bank could not save this payment,
-  so nothing changed. Tell an admin." No money moves, and `/sell` gives the items back. Each refused
-  payment holds the server thread for about 3 seconds while the bank waits for the database.
-- When the database is back, payments work again without a restart.
+  so nothing changed. Tell an admin." No money moves, and `/sell` gives the items back.
+- The refusal is fast. Once the bank knows the database can't be reached, it refuses at once,
+  without waiting for the database each time, so the server does not lag. At most the one payment
+  that finds out waits for the connection timeout (3 seconds), and usually not even that, because
+  the bank's sync thread notices first. Live: about 50 ms per refusal, where it was about 3 seconds.
+- When the database is back, payments work again by themselves, without a restart. The sync thread
+  reads the ledger about once a second, off the server thread; the first read that works lets
+  payments through. Live: 2.3 seconds after the database answered. The admin log says when the
+  storage stopped answering and when it answered again.
+- Ignore lists and mutes are read at server start, off the server thread. Chat, `/msg` and `/pay`
+  never wait for the database. If the read fails, the log says so and it is tried again every 30
+  seconds; a failed read is never taken as "no ignore lists" or "no mutes". Until then only changes
+  made since the start count, and they are kept and saved on top of the stored lists once they are
+  read. Before, the first `/pay` or chat line after a start could hold the server 10 to 20 seconds
+  and then run that session with empty lists.
 - A setting changed meanwhile (a pay toggle, a price, AFK data) is kept in memory and saved within
   10 seconds of the database coming back. If the server stops first, the log lists every change
   that could not be saved.
-- If the database answers a payment's commit but the answer is lost, the payment is "not confirmed".
-  `/sell` then keeps the items taken and writes an admin notice. This case is unit tested only;
-  stopping the database at that exact moment was not reproduced.
+- If the database takes a payment's commit but the answer is lost, the bank asks the database
+  again. If it gets an answer, the payment simply completes or is refused. If the database stays
+  unreachable for 15 seconds, the payment is "not confirmed": no further payments until the bank
+  knows. `/sell` then keeps the items taken and writes an admin notice with the transaction number
+  and the items, such as `UNCONFIRMED /sell #9 for Steve (...): 4x minecraft:iron_ingot for $30.00`.
+  When the database is back, the admin log says whether it was saved; if it was, the player gets
+  the money then. If it was not, give the items back by hand. That one payment does hold the server
+  thread while the bank asks, up to about 15 seconds. Tested live with a proxy that dropped the
+  answer: 16.6 seconds, items kept, notice written, saved after all, paid once.
 
 ### After a crash
 
@@ -82,11 +100,18 @@ Made at the first start from the old `economy.json`, which is left as it was.
   so on servers sharing MySQL a player who plays on another server is not closed here.
 - `notices.balanceChanges` (default `true`): players see a line above the hotbar whenever their
   balance changes, for any reason, such as `+$10.00 shop sale · Balance $110.00` (green in, red
-  out). Several changes in the same tick show as one total. Older bank.json files without a
-  `notices` section count as `true`; add `"notices": { "balanceChanges": false }` to turn it off.
+  out). Several changes in the same tick show as one total. Set it to `false` to turn it off. An
+  older bank.json without a `notices` section gets it written in, as `true`, at the next start.
 
 `/neoe reload` reads it again. A different currency needs a restart. If the file is broken, the
 economy stays off and commands say why.
+
+A `bank.json` or `auction.json` from an older version gets every setting it lacks written in at the
+next start or reload, with the value the server already used without it, so nothing changes and
+the owner can see every setting. Values and unknown keys in the file stay as they are. The file is
+written to a temporary file and moved over the old one in one step, and only when something is
+missing. A file that can't be used is never written. A file with `//` comments is not rewritten,
+because that would lose the comments; the log then lists what it lacks.
 
 ## The text records
 
@@ -382,9 +407,8 @@ New translation keys are only in `en_us.json`. Other languages show the English 
   The 29 MySQL unit tests ran and passed (`MySqlLedgerTest`, `MySqlLotStoreTest`,
   `MySqlDataStoreTest`; they skip unless `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
   `NE_STORE_TEST_MYSQL_URL` are set). The import into MySQL, the database stopping while the server
-  runs, and two servers sharing the database were run live. Still not tested on MySQL:
-  - a payment whose commit reached the database but whose answer was lost, in a running game (unit
-    tested with a simulated connection);
+  runs, two servers sharing the database, and a payment whose commit answer was lost (through a
+  fault proxy, task list B5) were run live. Still not tested on MySQL:
   - two servers claiming the crate keys in the same instant in a running game. In the live run the
     second server got there 17 seconds later and skipped them; the same-instant race is unit tested
     on the real database;
