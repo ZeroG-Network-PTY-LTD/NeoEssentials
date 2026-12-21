@@ -21,6 +21,14 @@ public interface Ledger extends AutoCloseable {
         public InDoubt(String message, Throwable cause) { super(message, cause); }
     }
 
+    /**
+     * The storage could not be reached at all, such as a database that is down. Nothing was read or
+     * written. A shared ledger's bank then refuses payments at once until a read works again.
+     */
+    class Unreachable extends IOException {
+        public Unreachable(String message, Throwable cause) { super(message, cause); }
+    }
+
     /** Reads the current state. Called once, before anything else. */
     State load() throws IOException;
 

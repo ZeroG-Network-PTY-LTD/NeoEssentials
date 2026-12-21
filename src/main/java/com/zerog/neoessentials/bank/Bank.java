@@ -40,6 +40,12 @@ import java.util.function.Supplier;
  * against the balances after the newest transaction this bank knows, and the ledger only accepts it
  * as the very next one. If another server got there first, the bank reads what it missed, checks
  * the payment again and retries. Other servers' transactions are also picked up about once a second.
+ *
+ * <p>A shared ledger lives on a database, which can stop answering. Each try then waits for the
+ * database's timeout, and payments usually run on the server thread. So once the bank knows the
+ * storage is down, it refuses payments at once with {@code STORAGE_FAILED}, without trying the
+ * storage. The sync thread keeps reading the ledger meanwhile, off the server thread, and the first
+ * read that works lets payments through again. Refusing early moves no money, like any refusal.
  */
 public final class Bank implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(Bank.class);
@@ -62,6 +68,13 @@ public final class Bank implements AutoCloseable {
     /** A transaction the ledger may or may not have saved. No payments until that's known. */
     private Transaction inDoubt;
     private long lastSyncError;
+    /**
+     * Shared ledger only: the storage failed and no read has worked since, so payments are refused
+     * without trying it. Set under the lock or by the sync thread; read without the lock.
+     */
+    private volatile boolean storageDown;
+    /** Held by {@link #sync()}, never by payments. */
+    private final Object syncing = new Object();
 
     /** @throws IOException if the ledger can't be read; the economy must not run in that case */
     public Bank(Ledger ledger, AccountRules rules, Collection<Currency> currencies, Clock clock) throws IOException {
@@ -126,6 +139,12 @@ public final class Bank implements AutoCloseable {
     public void transactionsNewestFirst(Predicate<Transaction> visitor) throws IOException {
         ledger.scan(visitor);
     }
+
+    /**
+     * Whether payments are refused at once because the shared storage stopped answering. It
+     * clears by itself once the sync thread can read the ledger again.
+     */
+    public boolean storageDown() { return storageDown; }
 
     public void addListener(BankListener listener) { listeners.add(listener); }
     public void removeListener(BankListener listener) { listeners.remove(listener); }
@@ -398,6 +417,7 @@ public final class Bank implements AutoCloseable {
      */
     private PaymentResult commit(Supplier<Rejected> check, String reason, String by, String note, long reverses, Map<Holding, Long> changes) {
         if (inDoubt != null) return new Rejected(Reason.STORAGE_FAILED, null);
+        if (storageDown) return new Rejected(Reason.STORAGE_FAILED, null);
         List<Posting> postings = new ArrayList<>(changes.size());
         changes.forEach((holding, change) -> postings.add(new Posting(holding, change)));
         try {
@@ -442,7 +462,31 @@ public final class Bank implements AutoCloseable {
     private Rejected storageFailed(IOException e) {
         LOGGER.error("Payment refused, the ledger could not be written", e);
         tell(l -> l.notice("Payment refused, the ledger could not be written: " + e.getMessage()));
+        markDown(e);
         return new Rejected(Reason.STORAGE_FAILED, null);
+    }
+
+    /**
+     * Shared ledger only: when the storage can't be reached, refuse payments at once until a read
+     * works again. Other failures (the storage answered with an error) don't count.
+     */
+    private void markDown(IOException cause) {
+        if (!ledger.shared() || storageDown) return;
+        if (!(cause instanceof Ledger.Unreachable || cause instanceof Ledger.InDoubt)) return;
+        storageDown = true;
+        String text = "The bank's storage is not answering (" + cause.getMessage() + "). Payments are refused at once"
+            + " until it answers again, which is checked about every second.";
+        LOGGER.error(text);
+        tell(l -> l.notice(text));
+    }
+
+    /** After a read of the ledger worked. Must hold the lock. */
+    private void markUp() {
+        if (!storageDown) return;
+        storageDown = false;
+        String text = "The bank's storage answers again. Payments continue.";
+        LOGGER.warn(text);
+        tell(l -> l.notice(text));
     }
 
     /** @param here whether this server made it, or read it from another server's work */
@@ -453,8 +497,9 @@ public final class Bank implements AutoCloseable {
         tell(l -> l.committed(tx, here));
     }
 
-    /** Applies the transactions other servers added. Must hold the lock. */
+    /** Applies the transactions other servers added. Must hold the lock. False at once while the storage is down. */
     private boolean catchUpQuietly() {
+        if (storageDown) return false;
         try {
             IOException[] gap = {null};
             ledger.readAfter(lastSeq, tx -> {
@@ -469,27 +514,47 @@ public final class Bank implements AutoCloseable {
             return true;
         } catch (IOException e) {
             LOGGER.error("Could not read the transactions other servers added", e);
+            markDown(e);
             return false;
         }
     }
 
     /**
-     * Picks up other servers' transactions, and settles a transaction in doubt. Runs on its own
-     * thread for a shared ledger; the reading happens before taking the lock, so payments don't wait for it.
+     * Picks up other servers' transactions, settles a transaction in doubt, and finds out whether
+     * the storage answers again. Runs on its own thread for a shared ledger. All reading happens
+     * before taking the lock, so payments never wait for the storage here, also while it is down.
      */
     void sync() {
+        // One sync at a time (the sync thread, or a test calling it), so a doubt is asked about and
+        // settled by one of them. Payments never take this lock.
+        synchronized (syncing) {
+            syncOnce();
+        }
+    }
+
+    private void syncOnce() {
         try {
+            Transaction doubtful;
             long from;
-            synchronized (this) { from = lastSeq; }
+            synchronized (this) {
+                doubtful = inDoubt;
+                from = lastSeq;
+            }
+            // Nothing is appended while a transaction is in doubt, so asking about it needs no lock.
+            boolean saved = doubtful != null && ledger.arrived(doubtful);
             List<Transaction> newer = new ArrayList<>();
             ledger.readAfter(from, tx -> newer.add(tx) && newer.size() < 10_000);
             synchronized (this) {
-                if (inDoubt != null) settleDoubt();
+                if (doubtful != null && inDoubt == doubtful) settleDoubt(doubtful, saved);
                 for (Transaction tx : newer) {
                     if (tx.seq() == lastSeq + 1) apply(tx, false);
                 }
+                markUp();
             }
         } catch (IOException | RuntimeException e) {
+            if (e instanceof IOException io) {
+                synchronized (this) { markDown(io); }
+            }
             long now = System.nanoTime();
             if (now - lastSyncError > TimeUnit.MINUTES.toNanos(1) || lastSyncError == 0) {
                 lastSyncError = now;
@@ -498,9 +563,8 @@ public final class Bank implements AutoCloseable {
         }
     }
 
-    private void settleDoubt() throws IOException {
-        Transaction tx = inDoubt;
-        boolean saved = ledger.arrived(tx);
+    /** Must hold the lock. */
+    private void settleDoubt(Transaction tx, boolean saved) {
         inDoubt = null;
         if (saved && tx.seq() == lastSeq + 1) apply(tx, true);
         String text = "Transaction #" + tx.seq() + " that was in doubt " + (saved ? "was saved after all" : "was not saved")

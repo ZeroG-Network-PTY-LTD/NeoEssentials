@@ -14,6 +14,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
@@ -171,7 +173,7 @@ public final class MySqlLedger implements Ledger {
                 c.setAutoCommit(false);
             } catch (SQLException e) {
                 if (c != null) closeQuietly(c);
-                throw new IOException("Can't reach the bank database: " + e.getMessage(), e);
+                throw failure("Can't reach the bank database: " + e.getMessage(), e);
             }
         }
         long session = session(c);
@@ -218,10 +220,22 @@ public final class MySqlLedger implements Ledger {
         } catch (SQLException e) {
             // Not committed: anything before the commit is rolled back, also when the connection dies.
             rollbackQuietly(c);
-            throw new IOException("The bank database did not take transaction #" + tx.seq() + ": " + e.getMessage(), e);
+            throw failure("The bank database did not take transaction #" + tx.seq() + ": " + e.getMessage(), e);
         } finally {
             if (!keep) closeQuietly(c);
         }
+    }
+
+    /** {@link Ledger.Unreachable} when the database could not be reached, else a plain IOException. */
+    private static IOException failure(String message, SQLException e) {
+        return connectionProblem(e) ? new Unreachable(message, e) : new IOException(message, e);
+    }
+
+    /** No connection, or it broke: the database did not answer. Not an error the database gave. */
+    static boolean connectionProblem(SQLException e) {
+        String state = e.getSQLState();
+        return e instanceof SQLTransientConnectionException || e instanceof SQLNonTransientConnectionException
+            || (state != null && state.startsWith("08"));
     }
 
     /** Duplicate number, or waited too long for or deadlocked with another server: nothing was written. */
@@ -361,7 +375,7 @@ public final class MySqlLedger implements Ledger {
             r.next();
             top = r.getLong(1);
         } catch (SQLException e) {
-            throw new IOException("Could not read the bank ledger: " + e.getMessage(), e);
+            throw failure("Could not read the bank ledger: " + e.getMessage(), e);
         }
         for (long high = top; high > 0; high -= PAGE) {
             List<Transaction> page = range(high - PAGE, high);
@@ -392,7 +406,7 @@ public final class MySqlLedger implements Ledger {
                 while (r.next()) numbers.add(r.getLong(1));
             }
         } catch (SQLException e) {
-            throw new IOException("Could not read the bank ledger: " + e.getMessage(), e);
+            throw failure("Could not read the bank ledger: " + e.getMessage(), e);
         }
         List<Transaction> found = new ArrayList<>();
         for (long seq : numbers) found.addAll(range(seq - 1, seq));
@@ -427,7 +441,9 @@ public final class MySqlLedger implements Ledger {
                 }
                 if (changes != null) result.add(transaction(current, text, reverses, changes));
             }
-        } catch (SQLException | RuntimeException e) {
+        } catch (SQLException e) {
+            throw failure("Could not read the bank ledger: " + e.getMessage(), e);
+        } catch (RuntimeException e) {
             throw new IOException("Could not read the bank ledger: " + e.getMessage(), e);
         }
         return result;
