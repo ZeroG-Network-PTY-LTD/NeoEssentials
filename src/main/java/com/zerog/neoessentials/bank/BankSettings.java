@@ -57,10 +57,17 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
 
     /**
      * Reads {@code bank.json}. The first time, when it doesn't exist yet, it is created from the old
-     * {@code economy.json}, which itself is left alone.
+     * {@code economy.json}, which itself is left alone. A file from an older version gets the
+     * settings it lacks written in, with the values already in use ({@link SettingsFile}); a file
+     * that can't be used is never written.
      */
     public static BankSettings loadOrCreate(Path file, Path legacyFile) throws IOException {
-        if (Files.exists(file)) return read(file);
+        if (Files.exists(file)) {
+            String text = Files.readString(file);
+            BankSettings settings = read(file, text);
+            SettingsFile.complete(file, text, GSON.toJsonTree(settings).getAsJsonObject(), GSON);
+            return settings;
+        }
         BankSettings settings = Files.exists(legacyFile) ? fromLegacy(object(legacyFile)) : defaults();
         Files.createDirectories(file.toAbsolutePath().getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -69,12 +76,17 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
         return settings;
     }
 
-    private static BankSettings read(Path file) throws IOException {
+    /**
+     * The sections {@code currencies}, {@code pay} and {@code inactiveAccounts} must be there;
+     * without them the file can't be used. A missing {@code notices} section means the default,
+     * and the settings returned say so, so it is written into the file.
+     */
+    private static BankSettings read(Path file, String text) throws IOException {
         try {
-            BankSettings s = GSON.fromJson(object(file), BankSettings.class);
+            BankSettings s = GSON.fromJson(object(file, text), BankSettings.class);
             if (s.currencies == null || s.pay == null || s.inactiveAccounts == null) throw new JsonParseException("a section is missing");
             s.main();
-            return s;
+            return s.notices == null ? new BankSettings(s.version, s.mainCurrency, s.currencies, s.pay, s.inactiveAccounts, new Notices(true)) : s;
         } catch (RuntimeException e) {
             throw new IOException(file.getFileName() + " can't be used: " + e.getMessage(), e);
         }
@@ -82,8 +94,12 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
 
     /** Accepts {@code //} comments, like the other config files. */
     private static JsonObject object(Path file) throws IOException {
+        return object(file, Files.readString(file));
+    }
+
+    private static JsonObject object(Path file, String text) throws IOException {
         try {
-            return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            return JsonParser.parseString(text).getAsJsonObject();
         } catch (RuntimeException e) {
             throw new IOException(file.getFileName() + " is not valid JSON: " + e.getMessage(), e);
         }

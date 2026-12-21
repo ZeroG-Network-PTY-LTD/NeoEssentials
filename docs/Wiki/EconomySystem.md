@@ -67,7 +67,7 @@ first start from the old `economy.json`, which is left as it was.
 | `pay.acceptByDefault` | Whether players accept payments before they use `/paytoggle`. |
 | `inactiveAccounts.remove` | Close accounts of players who have not joined for `afterDays` days. |
 | `inactiveAccounts.afterDays` | How long a player must be away before the account is closed. |
-| `notices.balanceChanges` | Players see a line above the hotbar whenever their balance changes, such as `+$10.00 shop sale · Balance $110.00`. Older files without a `notices` section count as `true`. |
+| `notices.balanceChanges` | Players see a line above the hotbar whenever their balance changes, such as `+$10.00 shop sale · Balance $110.00`. Set it to `false` to turn the line off. |
 
 Notes:
 
@@ -76,6 +76,10 @@ Notes:
   hour. Players online on this server count as active, and on servers sharing MySQL a player who
   plays on another server is not closed here.
 - `/neoe reload` reads `bank.json` again. A different main currency needs a restart.
+- A `bank.json` from an older version gets every setting it lacks written in at the next start or
+  reload, with the value the server already used without it, so you can see every setting. Your
+  values and any keys of your own stay as they are. A file with `//` comments is not rewritten,
+  because that would lose the comments; the log then lists the missing settings and their values.
 - If the file is broken at start, the economy stays off and the economy commands say why. Fix the
   file and run `/neoe reload`. If it is broken at a reload, the old settings stay in use and the
   error names the file.
@@ -225,6 +229,12 @@ Set it before the first start: switching later does not move the bank's data bet
 | `mysql` | tables `ne_bank_transactions`, `ne_bank_postings`, `ne_bank_turn` | table `ne_auction_lots` |
 
 With MySQL several servers can share one bank and one auction house.
+
+If the database stops while the server runs, every payment is refused with "The bank could not
+save this payment, so nothing changed." No money moves, and `/sell` gives the items back. Once
+the bank knows the database is down, it refuses at once instead of waiting for the database each
+time, so the server does not lag. It checks about every second, off the server thread, and
+payments work again by themselves when the database is back. No restart is needed.
 
 Other economy data is kept in [storage backend](Storage) collections:
 
@@ -496,7 +506,8 @@ comes back.
 | `salesTaxPercent` | `0` | A part of the price that goes to the tax account instead of the seller, in percent |
 
 If the file is broken at start, the auction house stays off and says why; fix it and run
-`/ah reload`. If it is broken at a reload, the old settings stay in use.
+`/ah reload`. If it is broken at a reload, the old settings stay in use. Like `bank.json`, a file
+from an older version gets the settings it lacks written in, with the values already in use.
 
 ---
 

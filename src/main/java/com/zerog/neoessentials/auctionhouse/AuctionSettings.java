@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.zerog.neoessentials.bank.Currency;
+import com.zerog.neoessentials.bank.SettingsFile;
 import com.zerog.neoessentials.money.Amounts;
 
 import java.io.IOException;
@@ -40,9 +41,18 @@ public record AuctionSettings(int version, int maxItemsPerPlayer, long auctionSe
             (int) number(old, "maxPages", 50), new BigDecimal("0.01"), new BigDecimal("1000000000"), BigDecimal.ZERO, 0, 0);
     }
 
-    /** Reads auction.json. The first time it is made from the old file, which itself is left alone. */
+    /**
+     * Reads auction.json. The first time it is made from the old file, which itself is left alone.
+     * A file from an older version gets the settings it lacks written in, with the values already
+     * in use ({@link SettingsFile}); a file that can't be used is never written.
+     */
     public static AuctionSettings loadOrCreate(Path file, Path legacyFile) throws IOException {
-        if (Files.exists(file)) return read(file);
+        if (Files.exists(file)) {
+            String text = Files.readString(file);
+            AuctionSettings settings = read(file, text);
+            SettingsFile.complete(file, text, GSON.toJsonTree(settings).getAsJsonObject(), GSON);
+            return settings;
+        }
         AuctionSettings settings = Files.exists(legacyFile) ? fromLegacyFile(legacyFile) : defaults();
         Files.createDirectories(file.toAbsolutePath().getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -60,9 +70,9 @@ public record AuctionSettings(int version, int maxItemsPerPlayer, long auctionSe
         }
     }
 
-    private static AuctionSettings read(Path file) throws IOException {
+    private static AuctionSettings read(Path file, String text) throws IOException {
         try {
-            AuctionSettings s = GSON.fromJson(JsonParser.parseString(Files.readString(file)), AuctionSettings.class);
+            AuctionSettings s = GSON.fromJson(JsonParser.parseString(text), AuctionSettings.class);
             s.check();
             return s;
         } catch (RuntimeException e) {
