@@ -75,8 +75,33 @@ public final class SignEvents {
     @SubscribeEvent
     public static void onPlace(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getLevel() instanceof ServerLevel level)) return;
-        if (!(event.getPlacedBlock().getBlock() instanceof SignBlock)) return;
+        if (!(event.getPlacedBlock().getBlock() instanceof SignBlock)) {
+            guardNeighbours(event, player, level);
+            return;
+        }
         placed.put(ShopBlocks.place(level, event.getPos()).key(), new Placed(player.getUUID(), System.currentTimeMillis()));
+    }
+
+    /**
+     * Others may not place a block with a block entity right against a shop's storage block. Some
+     * mods reach a storage block from the block next to it without asking for its item handler,
+     * so the {@link ShopChestGuard} can't stop them: a Sophisticated Storage controller placed
+     * against a shop's chest hands its items to any hopper under the controller. A chest placed
+     * against a shop's chest would also join it into a double chest. Signs are left to
+     * {@link #register}, which tells a player when a chest already stocks someone else's shop.
+     */
+    private static void guardNeighbours(BlockEvent.EntityPlaceEvent event, ServerPlayer player, ServerLevel level) {
+        if (!event.getPlacedBlock().hasBlockEntity()) return;
+        Shops shops = Shops.get();
+        if (shops == null || shops.signCount() == 0) return;
+        List<SignShop> next = new ArrayList<>();
+        for (Direction d : Direction.values()) {
+            BlockPos at = event.getPos().relative(d);
+            if (level.isLoaded(at)) next.addAll(ShopBlocks.shopsAtChest(shops, level, at));
+        }
+        if (next.isEmpty() || mayManage(player, next)) return;
+        event.setCanceled(true);
+        tell(player, SHOP + "storage_neighbour_protected");
     }
 
     @SubscribeEvent
@@ -200,7 +225,7 @@ public final class SignEvents {
         if (nextTo.unsupported().isPresent()) {
             tell(player, SHOP + "storage_unsupported", level.getBlockState(nextTo.unsupported().get()).getBlock().getName().getString());
         } else {
-            tell(player, SHOP + "no_chest");
+            tell(player, SHOP + "no_storage");
         }
     }
 

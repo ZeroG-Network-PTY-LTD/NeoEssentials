@@ -974,7 +974,6 @@
     "commands.neoessentials.shop.no_permission":  "§cУ вас нет прав для создания магазинов.",
     "commands.neoessentials.shop.no_permission_admin":  "§cУ вас нет прав для создания магазинов администратора.",
     "commands.neoessentials.shop.no_permission_use":  "§cУ вас нет прав для использования магазинов.",
-    "commands.neoessentials.shop.no_chest":  "§cСундук рядом с этим знаком не найден. Сначала поставьте сундук.",
     "commands.neoessentials.shop.invalid_format":  "§cНедопустимый знак магазина. Строки: [имя или пусто] / [кол-во] / [B x:S y] / [предмет или ?]",
     "commands.neoessentials.shop.item_not_found":  "§cПредмет §f\u0027{0}\u0027§c не найден. Используйте полный ID.",
     "commands.neoessentials.shop.item_tip":  "§7Совет: Используйте §f?§7 на 4-й строке и нажмите ПКМ с предметом в руке.",
