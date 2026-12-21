@@ -37,6 +37,9 @@ dependencies {
     // Only the API jar, and only to compile: at run time the classes come with the NeoEssentials
     // mod jar, and without NeoEssentials this add-on never touches them.
     compileOnly "com.zerog.neoessentials:neoessentials-api:${neoessentials_api_version}"
+    // The Vault bridge interfaces, for /examplevault. Also compile only: NeoEssentials ships these
+    // classes inside its own jar.
+    compileOnly "com.zerog.neoessentials:vault-api:${neoessentials_vault_api_version}"
 }
 
 tasks.withType(JavaCompile).configureEach {

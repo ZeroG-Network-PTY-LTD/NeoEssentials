@@ -13,17 +13,19 @@ NeoEssentials repository.
 | `NeoEssentialsCompat` | The only entry to API code, so the API classes are never loaded without NeoEssentials. Registers everything below. |
 | `ExamplePayCommand` | `/examplepay <payer> <payee> <amount> [note]` (op level 2): one payment with two moves, the amount to the payee and a 5% fee to the server, with the reason `neoessentials_example:command.transfer`. |
 | `PaymentListeners` | Logs every committed transaction (`TransactionCommittedEvent`), and cancels any payment whose note contains `blocked-by-example` (`PaymentAttemptEvent`). Also logs `/bank undo` before it happens (`PaymentAttemptEvent.reverses()`), account openings (`AccountOpeningEvent`), auction cancels (`AuctionEvent.Cancelling`) and `/sell` sales with their items (`SellEvent.Post`). |
+| `ExampleVaultCommand` | `/examplevault <player> <amount>` (op level 2): pays through the Vault bridge from its own thread, `example-vault-thread`. Deposits the amount, then withdraws half of it again. Registered by `VaultCompat`, only when the Vault API classes are there. |
 | `XpLevelsReward` | A crate reward type, `neoessentials_example:xp_levels`. |
 | `FixedPrices` | An item price source for `/sell` and `/worth`: amethyst shards at 7.25, echo shards at 150. |
 
 ## Building
 
-1. In the NeoEssentials repository, put the API jar in Maven local:
-   `./gradlew publishApiPublicationToMavenLocal`
+1. In the NeoEssentials repository, put the API jar and the Vault API jar in Maven local:
+   `./gradlew publishApiPublicationToMavenLocal :vault-api:publishToMavenLocal`
 2. Here: `./gradlew build`. The jar is `build/libs/neoessentials_example-1.0.0.jar`.
 
-The API version is `neoessentials_api_version` in `gradle.properties`. The dependency is
-`compileOnly`: at run time the API classes come with the NeoEssentials mod jar.
+The API versions are `neoessentials_api_version` and `neoessentials_vault_api_version` in
+`gradle.properties`. Both dependencies are `compileOnly`: at run time the classes come with the
+NeoEssentials mod jar.
 
 ## Trying it
 
@@ -53,3 +55,23 @@ A crate reward in `config/neoessentials/crates.json`:
 ```
 
 A config with `levels` outside 1 to 100 is refused when crates.json is read, and that crate is left out.
+
+## Paying through Vault from your own thread
+
+Get the economy with `VaultServiceRegistry.getInstance().getEconomy()` and call `depositPlayer` or
+`withdrawPlayer` from any thread, as `ExampleVaultCommand` does from a plain Java thread. NeoEssentials
+moves the payment to the server thread, so other mods' payment events still run there, and your call
+waits for it, up to 10 seconds. If the server thread does not take it in that time, the payment is
+refused and nothing changes. So never make the call from work the server thread itself is waiting
+for, and send chat messages back on the server thread (`server.execute(...)`).
+
+```
+/examplevault Alice 20   -> Alice +20.00, then -10.00
+```
+
+The log shows:
+
+```
+[example] vault deposit $20.00 to Alice on thread example-vault-thread: SUCCESS, balance $...
+[example] vault withdraw $10.00 from Alice on thread example-vault-thread: SUCCESS, balance $...
+```
