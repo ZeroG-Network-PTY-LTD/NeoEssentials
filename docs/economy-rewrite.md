@@ -150,7 +150,7 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 ## Testing it by hand
 
 `run/` in this worktree is a fresh copy of the dev server's `run/` (world, config, data) taken on
-2026-12-17. It has been started many times since (see the test checklist), so the first-start
+2026-12-17. It has been started many times since (see the task list), so the first-start
 import has already run there. To see the import again, take a fresh copy of the dev server's `run/`.
 
 - Start: `./gradlew runServer` in the worktree.
@@ -366,12 +366,14 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - MySQL, all of it. The MySQL unit tests (`MySqlLedgerTest`, `MySqlLotStoreTest`) skip unless
   `NE_BANK_TEST_MYSQL_URL` and `NE_AUCTION_TEST_MYSQL_URL` point at a database, and no run so far
   had one. So the MySQL ledger, lot store, last activity sharing and crate key claim only compile.
-  Checklist section 13 has the checks; they need a throwaway database, never the live one.
+  The task list (Part B, MySQL) has the checks; they need a throwaway database, never the live one.
 - Two real game servers sharing one MySQL database.
 - Importing real balances, worth prices and pay toggles. The dev copy in `run/` had none
-  (`economy_balances` was empty), so its import reports show 0 for them. Only old history, shops,
-  auctions and crates were imported from real data. Before merging, run the import once on a copy
-  of the live server's data and compare balances with the import report.
+  (`economy_balances` was empty). On 2026-12-20 the import ran on seeded old data instead (7
+  balances with decimals, 5 prices, 3 pay toggles) and every balance matched the report; a corrupt
+  balances file and a corrupt worth file both kept that part off as planned. Real data from the
+  live server has still never been imported. Before merging, run the import once on a copy of the
+  live server's data and compare balances with the import report.
 - The MySQL side of the safe imports: the strict reads, the one-step create used for the crate key
   claim, and waiting for queued writes before a done-marker. The JSON and YAML side is unit tested.
   A failing database is only simulated in unit tests. The bookkeeping that keeps a failed MySQL
@@ -381,8 +383,8 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
 - The economy API events in a running game: they are unit tested on a separate event bus, not with
-  real players, shops, lots or crates. Only the payment events have run in game (checklist section
-  12). The new hooks (`AccountOpeningEvent`, the `/bank undo` check, `AuctionEvent.Cancelling`,
+  real players, shops, lots or crates. Only the payment events have run in game (task list,
+  Part A14). The new hooks (`AccountOpeningEvent`, the `/bank undo` check, `AuctionEvent.Cancelling`,
   `SellEvent`) and payments from other threads waiting for the server thread are unit tested only;
   `SellEvent` and `AuctionEvent.Cancelling` are wired in game code that has no unit test.
 - A shop economy registered by a real mod (`registerShopEconomy`): the choice of economy and its
@@ -396,7 +398,8 @@ New translation keys are only in `en_us.json`. Other languages show the English 
   has no pull request yet.
 - It is built for 1.21.x only. Porting to 26.1.x and 26.2.x is not planned yet. The rewrite touches
   many files, so a port is best done once 1.21.x is merged and settled, one branch at a time, with
-  the same checklist.
+  the same task list.
 - The three changelogs (GitHub, CurseForge, Modrinth) on each branch still need an entry. Draft them
   at merge time, from the Deliberate differences above.
-- The open items in the test checklist, and the real-data import check under Not tested.
+- The open items in Part B of [economy-rewrite-task-list.md](economy-rewrite-task-list.md),
+  including the real-data import.

@@ -1,0 +1,496 @@
+# Economy rewrite: final task list
+
+Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `48d14b018` and this file).
+This replaces the old test checklist. The old file now only points here.
+
+The list has two parts:
+
+- **Part A, checked by the agents.** A box is ticked only when it was really checked, with the
+  evidence next to it. A box that was only partly checked stays open and says what is missing.
+- **Part B, you must check by hand.** Every open box from Part A, plus the things only you can do.
+  Each item has exact steps and what you should see.
+
+Owner notes with every deliberate difference: `docs/economy-rewrite.md`.
+Server-owner guide: `docs/Wiki/EconomySystem.md`.
+
+## Where the evidence is
+
+- Build log: `build/owner-check/build.log`. Test results: `build/test-results/test/`.
+- Live test of 2026-12-20 on the test server with bots: `build/live-test/` (not committed).
+  - `test2-crate.txt` to `test6-sell-pay.txt`: what was typed and what came back.
+  - `run1-*`, `run2-*`: the corrupt-file runs. `run3-main-latest.log`, `run4-retest-latest.log`: server logs.
+  - `records-after/`: the bank, shop and crate records of that run, copied before `run/` was restored.
+- Earlier test runs by you and the agents (2026-12-17 to 2026-12-20): the notes in the old
+  checklist, kept below as "earlier run". Their records are in `run/neoessentials/bank/records/`.
+- Commits: `591b66f71` (safe imports), `1496a96bf` (money paths), `031f746e9` (API and dashboard),
+  `011f8742d` (docs and config), `fa9ccc25d` (review fixes), `48d14b018` (dashboard name lookup).
+
+## Build result
+
+- [x] `gradle compileJava test` passes. 373 tests: 0 failed, 0 errors, 14 skipped.
+      > Run again for this list on 2026-12-20: BUILD SUCCESSFUL, EXIT 0. The 14 skipped are the
+      > MySQL tests (`MySqlLedgerTest` 8, `MySqlLotStoreTest` 6), which need a database.
+
+---
+
+# Part A: checked by the agents
+
+## A1. Bank, balances and /pay
+
+- [x] A payment happens completely or not at all; tax goes to the tax account.
+      > `BankTest`; earlier run: 2.5% tax on 100 gave 97.50 and 2.50 to tax (tx #16).
+- [x] `/pay` works and both balances change by the right amount.
+      > Earlier run; live test 6: `/pay TestSeller 10.50` was #11.
+- [x] `/pay` refuses: more than you have, above the pay limit, 0, negative, too many decimals, yourself.
+      > Earlier run; live test 6: `/pay 0.005` refused by the command.
+- [x] `/paytoggle` blocks and unblocks payments.
+      > Earlier run; live test 1a: imported toggles refused and accepted as seeded.
+- [x] `/balance`, `/money`, `/bal` and `/p` behave like the main commands.
+      > Earlier run (section 2 of the old checklist).
+- [x] `/baltop` says it is building, then lists; ops are hidden.
+      > Earlier run.
+- [x] Going above the maximum balance is refused, for any payment.
+      > Live test 5: a shop buy that would push the owner over the maximum was refused as a whole;
+      > `refused/2026-12-20.log` "why: above maximum (TestSeller)".
+- [ ] The balance-change line above the hotbar looks right to a player.
+      > Seen only as raw text in the bot log ("+$12.50 crate reward"). Needs eyes. See B1.
+
+## A2. Admin money commands
+
+- [x] `/eco give`, `take`, `set` work; `take` of more than they have is refused.
+      > Earlier run.
+- [x] With the economy off, `/eco` says it is off and why.
+      > Live test 1b: "the economy is disabled" with the import reason.
+- [ ] `/eco give` to a player with no account opens the account before paying.
+      > Known leftover, not changed: a refused `/eco give` can leave a new account behind. The other
+      > ways in (Vault, APIs, dashboard, crates, shops) open it inside the payment (`RefundTest`).
+      > Your decision, see B8.
+
+## A3. /bank, undo and refunds
+
+- [x] `/bank tx`, `/bank statement`, `/bank undo` once; a second undo says already reversed.
+      > Earlier run (#15); live test 6: `/bank undo 12` gave #13, a second undo was refused.
+- [x] Undo of money already spent is refused.
+      > Earlier run: "insufficient funds (TestSeller)".
+- [x] `/bank undo` fires `PaymentAttemptEvent` with reason `neoessentials:reversal`, and a mod can stop it.
+      > `BeforeHooksTest`. Not seen in game with the example add-on, see B1.
+- [x] Refunds undo the charge exactly, never twice, and no mod can stop them.
+      > `BankRefundTest`, `RefundTest`; live test 5: command shop #19 `shop.command` $5.00, then
+      > #20 `shop.refund` $5.00, player told "your money was paid back".
+- [x] Kit costs charge exact decimals; NaN, infinite and huge prices are refused.
+      > `FeesTest`. The kit commands themselves were not run in game, see B1.
+- [ ] `/listkits` charges before it checks the page number.
+      > Known leftover, not changed. Your decision, see B8.
+
+## A4. Text records
+
+- [x] No gaps and no repeated lines, also after hard kills.
+      > Earlier run: transactions #1 to #57, crate journal #1 to #13, no gaps or repeats.
+- [x] Every transaction shows balances before and after.
+      > `records-after/bank-records/transactions/2026-12-20.log` (24 lines), e.g. #19 and #20.
+- [x] Long reasons keep the columns lined up (30 characters, full reason at the end).
+      > `RecordsTest`.
+- [x] The daily balance list shows player names next to the ids.
+      > `records-after/bank-records/balances/2026-12-20.txt`: "WhiteyHyena ... $123,456.79".
+- [x] Records retry after a write error; old history is written once.
+      > `RecordsTest`.
+- [x] Who acted is named, also for the dashboard.
+      > `refused/2026-12-20.log`: "by dashboard:apikey:livetest".
+- [ ] The files are easy to read in Notepad.
+      > Numbers checked by agents; readability is your call. See B2.
+- [ ] Other columns (from, to, by) can still run long with odd account names.
+      > Known, left as is. Logs from before 2026-12-20 have an 18-character reason column. See B2.
+
+## A5. Imports of old data
+
+- [x] Balances: decimals kept to 2 places, a bad record is listed, totals match.
+      > Live test 1a (seeded data): 7 players, 142234.949 became 142234.95 (rounding), `not-a-uuid`
+      > listed as not brought over, every `/balance` matched the report.
+- [x] Worth prices: brought over; a price of 0 is refused.
+      > Live test 1a: 4 brought over, `minecraft:dirt` refused "price 0 is not above zero".
+- [x] Pay toggles and last activity.
+      > Live test 1a: 3 toggles, 6 last-activity records.
+- [x] Old history ("Admin gave you ...") shows as old history.
+      > Earlier run; `FirstImportTest`.
+- [x] Sign shops and NPC shops.
+      > Earlier run: 3 sign shops and NPC shop RTP work; `ShopImportTest`.
+- [x] Auction listings and expired items.
+      > Earlier run (import report); `OldListingsTest`, `LegacyImportTest`.
+- [x] Crate keys (virtual), crate blocks and holograms.
+      > Earlier run: Vote 3, Common 1; `CrateImportTest`.
+- [ ] An old crate key item made by the old version opens a crate.
+      > Not tested. Only virtual keys were used. See B1.
+- [x] A second start imports nothing again.
+      > Earlier run: no new reports after restart, balances the same.
+- [x] Fail-closed, balances: a corrupt file keeps the economy off and writes no marker.
+      > Live test 1b; `FirstImportTest`.
+- [x] Fail-closed, worth prices: logged as FAILED and imported at the next start once fixed.
+      > Live test 1c.
+- [x] Fail-closed, shops, crates, auction house, pay toggles, settings.
+      > Unit tests only: `ShopImportTest`, `CrateImportTest`, `OldListingsTest`, `FirstImportTest`.
+- [x] A marker reaches storage only after its data; a failed save is retried.
+      > `FileDataStoreTest`.
+- [x] A file saved over after a failed read stays "unreadable" (the `.unreadable` note).
+      > `FileDataStoreTest`.
+- [x] A crashed crate key claim is finished by the same server; others skip it.
+      > `CrateImportTest` (file store).
+- [ ] The import on a copy of your live server's real data.
+      > Not done. All import evidence is from `run/` and seeded data. See B6.
+- [ ] Any import into MySQL, and the crate key claim on shared MySQL.
+      > Not done: no database was allowed. See B5.
+
+## A6. Crash and restart safety
+
+- [x] Normal restart keeps balances, shops, listings and keys.
+      > Earlier run, 2026-12-20: last tx #54, listing #5, keys all came back.
+- [x] Hard kill right after a `/sell` and a shop buy: nothing doubled or lost.
+      > Earlier run: two hard kills after #55 and #56.
+- [x] `/sell` with an unconfirmed payment keeps the items taken and writes an admin notice.
+      > `SaleSettlementTest` with a simulated in-doubt ledger. Real database: B5.
+- [x] A MySQL write that failed is kept and retried; one flush can't hide another's failure.
+      > `PendingWritesTest`, bookkeeping only. Against a real database: B5.
+- [ ] The database stops while the server runs.
+      > Not done. See B5.
+
+## A7. Worth and /sell
+
+- [x] `/worth`, `/setworth`, `/sell hand`, `/sell all`; near the maximum it is refused and items kept.
+      > Earlier run; live test 6: 10 iron for $75.00 (#9), 3 gold for $37.03 (#10).
+- [x] A sale too large is refused; `/setworth` stops at 1,000,000,000.
+      > `SaleSettlementTest`.
+- [x] A sale is refused if a mod moved the items after `SellEvent.Pre`.
+      > `SaleSettlementTest` (the check). Not run in game with a real listener.
+- [ ] `SellEvent.Pre` and `Post` in game.
+      > Wired in game code with no unit test. See B1.
+
+## A8. Sign shops and chest shops
+
+- [x] Buy and sell at Admin Shop signs; a fast double click buys once.
+      > Earlier run.
+- [x] Player shops: make one, a bot buys and sells, empty chest and full inventory are refused.
+      > Earlier run; live test 5: #17, #18 bought from TestSeller's shop.
+- [x] Protections: others can't open the chest or break the sign; TNT leaves the shop.
+      > Earlier run (you and the agents).
+- [x] Breaking your own sign removes the shop; the change log says so.
+      > Earlier run.
+- [x] `/chestshop list`, `info`, `export`.
+      > Earlier run: 3 shops to `shop_prices.csv`.
+- [ ] `/chestshop import` reads the file back.
+      > Not run. See B1.
+- [x] Trade records name the bank transaction.
+      > `records-after/shop-records/trades/2026-12-20.log`: "bank transaction #17".
+- [ ] Holograms show and update after trades.
+      > You checked them before the hologram fix in `d426fd61c`; no check since. See B1.
+
+## A9. Hopper guard
+
+- [x] A hopper under a shop chest takes nothing; a hopper feeding in puts nothing in; the sign still sells.
+      > Live test 4: 1728 shards stayed, side hopper kept its 5 dirt. Control chest drained in 6 s.
+- [x] Shops tell the guard which chests changed.
+      > `ShopChestsTest`.
+- [ ] Hopper minecart and dropper.
+      > Not run. See B1.
+- [ ] `protectChestsFromAutomation: false` lets hoppers work again.
+      > Not run. See B1.
+- [ ] Modded chests built on the vanilla chest.
+      > Not run. See B1 (only if you use a chest mod).
+
+## A10. NPC shops and shop command items
+
+- [x] `/npcshop list`, open, buy, sell, closes past 12 blocks, create and delete.
+      > Earlier run (you): boat bought #36 and sold #37.
+- [x] Command items run for the buyer; a command that fails is refunded.
+      > Earlier run (RTP grass block and compass); live test 5 (refund #20).
+
+## A11. Auction house
+
+- [x] `/ah`, list, a bot buys, buy a bot's listing; a double click charges once.
+      > Earlier run: #30, #47, #48.
+- [x] Cancel with room: the item comes straight back.
+      > Earlier run.
+- [x] Enchanted, renamed and damaged items keep their data.
+      > Earlier run: "Test Blade".
+- [x] No money: refused, the listing stays.
+      > Earlier run.
+- [x] Expiry, full inventory and crash settling put items in the collection box.
+      > `MarketTest` only.
+- [ ] Cancel with a full inventory, then collect from `/ah expired`.
+      > Not run in game. See B1.
+- [x] The listing fee is refunded if listing fails, past any mod.
+      > Code path uses the same refund as A3 (`RefundTest`). Not run in game.
+- [ ] `AuctionEvent.Cancelling` in game.
+      > Wired in game code with no unit test. See B1.
+
+## A12. Crates
+
+- [x] `/crate list`, preview, open with a virtual key, close early still pays once.
+      > Earlier run.
+- [x] `/crate key give`, `take`, `keys`.
+      > Earlier run; live test 2.
+- [x] A money reward is paid through the bank and recorded.
+      > Live test 2: `"money": 12.50` paid twice (#2, #3), `reasons/crate/2026-12.log`, journal lines.
+- [x] Closing the screen early pays the money reward at once.
+      > Live test 2: open and deliver in the same second.
+- [ ] Money that rounds to 0 tells the player.
+      > Not run. See B1.
+- [ ] Imported old key item. See A5 and B1.
+
+## A13. Vault bridge and the old APIs
+
+- [x] `/vault info` shows NeoEssentials.
+      > Earlier run.
+- [x] `/vault convert` moves, puts back, and reports money that needs paying by hand.
+      > `VaultConvertTest`.
+- [x] Payments from other threads move to the server thread and wait up to 10 seconds.
+      > `ServerHopTest`, `BeforeHooksTest`.
+- [x] Old `EconomyAPI`, `EconomyService` and old events still work.
+      > `LegacyEventsTest`, `ApiEconomyTest`.
+- [ ] A real mod paying through Vault from its own thread.
+      > Not run; no such mod on the test server. Optional, see B1.
+
+## A14. Developer API, events, registries, example add-on
+
+- [x] API surface and version.
+      > `ApiSurfaceTest`, `ApiVersionTest`.
+- [x] Before and after events, cancelling, listeners that throw.
+      > `PaymentGateTest`, `AfterEventsTest`, `BeforeHooksTest`, `LegacyEventsTest`.
+- [x] Registries: price sources, crate reward types, shop economies.
+      > `ExtensionsTest`, `CustomRewardTest`, `ShopEconomyTest`.
+- [x] The example add-on builds against the API jar.
+      > `build/owner-check/addon.bat`: EXIT-API 0, EXIT-ADDON 0 (commit `031f746e9`).
+- [x] The example add-on runs: finds the API, pays, blocks a marked payment.
+      > Earlier run: #57 under `reasons/mod-neoessentials_example/`.
+- [ ] `AccountOpeningEvent` at a real first join.
+      > Unit tested only. See B1.
+- [ ] A shop economy from a real mod in a real trade.
+      > Unit tested only. Optional, see B7.
+
+## A15. Built-in dashboard (REST)
+
+- [x] Give, take and set with exact amounts; transaction numbers come back.
+      > Live test 3: give "10.25" #4, take 0.75 #5, set "1234.56" #6.
+- [x] Too many decimals (0.005, 0.004, 1.239) and negatives give 400; not enough money gives 400.
+      > Live test 3; `EconomyAdjustmentTest`.
+- [x] Players are found by exact name, as `/eco` does.
+      > Live test 3 re-test after `48d14b018`; `PlayerLookupTest`.
+- [x] Shop price change answers with the new prices; bad price 400; unknown sign 404.
+      > Live test 3b: the sign showed "B 12.5:S 6".
+- [x] Shop CSV import request handling.
+      > `ShopEndpointTest` only.
+- [ ] The economy page in a browser, and the CSV import against a live server.
+      > Only login was used in a browser. See B3.
+- [ ] Give to a player with no account, above the maximum: refused, no account left.
+      > `RefundTest` covers the bank side. Not run on the server. See B3.
+
+## A16. External Laravel dashboard
+
+- [x] Code check: it only calls `GET api/economy/{name}`, `POST api/economy/{name or uuid}` and
+      `GET api/stats/economy`, and every field it reads exists.
+      > Checked again for this list in `NeoEssentials-Dashboard/app/Services/MinecraftApiService.php`.
+      > It sends the amount as a PHP float. It allows 0 (`min:0`), which the mod refuses for give
+      > and take with a 400; Laravel shows the mod's error text.
+- [ ] A live connection to a test server.
+      > Not done. See B4.
+
+## A17. Languages, config toggles, permission nodes
+
+- [x] Every economy command toggle, including `"bank"`, is in the shipped config and on.
+      > `ShippedEconomyFilesTest`.
+- [x] Every node the economy code checks is in `permissions_nodes.txt`.
+      > `ShippedEconomyFilesTest`.
+- [x] Unused `transaction.*` keys are gone; `pay_description` stays.
+      > `ShippedEconomyFilesTest`.
+- [x] No ERROR lines and no missing-translation warnings at start.
+      > `build/live-test/run3-main-latest.log` and `run4-retest-latest.log`: 0 ERROR lines.
+- [x] `/neoe reload` applies `bank.json`; a broken file keeps the old settings and names the line.
+      > Earlier run.
+- [ ] `"bank": false` removes `/bank` in game.
+      > Not run. See B1.
+- [ ] New keys exist only in `en_us.json`; other languages show English for them.
+      > By design. Decide if you want them translated. See B8.
+
+## A18. Docs
+
+- [x] The wiki pages and owner notes were checked against the code.
+      > Commit `011f8742d`; `docs/economy-rewrite.md` updated in `fa9ccc25d` and `48d14b018`.
+- [ ] You have read them and they make sense to you.
+      > See B7.
+
+---
+
+# Part B: you must check by hand
+
+Tick each box as you go. Write what went wrong under any item that fails, so it can be fixed.
+
+## Setting up the test server
+
+Your live server is never touched. Everything runs in
+`D:\ADrive_minecraft\Minecraft Mod Development\NeoEssentials-Rewrite\`.
+
+- Double-click in `testing\`: `start-server.bat` (wait for "Done"), then `start-bots.bat`
+  (TestBuyer, TestSeller, TestFriend), then `start-client.bat` (you, as MrWhiteFlamesYT, op).
+- Make a bot do something, from that folder:
+  - `python testing/bots/say.py TestBuyer "/pay MrWhiteFlamesYT 25"`
+  - `python testing/bots/say.py TestBuyer "use X Y Z"` (right-click a block)
+  - `python testing/bots/say.py TestBuyer "hit X Y Z"` (left-click a block)
+  - `python testing/bots/say.py TestBuyer "click 10"` and `"close"` (menus)
+- What a bot sees: the BOTS window, or `testing/bots/logs/<name>.log`.
+- Press F3 and look at a block to read its X Y Z.
+- Records: `run/neoessentials/bank/records/`. Server log: `run/logs/latest.log`.
+
+## B1. In game
+
+- [ ] **Balance line above the hotbar.** Type `/pay TestBuyer 1`. You see a red line like
+      `-$1.00 payment · Balance $...` above the hotbar for a moment. Then
+      `python testing/bots/say.py TestBuyer "/pay MrWhiteFlamesYT 1"`: a green `+$1.00` line. Easy to read?
+- [ ] **Old crate key item.** You need a key item made by the old 1.21.x build (an old player who
+      still holds one, or give one with the old jar on a copy). Right-click a crate block of that
+      type while holding it. One key is used, the reward arrives, and
+      `run/neoessentials/crates/journal/` has an open and a deliver line.
+- [ ] **Crate money that is too small.** In `run/config/neoessentials/crates.json`, give a reward of
+      a test crate `"money": 0.001`. `/neoe reload`, `/crate key give MrWhiteFlamesYT <crate> 1`,
+      open it. You are told it was too small, and nothing new shows in
+      `run/neoessentials/bank/records/reasons/crate/`.
+- [ ] **`/chestshop import`.** `/chestshop export`, open `run/config/neoessentials/shop_prices.csv`
+      in Notepad, change one buy price, save, `/chestshop import`. The sign shows the new price.
+- [ ] **Holograms after the fix.** Trade at a shop with holograms on. The hologram updates, and
+      after a restart there is one hologram per shop, not a pile.
+- [ ] **Hopper minecart and dropper.** Put rails and a hopper minecart under a player shop chest
+      with items, and a dropper facing into it (power it with a button). Nothing moves in or out.
+- [ ] **Hopper switch.** In `run/config/neoessentials/items.json`, in the `shop` section, add
+      `"protectChestsFromAutomation": false`. `/neoe reload`, then `/chestshop reload`. A hopper
+      under the shop chest now drains it. Set it back to `true` the same way and it stops.
+- [ ] **Modded chests (only if you use a chest mod).** Make a shop on that mod's chest and put a
+      hopper under it. A chest built on the vanilla chest block is guarded. One that is not is
+      not guarded; that is expected.
+- [ ] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
+      Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
+      and take it. You get it once.
+- [ ] **Kit cost with decimals.** In `run/config/neoessentials/main.json`, set
+      `kits.commandCosts.kit` to `2.50`. `/neoe reload`, claim a kit. Your balance drops by exactly
+      $2.50 (`/bank statement MrWhiteFlamesYT`). With less than $2.50, the message says `$2.50`.
+- [ ] **`/createkit` with a bad name.** Set `kits.commandCosts.createkit` to `5`, then
+      `/createkit bad-name`. It is refused and you are charged nothing.
+- [ ] **`"bank": false`.** In `run/config/neoessentials/commands.json`, next to `"pay": true`, add
+      `"bank": false,` and restart. `/bank` is an unknown command, `/eco` still works. Remove the
+      line again (a missing toggle counts as on).
+- [ ] **Example add-on events.** Put the example add-on jar in `run/mods/` (see the developer
+      guide) and restart. Then check `run/logs/latest.log` for each:
+      - `/bank undo <number>` of a `/pay`: `[example] payment neoessentials:reversal undoes #<number>`.
+      - A bot that has never joined (add a new name to the bots and start them): `[example] opening an account for ...` once. A second join shows nothing.
+      - `python testing/bots/say.py TestBuyer "/sell hand"` while it holds an item with a price:
+        `[example] sold ...` with the items, price and transaction number.
+      - List an item in `/ah` and take it back: `[example] auction lot <id> is being taken back`,
+        and the item comes back.
+- [ ] **Vault from another thread (optional).** Only if you have a mod that pays through Vault from
+      its own thread. Use it once; the payment shows in the records. Skip it otherwise.
+- [ ] **Real-player feel.** Play for 10 minutes with a second account or a friend: pay, sell,
+      buy at a shop, list and buy in `/ah`, open a crate. Do the messages, menus and amounts feel
+      right? Write down anything odd.
+
+## B2. Notepad on the record files
+
+- [ ] **Readable records.** Open `run/neoessentials/bank/records/transactions/` (newest day) in
+      Notepad. Each line has the time, the number, the reason, the amount, who paid whom, who
+      acted, and balances before and after. Times are your time zone.
+- [ ] **Statements.** Open `run/neoessentials/bank/records/accounts/player-<your uuid>.log`. Your
+      old history is at the top as `#` lines, then the new transactions.
+- [ ] **Balance list.** Open the newest file in `run/neoessentials/bank/records/balances/`. Names
+      are next to the ids.
+- [ ] **Column widths.** Logs from before 2026-12-20 use an 18-character reason column, newer
+      lines 30. A very long account name can still push a line out. Is that fine for you?
+- [ ] **Import reports.** Open `run/neoessentials/bank/records/imports/`. Note: the pay-toggle and
+      last-activity reports list UUIDs only, the balances report lists names. Is that enough?
+
+## B3. Built-in dashboard in a browser
+
+- [ ] **Economy page.** In game `/dashboard start`, then `/dashboard` and click the link (or open
+      `http://127.0.0.1:25690` and log in). On the economy page, give TestSeller `10.25`, take
+      `0.75`, set `1234.56`. Each shows the new balance with 2 decimals. `/bank statement
+      TestSeller` shows each, `by dashboard:<your login>`.
+- [ ] **Refused change on the page.** Give `0.005`: the page shows "'amount' has more than 2
+      decimals". Take more than they have: it shows "not enough money".
+- [ ] **No account, above the maximum.** Give a name that has never joined (for example
+      `NewTestName`) more than the maximum balance in `bank.json`. It is refused, and
+      `/bank statement NewTestName` shows no account.
+- [ ] **Set to 0 and to the same balance.** Set TestSeller to `0`, then set it to `0` again. Both
+      say done; the second makes no new transaction.
+- [ ] **Shop CSV import.** If the page has it: export the shop CSV, change one price, import it.
+      It says one updated, the sign changes, and `run/neoessentials/shops/records/changes/`
+      names your login. If the page has no button for it, skip this one.
+
+## B4. The Laravel website
+
+- [ ] **Connect to the test server.** Point a local copy of the Laravel app at the test server's
+      dashboard (127.0.0.1:25690 or 25691) with a test API key. Never the live server.
+- [ ] **Balances.** A player's profile shows the same balance as `/balance <player>`.
+- [ ] **Economy stats.** The economy page shows total wealth, top players and the distribution.
+- [ ] **Change a balance.** Give `12.5` from the website. The balance changes, and the website
+      says "Balance updated.". Give `0.005`: the website shows the mod's refusal. Give `0`: it
+      shows "'amount' must be more than 0", not a crash.
+
+## B5. MySQL with a throwaway database
+
+Use a new empty database made only for this. Never the live one on port 3306.
+
+- [ ] **MySQL unit tests.** Set `NE_BANK_TEST_MYSQL_URL` and `NE_AUCTION_TEST_MYSQL_URL` to the
+      throwaway database and run the build. The 14 skipped tests now run and pass.
+- [ ] **Import into MySQL.** Take a fresh copy of the dev server's `run/`, set `storage.type` to
+      `mysql` in `config/neoessentials/main.json` with the throwaway database, and start. The import
+      runs and every balance matches `run/neoessentials/bank/records/imports/`.
+- [ ] **Database stops, `/pay`.** Stop the database while the server runs and type `/pay TestBuyer 1`.
+      It is refused with a clear message. Start the database: nothing is lost.
+- [ ] **Database stops, `/sell hand`.** If the bank says the payment is not confirmed, the items
+      stay taken, and `bank/records/admin/` has an `UNCONFIRMED /sell #...` line with the items.
+      When the database is back, the admin log says whether it was saved. If not, give the items
+      back by hand.
+- [ ] **Crate key claim on two servers (optional).** Two test servers on the same throwaway
+      database, started at the same time. Only one imports the old crate keys.
+
+## B6. A real copy of the live server's data
+
+- [ ] **Real import.** Copy the live server's `world`, `config` and `neoessentials` folders (with
+      the server stopped, or from a backup) into a fresh folder, and start this build there once
+      with online-mode on or off as the live server uses. Then:
+      - `neoessentials/bank/records/admin/<month>.log` says how many balances were brought over and
+        that the totals match (only rounding differences).
+      - Spot-check 5 players you know: `/balance <player>` matches their old balance.
+      - `/worth` on 3 items matches the old `worth.json`.
+      - Every sign shop and NPC shop is there, `/crate keys <player>` shows their old keys, and
+        `/ah` shows the old listings.
+      - Nothing in the import reports was "not brought over" that should have been.
+
+## B7. Reading the docs
+
+- [ ] **Owner notes.** Read `docs/economy-rewrite.md`, mostly "Deliberate differences". Any you
+      don't want?
+- [ ] **Wiki.** Read `docs/Wiki/EconomySystem.md`. Clear for a server owner? Anything missing?
+- [ ] **Developer guide.** Read `docs/developers/README.md`, `events.md` and `registries.md`. Would
+      another developer know how to pay, listen to events and register a shop economy?
+- [ ] **Staff permissions.** In `permissions_nodes.txt`, the moderator example now has
+      `neoessentials.economy.bank.lookup` instead of `neoessentials.economy.admin` (which nothing
+      checks). Is that what you want staff to have?
+- [ ] **A shop economy from a real mod (optional).** Only if you have a mod that registers one
+      with `registerShopEconomy`. Buy at a shop; the money moves in that mod, not the bank.
+
+## B8. Your decisions
+
+- [ ] **`/eco` and target selectors.** Should `/eco give @p 100` work, for command blocks and quest
+      rewards? Neither the old nor the new code reads `@` today.
+- [ ] **Small leftovers in the code.** Say which to fix:
+      - `/eco give` opens the account before paying, so a refused give can leave a new account.
+      - `/listkits` charges before it checks the page number.
+      - `PermissionRegistry` still registers `economy.admin` nodes that nothing checks.
+      - The economy-off message says "because The storage collection ..." with a capital T.
+      - A mistyped name in the dashboard or `/eco give` on an offline server opens an account for
+        that name, as `/eco` always did.
+- [ ] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?
+- [ ] **26.1.x and 26.2.x.** The rewrite is on 1.21.x only. Decide: port it after 1.21.x is merged
+      and settled, one branch at a time with this list, or another plan.
+
+## B9. Final sign-off
+
+- [ ] Every box above is ticked, or has a note saying why not.
+- [ ] Push the branch, open a pull request into 1.21.x, and let the review run.
+- [ ] Draft the changelog entries (GitHub, CurseForge, Modrinth) from "Deliberate differences".
+- [ ] You agree the economy rewrite is done and can be merged.
