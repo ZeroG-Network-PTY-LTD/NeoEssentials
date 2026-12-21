@@ -15,15 +15,19 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -51,7 +55,8 @@ public class MySqlDataStore implements DataStore {
     // except here each write is dispatched immediately (no in-memory cache to coalesce against).
     // Callers get an optimistic true back (same contract JsonFileDataStore already uses), with
     // actual failures logged by the background task instead of surfaced synchronously.
-    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor(r -> {
+    // The same thread also tries failed writes again, every RETRY_EVERY (see retryFailed).
+    private final ScheduledExecutorService writeExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "MySqlDataStore-Write");
         t.setDaemon(true);
         return t;
@@ -59,20 +64,30 @@ public class MySqlDataStore implements DataStore {
 
     // Queued and failed writes, updated synchronously by put()/delete() so a read issued right
     // after a write sees it instead of racing the queued JDBC task. A failed write is kept and
-    // retried by flush() until it gets through (see PendingWrites).
+    // tried again until it gets through (see PendingWrites and retryFailed).
     private final PendingWrites pending = new PendingWrites();
     private static final JsonObject TOMBSTONE = PendingWrites.TOMBSTONE;
     /** MySQL's error for a duplicate primary key. */
     private static final int DUPLICATE_KEY = 1062;
+    /** How often writes that failed, because the database was down, are tried again. */
+    static final Duration RETRY_EVERY = Duration.ofSeconds(10);
 
     public MySqlDataStore(String host, int port, String database, String username, String password,
                           boolean useSSL, int poolSize) {
-        this(openPool(host, port, database, username, password, useSSL, poolSize));
+        this(openPool(host, port, database, username, password, useSSL, poolSize), RETRY_EVERY);
     }
 
-    /** Uses a pool made elsewhere, for tests. A null pool is a database that could not be reached. */
-    MySqlDataStore(DataSource dataSource) {
+    /**
+     * Uses a pool made elsewhere, for tests. A null pool is a database that could not be reached.
+     * Failed writes are tried again every {@code retryEvery}, so a change made while the database
+     * was down reaches it once it is back, without anyone calling {@link #flush()}.
+     */
+    MySqlDataStore(DataSource dataSource, Duration retryEvery) {
         this.dataSource = dataSource;
+        if (dataSource != null) {
+            long millis = retryEvery.toMillis();
+            writeExecutor.scheduleWithFixedDelay(this::retryFailedQuietly, millis, millis, TimeUnit.MILLISECONDS);
+        }
     }
 
     private static HikariDataSource openPool(String host, int port, String database, String username, String password,
@@ -168,8 +183,8 @@ public class MySqlDataStore implements DataStore {
                 writeRow(collection, id, value);
                 written = true;
             } catch (SQLException e) {
-                LOGGER.error("MySqlDataStore: failed to {} {}/{}; it is tried again at the next flush",
-                    value == TOMBSTONE ? "delete" : "put", collection, id, e);
+                LOGGER.error("MySqlDataStore: failed to {} {}/{}; it is tried again every {} seconds until it is saved",
+                    value == TOMBSTONE ? "delete" : "put", collection, id, RETRY_EVERY.toSeconds(), e);
             } finally {
                 pending.end(collection, id, value, written);
             }
@@ -274,24 +289,60 @@ public class MySqlDataStore implements DataStore {
     public void flush() throws IOException {
         if (dataSource != null && !writeExecutor.isShutdown()) {
             await(writeExecutor.submit(() -> {
-                for (PendingWrites.Failed write : pending.failed()) {
-                    boolean written = false;
-                    try {
-                        writeRow(write.collection(), write.id(), write.value());
-                        written = true;
-                    } catch (SQLException e) {
-                        LOGGER.error("MySqlDataStore: retry of {}/{} failed", write.collection(), write.id(), e);
-                    }
-                    pending.retried(write, written);
-                }
+                retryFailed();
                 return true;
             }), "the queued writes");
         }
         int failed = pending.failed().size();
         if (failed > 0) {
             throw new IOException(failed + " MySQL writes in " + pending.failedCollections()
-                + " could not be saved; see the errors above. They are tried again at the next flush.");
+                + " could not be saved; see the errors above. They are tried again every "
+                + RETRY_EVERY.toSeconds() + " seconds and at the next flush.");
         }
+    }
+
+    /**
+     * Tries the failed writes again, on the write thread. Stops at the first one that can't reach
+     * the database, since the others would only wait for the same timeout; a write refused for
+     * another reason doesn't stop the rest.
+     */
+    private void retryFailed() {
+        List<PendingWrites.Failed> failed = pending.failed();
+        if (failed.isEmpty()) return;
+        int saved = 0;
+        for (PendingWrites.Failed write : failed) {
+            try {
+                writeRow(write.collection(), write.id(), write.value());
+            } catch (SQLException e) {
+                if (isConnectionProblem(e)) {
+                    LOGGER.warn("MySqlDataStore: {} writes are still not saved, the database can't be reached: {}",
+                        failed.size() - saved, e.getMessage());
+                    break;
+                }
+                LOGGER.error("MySqlDataStore: retry of {}/{} failed", write.collection(), write.id(), e);
+                continue;
+            }
+            pending.retried(write, true);
+            saved++;
+        }
+        if (saved > 0) {
+            NeoLog.info(LOGGER, LogCategory.GENERAL, "MySqlDataStore: saved {} writes that had failed before", saved);
+        }
+    }
+
+    /** For the timer: an exception must not end the repeating task. */
+    private void retryFailedQuietly() {
+        try {
+            retryFailed();
+        } catch (RuntimeException e) {
+            LOGGER.error("MySqlDataStore: trying the failed writes again went wrong", e);
+        }
+    }
+
+    private static boolean isConnectionProblem(SQLException e) {
+        String state = e.getSQLState();
+        return e instanceof SQLTransientConnectionException || e instanceof SQLNonTransientConnectionException
+            || (state != null && state.startsWith("08"));
     }
 
     private static boolean await(Future<Boolean> task, String what) throws IOException {
@@ -322,15 +373,25 @@ public class MySqlDataStore implements DataStore {
     @Override
     public void close() {
         // Let already-queued put()/delete() tasks finish before closing the pool, so a
-        // server shutdown doesn't lose writes that were still waiting their turn.
-        writeExecutor.shutdown();
-        try {
-            if (!writeExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+        // server shutdown doesn't lose writes that were still waiting their turn, and give the
+        // failed ones a last try. shutdown() cancels the repeating retry.
+        boolean finished = false;
+        if (!writeExecutor.isShutdown()) {
+            if (dataSource != null) writeExecutor.execute(this::retryFailedQuietly);
+            writeExecutor.shutdown();
+            try {
+                finished = writeExecutor.awaitTermination(10, TimeUnit.SECONDS);
+                if (!finished) writeExecutor.shutdownNow();
+            } catch (InterruptedException e) {
                 writeExecutor.shutdownNow();
+                Thread.currentThread().interrupt();
             }
-        } catch (InterruptedException e) {
-            writeExecutor.shutdownNow();
-            Thread.currentThread().interrupt();
+            List<PendingWrites.Failed> lost = pending.failed();
+            if (!lost.isEmpty() || !finished) {
+                LOGGER.error("MySqlDataStore: {} writes could not be saved to MySQL before shutdown and are lost{}: {}",
+                    lost.size(), finished ? "" : ", and some queued writes did not run in time",
+                    lost.stream().map(w -> w.collection() + "/" + w.id()).toList());
+            }
         }
         if (dataSource instanceof AutoCloseable pool) {
             try {

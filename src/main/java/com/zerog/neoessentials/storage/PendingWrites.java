@@ -18,9 +18,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * the cache entry goes, so changes by other servers sharing the database stay visible.
  *
  * <p>A write that fails is kept, with its value, until a later write of the same record replaces
- * it or a retry gets it through. Reads keep seeing it meanwhile. Every {@code flush()} retries the
- * failed writes and reports the ones that still fail, so one caller's flush can never hide another
- * caller's failed write: it stays failed for everyone until it is really written.
+ * it or a retry gets it through. Reads keep seeing it meanwhile. The store retries failed writes on
+ * a timer and at close. Every {@code flush()} retries them too and reports the ones that still
+ * fail, so one caller's flush can never hide another caller's failed write: it stays failed for
+ * everyone until it is really written.
  */
 final class PendingWrites {
     /** Marks a delete. Compared by identity and never returned to callers. */

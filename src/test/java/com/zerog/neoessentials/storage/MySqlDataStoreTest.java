@@ -16,6 +16,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -79,7 +80,11 @@ class MySqlDataStoreTest {
     }
 
     MySqlDataStore store(DataSource source) {
-        MySqlDataStore store = new MySqlDataStore(source);
+        return store(source, Duration.ofHours(1));
+    }
+
+    MySqlDataStore store(DataSource source, Duration retryEvery) {
+        MySqlDataStore store = new MySqlDataStore(source, retryEvery);
         toClose.add(store::close);
         return store;
     }
@@ -210,6 +215,42 @@ class MySqlDataStoreTest {
         db.down = false;
         store.flush();
         assertEquals(record("v", "1"), store().read(p + "new_things", "x"));
+    }
+
+    /** Nothing in a running game calls flush(), so the store must try failed writes again by itself. */
+    @Test void aWriteThatFailedIsSavedOnceTheDatabaseIsBackWithoutAFlush() throws Exception {
+        Switchable db = new Switchable(pool());
+        MySqlDataStore store = store(db, Duration.ofMillis(200));
+        assertTrue(store.put(p + "bank_pay_toggles", "friend", record("accepts", "false")));
+        store.flush();
+        db.down = true;
+        assertTrue(store.put(p + "bank_pay_toggles", "friend", record("accepts", "true")));
+        assertTrue(store.put(p + "afk_data", "friend", record("afk", "no")));
+        assertThrows(IOException.class, store::flush, "both writes failed");
+        Thread.sleep(600);
+        assertEquals(record("accepts", "true"), store.read(p + "bank_pay_toggles", "friend"), "kept while the database is down");
+
+        db.down = false;
+        MySqlDataStore other = store();
+        long until = System.currentTimeMillis() + 10_000;
+        while (!record("accepts", "true").equals(other.read(p + "bank_pay_toggles", "friend")) && System.currentTimeMillis() < until) {
+            Thread.sleep(100);
+        }
+        assertEquals(record("accepts", "true"), other.read(p + "bank_pay_toggles", "friend"), "another server sees it without a flush");
+        assertEquals(record("afk", "no"), other.read(p + "afk_data", "friend"));
+        store.flush();
+    }
+
+    @Test void aWriteThatFailedGetsALastTryAtClose() throws IOException {
+        Switchable db = new Switchable(pool());
+        MySqlDataStore store = new MySqlDataStore(db, Duration.ofHours(1));
+        db.down = true;
+        assertTrue(store.put(p + "bank_pay_toggles", "friend", record("accepts", "true")));
+        assertThrows(IOException.class, store::flush);
+        db.down = false;
+        store.close();
+        assertEquals(record("accepts", "true"), store().read(p + "bank_pay_toggles", "friend"));
+        store.close();
     }
 
     @Test void aDatabaseUnreachableAtStartIsNotConnected() {
