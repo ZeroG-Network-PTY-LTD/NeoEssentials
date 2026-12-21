@@ -326,7 +326,8 @@ public class MySqlDataStore implements DataStore {
             saved++;
         }
         if (saved > 0) {
-            NeoLog.info(LOGGER, LogCategory.GENERAL, "MySqlDataStore: saved {} writes that had failed before", saved);
+            // Always shown, and without NeoLog, which loads the config.
+            LOGGER.info("MySqlDataStore: saved {} writes that had failed before", saved);
         }
     }
 
