@@ -256,6 +256,15 @@ public class NeoEssentials {
                 ManagerRegistry.getInstance().markFailed("PermissionSystem", e.getMessage());
             }
 
+            // Ignore lists and mutes are read off the server thread, so chat and /pay never wait
+            // for the database. Until they are read, the log says what that means.
+            try {
+                com.zerog.neoessentials.chat.IgnoreManager.startLoading();
+                com.zerog.neoessentials.chat.MuteManager.startLoading();
+            } catch (Exception e) {
+                LOGGER.error("Could not start reading the ignore lists and mutes", e);
+            }
+
             // The economy opens before anything that pays (Vault, shops, auctions, kits) and after
             // permissions, which its per-player limits read. If it can't open it says why and stays off.
             com.zerog.neoessentials.money.EconomyLifecycle.start(event.getServer());
@@ -516,6 +525,9 @@ public class NeoEssentials {
             NeoLog.info(LOGGER, LogCategory.GENERAL, "════════════════════════════════════════════════════════════════");
             NeoLog.info(LOGGER, LogCategory.GENERAL, "Server stopping - shutting down NeoEssentials systems...");
             NeoLog.info(LOGGER, LogCategory.GENERAL, "════════════════════════════════════════════════════════════════");
+
+            com.zerog.neoessentials.chat.IgnoreManager.stopLoading();
+            com.zerog.neoessentials.chat.MuteManager.stopLoading();
 
             // Shutdown Permission System
             try {
