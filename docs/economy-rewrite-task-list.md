@@ -1,6 +1,6 @@
 # Economy rewrite: final task list
 
-Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `48d14b018` and this file).
+Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `a84368c78` and this file).
 This replaces the old test checklist. The old file now only points here.
 
 The list has two parts:
@@ -20,16 +20,26 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
   - `test2-crate.txt` to `test6-sell-pay.txt`: what was typed and what came back.
   - `run1-*`, `run2-*`: the corrupt-file runs. `run3-main-latest.log`, `run4-retest-latest.log`: server logs.
   - `records-after/`: the bank, shop and crate records of that run, copied before `run/` was restored.
+- MySQL test of 2026-12-20 with a throwaway MySQL 8.4 database: `build/mysql-test/` (not committed).
+  - `prepare.txt`: what was loaded into the database (old collections, seeded balances, prices, toggles).
+  - `check1-import.txt`, `check1b-toggles-and-baseline.txt`: the import, `/balance`, `/worth`, SQL.
+  - `check2a` to `check2d`: the database stopped while the server ran, before and after the fix.
+  - `check3-two-servers.txt`: two servers on one database.
+  - `run1-latest.log` to `run3-serverB-latest.log`: server logs. `records-after/`: bank records and
+    crate journals of that run. `restore-check.txt`: `run/` was put back exactly.
 - Earlier test runs by you and the agents (2026-12-17 to 2026-12-20): the notes in the old
   checklist, kept below as "earlier run". Their records are in `run/neoessentials/bank/records/`.
 - Commits: `591b66f71` (safe imports), `1496a96bf` (money paths), `031f746e9` (API and dashboard),
-  `011f8742d` (docs and config), `fa9ccc25d` (review fixes), `48d14b018` (dashboard name lookup).
+  `011f8742d` (docs and config), `fa9ccc25d` (review fixes), `48d14b018` (dashboard name lookup),
+  `02c69e593`, `9a6246f54` and `a84368c78` (MySQL store fixes and its test).
 
 ## Build result
 
-- [x] `gradle compileJava test` passes. 373 tests: 0 failed, 0 errors, 14 skipped.
-      > Run again for this list on 2026-12-20: BUILD SUCCESSFUL, EXIT 0. The 14 skipped are the
-      > MySQL tests (`MySqlLedgerTest` 8, `MySqlLotStoreTest` 6), which need a database.
+- [x] `gradle compileJava test` passes. 387 tests: 0 failed, 0 errors, 0 skipped.
+      > Run on 2026-12-20 after the MySQL fixes, with the throwaway database set: BUILD SUCCESSFUL,
+      > EXIT 0. The 29 MySQL tests (`MySqlLedgerTest` 9, `MySqlLotStoreTest` 6, `MySqlDataStoreTest`
+      > 14) ran and passed. Without `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
+      > `NE_STORE_TEST_MYSQL_URL` they are skipped.
 
 ---
 
@@ -129,15 +139,21 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Fail-closed, shops, crates, auction house, pay toggles, settings.
       > Unit tests only: `ShopImportTest`, `CrateImportTest`, `OldListingsTest`, `FirstImportTest`.
 - [x] A marker reaches storage only after its data; a failed save is retried.
-      > `FileDataStoreTest`.
+      > `FileDataStoreTest`; on MySQL `MySqlDataStoreTest` (data rows written before the marker, no
+      > marker when a step fails or its data can't be saved).
 - [x] A file saved over after a failed read stays "unreadable" (the `.unreadable` note).
       > `FileDataStoreTest`.
 - [x] A crashed crate key claim is finished by the same server; others skip it.
       > `CrateImportTest` (file store).
 - [ ] The import on a copy of your live server's real data.
       > Not done. All import evidence is from `run/` and seeded data. See B6.
-- [ ] Any import into MySQL, and the crate key claim on shared MySQL.
-      > Not done: no database was allowed. See B5.
+- [x] Any import into MySQL, and the crate key claim on shared MySQL.
+      > MySQL test: `run/` set up as an old server on MySQL (old collections and seeded data in the
+      > database). 7 balances (142234.949 became 142234.95), 4 prices (dirt at 0 refused), 3 toggles,
+      > 6 last-activity, 5 histories, 3 sign shops, 1 NPC shop, 2 crate keys. Report, `/balance`,
+      > `/worth` and the `ne_bank_*` tables all match (`check1-import.txt`). A restart imported
+      > nothing again. Two servers on one database: only one imported the crate keys, the other
+      > logged "already done by a server sharing the DataStore, skipped" (`check3-two-servers.txt`).
 
 ## A6. Crash and restart safety
 
@@ -146,11 +162,24 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Hard kill right after a `/sell` and a shop buy: nothing doubled or lost.
       > Earlier run: two hard kills after #55 and #56.
 - [x] `/sell` with an unconfirmed payment keeps the items taken and writes an admin notice.
-      > `SaleSettlementTest` with a simulated in-doubt ledger. Real database: B5.
+      > `SaleSettlementTest` with a simulated in-doubt ledger, and `MySqlLedgerTest` on the real
+      > database with a lost answer. Not reproduced live: stopping the database only ever gave a clean
+      > refusal (see below). Optional by hand, B5.
 - [x] A MySQL write that failed is kept and retried; one flush can't hide another's failure.
-      > `PendingWritesTest`, bookkeeping only. Against a real database: B5.
-- [ ] The database stops while the server runs.
-      > Not done. See B5.
+      > `PendingWritesTest`; `MySqlDataStoreTest` on the real database. Found and fixed two bugs:
+      > a collection first written during an outage never got its table (`02c69e593`), and a failed
+      > write was only retried by a flush, which a running game never calls, so a pay toggle changed
+      > during the outage was lost at the next restart (`9a6246f54`). Now retried every 10 seconds;
+      > live retest: saved 1 second after the database came back (`check2d-retest-after-fix.txt`).
+- [x] The database stops while the server runs.
+      > `docker stop` with the bots online, twice. `/pay` and `/sell hand` refused with "The bank could
+      > not save this payment, so nothing changed. Tell an admin.", no money moved, the items stayed
+      > with the player. After `docker start` payments worked without a restart and every balance
+      > was right (ledger #1 to #8, postings add up to 0). `check2a` to `check2d`.
+- [ ] A database outage holds the server thread.
+      > Each refused payment waits about 3 seconds for the database. The first `/pay` after a start
+      > that falls in an outage waited 13 seconds, because the old chat code (`IgnoreManager`) loads
+      > its ignore lists then, with 5-second waits. Your decision, see B8.
 
 ## A7. Worth and /sell
 
@@ -433,19 +462,32 @@ Your live server is never touched. Everything runs in
 
 Use a new empty database made only for this. Never the live one on port 3306.
 
-- [ ] **MySQL unit tests.** Set `NE_BANK_TEST_MYSQL_URL` and `NE_AUCTION_TEST_MYSQL_URL` to the
-      throwaway database and run the build. The 14 skipped tests now run and pass.
-- [ ] **Import into MySQL.** Take a fresh copy of the dev server's `run/`, set `storage.type` to
+The agents did these on 2026-12-20 with a throwaway MySQL 8.4 database in Docker. Only the
+unconfirmed `/sell` is left, and it is optional.
+
+- [x] **MySQL unit tests.** Set `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
+      `NE_STORE_TEST_MYSQL_URL` to the throwaway database and run the build. The MySQL tests now
+      run and pass.
+      > Done by the agents: 29 MySQL tests, 387 in all, 0 skipped. See "Build result".
+- [x] **Import into MySQL.** Take a fresh copy of the dev server's `run/`, set `storage.type` to
       `mysql` in `config/neoessentials/main.json` with the throwaway database, and start. The import
       runs and every balance matches `run/neoessentials/bank/records/imports/`.
-- [ ] **Database stops, `/pay`.** Stop the database while the server runs and type `/pay TestBuyer 1`.
+      > Done by the agents. See A5.
+- [x] **Database stops, `/pay`.** Stop the database while the server runs and type `/pay TestBuyer 1`.
       It is refused with a clear message. Start the database: nothing is lost.
-- [ ] **Database stops, `/sell hand`.** If the bank says the payment is not confirmed, the items
-      stay taken, and `bank/records/admin/` has an `UNCONFIRMED /sell #...` line with the items.
-      When the database is back, the admin log says whether it was saved. If not, give the items
-      back by hand.
-- [ ] **Crate key claim on two servers (optional).** Two test servers on the same throwaway
+      > Done by the agents. See A6.
+- [ ] **Database stops, `/sell hand` (optional).** If the bank says the payment is not confirmed,
+      the items stay taken, and `bank/records/admin/` has an `UNCONFIRMED /sell #...` line with the
+      items. When the database is back, the admin log says whether it was saved. If not, give the
+      items back by hand.
+      > The agents only got the clean refusal: `/sell hand` refused, items given back, no money
+      > moved. "Not confirmed" needs the database to die in the instant after the commit, which
+      > `docker stop` did not hit. It is unit tested on the real database. Skip it unless you want
+      > to try the timing.
+- [x] **Crate key claim on two servers (optional).** Two test servers on the same throwaway
       database, started at the same time. Only one imports the old crate keys.
+      > Done by the agents: the second server reached the import 17 seconds after the first and
+      > skipped the keys. Payments on either server showed on the other within 3 seconds. See A5.
 
 ## B6. A real copy of the live server's data
 
@@ -482,6 +524,9 @@ Use a new empty database made only for this. Never the live one on port 3306.
       - `/listkits` charges before it checks the page number.
       - `PermissionRegistry` still registers `economy.admin` nodes that nothing checks.
       - The economy-off message says "because The storage collection ..." with a capital T.
+  - During a MySQL outage each refused payment holds the server for about 3 seconds, and the old
+    chat code (`IgnoreManager`) can add 10 seconds at its first use after a start. It then also
+    starts with empty ignore lists for that session. Old code, the same on `1.21.x`.
       - A mistyped name in the dashboard or `/eco give` on an offline server opens an account for
         that name, as `/eco` always did.
 - [ ] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?

@@ -40,6 +40,21 @@ Crate keys, rewards and crate blocks are always in the local journal `neoessenti
 also with MySQL. Prices, pay toggles, last activity and shops are DataStore collections
 (`bank_item_prices`, `bank_pay_toggles`, `bank_last_active`, `shop_signs`, `shop_npcs`).
 
+### If the database stops
+
+Tested live on 2026-12-20 (task list, Part A6):
+
+- `/pay`, `/sell` and every other payment is refused with "The bank could not save this payment,
+  so nothing changed. Tell an admin." No money moves, and `/sell` gives the items back. Each refused
+  payment holds the server thread for about 3 seconds while the bank waits for the database.
+- When the database is back, payments work again without a restart.
+- A setting changed meanwhile (a pay toggle, a price, AFK data) is kept in memory and saved within
+  10 seconds of the database coming back. If the server stops first, the log lists every change
+  that could not be saved.
+- If the database answers a payment's commit but the answer is lost, the payment is "not confirmed".
+  `/sell` then keeps the items taken and writes an admin notice. This case is unit tested only;
+  stopping the database at that exact moment was not reproduced.
+
 ### After a crash
 
 The ledger and the trade records are written the moment a trade happens. The world is normally only
@@ -363,21 +378,23 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 
 ## Not tested
 
-- MySQL, all of it. The MySQL unit tests (`MySqlLedgerTest`, `MySqlLotStoreTest`) skip unless
-  `NE_BANK_TEST_MYSQL_URL` and `NE_AUCTION_TEST_MYSQL_URL` point at a database, and no run so far
-  had one. So the MySQL ledger, lot store, last activity sharing and crate key claim only compile.
-  The task list (Part B, MySQL) has the checks; they need a throwaway database, never the live one.
-- Two real game servers sharing one MySQL database.
+- MySQL was tested on 2026-12-20 with a throwaway MySQL 8.4 database (task list, Parts A5 and A6).
+  The 29 MySQL unit tests ran and passed (`MySqlLedgerTest`, `MySqlLotStoreTest`,
+  `MySqlDataStoreTest`; they skip unless `NE_BANK_TEST_MYSQL_URL`, `NE_AUCTION_TEST_MYSQL_URL` and
+  `NE_STORE_TEST_MYSQL_URL` are set). The import into MySQL, the database stopping while the server
+  runs, and two servers sharing the database were run live. Still not tested on MySQL:
+  - a payment whose commit reached the database but whose answer was lost, in a running game (unit
+    tested with a simulated connection);
+  - two servers claiming the crate keys in the same instant in a running game. In the live run the
+    second server got there 17 seconds later and skipped them; the same-instant race is unit tested
+    on the real database;
+  - MariaDB, and a database on another machine.
 - Importing real balances, worth prices and pay toggles. The dev copy in `run/` had none
   (`economy_balances` was empty). On 2026-12-20 the import ran on seeded old data instead (7
   balances with decimals, 5 prices, 3 pay toggles) and every balance matched the report; a corrupt
   balances file and a corrupt worth file both kept that part off as planned. Real data from the
   live server has still never been imported. Before merging, run the import once on a copy of the
   live server's data and compare balances with the import report.
-- The MySQL side of the safe imports: the strict reads, the one-step create used for the crate key
-  claim, and waiting for queued writes before a done-marker. The JSON and YAML side is unit tested.
-  A failing database is only simulated in unit tests. The bookkeeping that keeps a failed MySQL
-  write and tries it again at every flush is unit tested without a database (`PendingWritesTest`).
 - Saving a chest's chunk after a trade on Minecraft versions other than 1.21.1.
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
