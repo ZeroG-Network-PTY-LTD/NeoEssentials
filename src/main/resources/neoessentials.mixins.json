@@ -4,6 +4,7 @@
   "package": "com.zerog.neoessentials.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "HopperContainerGuard",
     "PlayerListMixin",
     "PlayerListSaver"
   ],

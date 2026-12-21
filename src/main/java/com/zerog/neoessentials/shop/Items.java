@@ -18,7 +18,8 @@ import java.util.List;
 
 /**
  * The item side of shops: turning a stored id and components into a stack, and counting,
- * taking and giving items. Call on the server thread.
+ * taking and giving a player's items. A shop's storage block is {@link ShopStorage}. Call on the
+ * server thread.
  *
  * <p>Components are stored as the JSON of the item's whole component map, the format the old
  * shops wrote, so old records keep working.
@@ -128,32 +129,6 @@ final class Items {
             left -= part;
         }
         return stacks;
-    }
-
-    /** Puts stacks into a container, filling matching stacks first. Returns what did not fit. */
-    static List<ItemStack> put(Container container, List<ItemStack> stacks) {
-        List<ItemStack> left = new ArrayList<>();
-        for (ItemStack original : stacks) {
-            ItemStack stack = original.copy();
-            int limit = Math.min(stack.getMaxStackSize(), container.getMaxStackSize());
-            for (int i = 0; i < slots(container) && !stack.isEmpty(); i++) {
-                ItemStack slot = container.getItem(i);
-                if (ItemStack.isSameItemSameComponents(slot, stack) && slot.getCount() < limit) {
-                    int add = Math.min(limit - slot.getCount(), stack.getCount());
-                    slot.grow(add);
-                    container.setItem(i, slot);
-                    stack.shrink(add);
-                }
-            }
-            for (int i = 0; i < slots(container) && !stack.isEmpty(); i++) {
-                if (container.getItem(i).isEmpty() && container.canPlaceItem(i, stack)) {
-                    container.setItem(i, stack.split(limit));
-                }
-            }
-            if (!stack.isEmpty()) left.add(stack);
-        }
-        changed(container);
-        return left;
     }
 
     /** Gives stacks to a player; whatever does not fit is dropped at their feet, never lost. */

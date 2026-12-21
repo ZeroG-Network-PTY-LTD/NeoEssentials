@@ -9,7 +9,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
@@ -26,8 +25,9 @@ import java.util.UUID;
  * payment, then move the goods, which were checked a moment before in the same tick. If the
  * goods still come up short, the money is undone with a second payment. When the database
  * does not confirm a payment, no goods move and the trade log says how an admin can undo it.
- * Items that don't fit are dropped (at the customer, or at the shop's chest), never deleted.
- * After the goods moved, the customer's file and the chest's chunk are saved at once, as the
+ * Items that don't fit are dropped (at the customer, or at the shop's storage block), never
+ * deleted. The shop's storage can be any block that holds items ({@link ShopStorage}). After the
+ * goods moved, the customer's file and the storage block's chunk are saved at once, as the
  * payment already is, so a crash can't roll the goods back behind it.
  *
  * <p>Other mods hear of each trade through {@link ShopApiEvents}: once before the money moves (and
@@ -70,9 +70,9 @@ final class Trades {
             return;
         }
         int quantity = shop.quantity();
-        Optional<Container> chest = shop.admin() ? Optional.empty() : ShopBlocks.chest(server, shop.chest());
-        OptionalInt stock = chest.map(c -> OptionalInt.of(Items.count(c, target))).orElse(OptionalInt.empty());
-        int chestRoom = chest.map(c -> Items.room(c, target, quantity)).orElse(0);
+        Optional<ShopStorage> chest = shop.admin() ? Optional.empty() : ShopBlocks.chest(server, shop.chest());
+        OptionalInt stock = chest.map(c -> OptionalInt.of(c.count(target))).orElse(OptionalInt.empty());
+        int chestRoom = chest.map(c -> c.room(target, quantity)).orElse(0);
         int has = Items.count(player.getInventory(), target);
         int room = Items.room(player.getInventory(), target, quantity);
         Optional<Deal.Problem> problem = Deal.check(customerBuys, shop.admin(), quantity, stock, chestRoom, has, room);
@@ -103,9 +103,9 @@ final class Trades {
 
         // The goods, checked above in this same tick.
         if (customerBuys) {
-            List<ItemStack> goods = chest.isPresent() ? Items.take(chest.get(), target, quantity) : Items.fresh(target, quantity);
+            List<ItemStack> goods = chest.isPresent() ? chest.get().take(target, quantity) : Items.fresh(target, quantity);
             if (Items.total(goods) < quantity) {
-                chest.ifPresent(c -> dropAtChest(server, shop, Items.put(c, goods)));
+                chest.ifPresent(c -> dropAtChest(server, shop, c.put(goods)));
                 ShopMoney.reverse(paid, true, player.getUUID(), shop.owner(), price, "goods missing, " + note);
                 tell(player, SHOP + "buy_fail_stock");
                 return;
@@ -119,7 +119,7 @@ final class Trades {
                 tell(player, SHOP + "sell_fail_items");
                 return;
             }
-            chest.ifPresent(c -> dropAtChest(server, shop, Items.put(c, goods)));
+            chest.ifPresent(c -> dropAtChest(server, shop, c.put(goods)));
         }
         SaveNow.player(player);
         if (chest.isPresent()) saveChest(server, shop);
@@ -131,7 +131,7 @@ final class Trades {
             + (customerBuys ? " from " : " to ") + side(shop) + " at sign shop " + key + transaction(seq));
         if (customerBuys) {
             player.sendSystemMessage(MessageUtil.component(SHOP + "buy_success", quantity, itemName, Economy.symbol(), plain(shown), shop.ownerName()));
-            chest.ifPresent(c -> warnLowStock(server, shop, Items.count(c, target), itemName));
+            chest.ifPresent(c -> warnLowStock(server, shop, c.count(target), itemName));
         } else {
             player.sendSystemMessage(MessageUtil.component(SHOP + "sell_success_simple", quantity, itemName, Economy.symbol(), plain(shown)));
         }
@@ -312,7 +312,7 @@ final class Trades {
         shops.npc(id).ifPresent(s -> shops.put(s.withSales(s.sales().plus(price, System.currentTimeMillis()))));
     }
 
-    /** Items a full chest could not take go on the ground beside it, and into the log. */
+    /** Items a full storage block could not take go on the ground beside it, and into the log. */
     private static void dropAtChest(MinecraftServer server, SignShop shop, List<ItemStack> leftovers) {
         if (leftovers.isEmpty()) return;
         Optional<ServerLevel> level = ShopBlocks.level(server, shop.chest().dimension());

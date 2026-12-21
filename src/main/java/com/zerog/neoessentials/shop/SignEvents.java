@@ -42,7 +42,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Sign shops in the world: making them from new signs, right-click to buy and left-click to
- * sell, and keeping signs and chests from being broken or opened by others.
+ * sell, and keeping signs and their storage blocks from being broken or opened by others. A
+ * player shop's storage is any block that holds items ({@link ShopStorage}): a chest, a barrel,
+ * or another mod's storage block.
  *
  * <p>A new sign is read a moment after it is placed, once its text has arrived: NeoForge 1.21.1
  * has no event for finished sign text. Signs are checked every 5 ticks for up to 30 seconds.
@@ -130,13 +132,17 @@ public final class SignEvents {
             return;
         }
         SignText.Result result = SignText.parse(lines);
-        Optional<BlockPos> chest = admin ? Optional.empty() : ShopBlocks.chestNextTo(level, pos);
+        ShopBlocks.NextTo nextTo = admin ? new ShopBlocks.NextTo(Optional.empty(), Optional.empty()) : ShopBlocks.storageNextTo(level, pos);
+        Optional<BlockPos> chest = nextTo.storage();
         if (!result.ok()) {
-            tell(player, switch (result.problem()) {
-                case COMMAND_NOT_ADMIN -> SHOP + "cmd_sign_admin_only";
-                case COMMAND_PRICE -> SHOP + "cmd_sign_invalid";
-                default -> !admin && chest.isEmpty() ? SHOP + "no_chest" : SHOP + "invalid_format";
-            });
+            switch (result.problem()) {
+                case COMMAND_NOT_ADMIN -> tell(player, SHOP + "cmd_sign_admin_only");
+                case COMMAND_PRICE -> tell(player, SHOP + "cmd_sign_invalid");
+                default -> {
+                    if (!admin && chest.isEmpty()) noStorage(player, level, nextTo);
+                    else tell(player, SHOP + "invalid_format");
+                }
+            }
             return;
         }
         SignText.Parsed parsed = result.parsed();
@@ -151,7 +157,7 @@ public final class SignEvents {
             itemId = ItemNames.id(item);
         }
         if (!admin && chest.isEmpty()) {
-            tell(player, SHOP + "no_chest");
+            noStorage(player, level, nextTo);
             return;
         }
         if (chest.isPresent()) {
@@ -186,6 +192,18 @@ public final class SignEvents {
                     .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, MessageUtil.component(SHOP + "hologram_prompt_hover"))))));
     }
 
+    /**
+     * Why a new player shop sign found nothing to stock it: no block that holds items next to it,
+     * or only blocks that hold items in a way a shop can't use (a hopper, a furnace).
+     */
+    private static void noStorage(ServerPlayer player, ServerLevel level, ShopBlocks.NextTo nextTo) {
+        if (nextTo.unsupported().isPresent()) {
+            tell(player, SHOP + "storage_unsupported", level.getBlockState(nextTo.unsupported().get()).getBlock().getName().getString());
+        } else {
+            tell(player, SHOP + "no_chest");
+        }
+    }
+
     // Using shops
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -200,7 +218,7 @@ public final class SignEvents {
             if (clickAllowed(player)) use(player, shop.get(), true, "sign");
             return;
         }
-        // A shop's chest opens only for its owner and for admins.
+        // A shop's storage block opens only for its owner and for admins.
         List<SignShop> users = ShopBlocks.shopsAtChest(shops, level, event.getPos());
         if (!users.isEmpty() && !mayManage(player, users)) {
             event.setCanceled(true);
@@ -303,7 +321,7 @@ public final class SignEvents {
 
     // Protecting shops
 
-    /** Others may not break a shop's sign, its chest or the block holding the sign up. */
+    /** Others may not break a shop's sign, its storage block or the block holding the sign up. */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onBreakCheck(BlockEvent.BreakEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -345,7 +363,7 @@ public final class SignEvents {
         if (removed > 0) tell(player, SHOP + "removed");
     }
 
-    /** Explosions leave shop signs, their chests and the blocks holding the signs up standing. */
+    /** Explosions leave shop signs, their storage blocks and the blocks holding the signs up standing. */
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -362,7 +380,7 @@ public final class SignEvents {
         ShopLifecycle.change("Removed " + describe(shop) + ": " + why);
     }
 
-    /** The shops a block belongs to: as the sign, as the chest (either half), or as what holds the sign up. */
+    /** The shops a block belongs to: as the sign, as the storage block (either half of a double chest), or as what holds the sign up. */
     private static List<SignShop> affected(Shops shops, ServerLevel level, BlockPos pos) {
         Map<String, SignShop> found = new LinkedHashMap<>();
         shops.sign(ShopBlocks.place(level, pos)).ifPresent(s -> found.put(s.key(), s));

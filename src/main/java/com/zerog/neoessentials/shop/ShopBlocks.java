@@ -7,20 +7,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Container;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** The blocks of sign shops: positions, signs, their chests. Server thread only. */
+/** The blocks of sign shops: positions, signs, their storage blocks. Server thread only. */
 final class ShopBlocks {
     private ShopBlocks() {}
 
@@ -40,38 +38,65 @@ final class ShopBlocks {
     }
 
     /**
-     * The chest of a player shop, if its chunk is loaded and a container is still there. A
-     * double chest is the whole double chest. Unloaded chunks are not loaded for a trade.
+     * The storage block of a player shop, if its chunk is loaded and a block that holds items is
+     * still there. A double chest is the whole double chest. Unloaded chunks are not loaded for a trade.
      */
-    static Optional<Container> chest(MinecraftServer server, Place chest) {
+    static Optional<ShopStorage> chest(MinecraftServer server, Place chest) {
         if (chest == null) return Optional.empty();
         Optional<ServerLevel> level = level(server, chest.dimension());
         if (level.isEmpty()) return Optional.empty();
         BlockPos pos = pos(chest);
         if (!level.get().isLoaded(pos)) return Optional.empty();
-        return Optional.ofNullable(HopperBlockEntity.getContainerAt(level.get(), pos));
+        return ShopStorage.at(level.get(), pos);
     }
 
-    /** The chest a new player shop sign uses: below, above, then north, south, east, west. */
-    static Optional<BlockPos> chestNextTo(ServerLevel level, BlockPos sign) {
-        for (Direction d : new Direction[] {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
-            BlockPos at = sign.relative(d);
-            if (level.getBlockEntity(at) instanceof ChestBlockEntity) return Optional.of(at);
+    /** The blocks a new sign looks at for its storage, in this order. */
+    private static final Direction[] AROUND = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+
+    /**
+     * What is next to a new sign: the storage block it would use, and otherwise the first block
+     * that holds items in a way a shop can't use, for the message.
+     */
+    record NextTo(Optional<BlockPos> storage, Optional<BlockPos> unsupported) {}
+
+    /**
+     * The storage a new player shop sign uses: a vanilla chest first, otherwise any other block that
+     * holds items, each looked for below, above, then north, south, east, west.
+     */
+    static NextTo storageNextTo(ServerLevel level, BlockPos sign) {
+        StorageRules.Kind[] kinds = new StorageRules.Kind[AROUND.length];
+        for (int i = 0; i < AROUND.length; i++) {
+            BlockPos at = sign.relative(AROUND[i]);
+            kinds[i] = level.isLoaded(at) ? ShopStorage.kind(level, at) : StorageRules.Kind.NONE;
         }
-        return Optional.empty();
+        int picked = StorageRules.pick(kinds);
+        if (picked >= 0) return new NextTo(Optional.of(sign.relative(AROUND[picked])), Optional.empty());
+        int odd = StorageRules.firstUnsupported(kinds);
+        return new NextTo(Optional.empty(), odd < 0 ? Optional.empty() : Optional.of(sign.relative(AROUND[odd])));
     }
 
-    /** The block and, for a double chest, its other half. */
+    /**
+     * The block and, for a double chest, its other half. Works for vanilla chests and for other
+     * mods' chests that pair up the same way (with the vanilla chest's {@code type} and
+     * {@code facing} states), such as Sophisticated Storage's.
+     */
     static List<BlockPos> chestHalves(ServerLevel level, BlockPos pos) {
         List<BlockPos> halves = new ArrayList<>(List.of(pos));
         BlockState state = level.getBlockState(pos);
-        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-            halves.add(pos.relative(ChestBlock.getConnectedDirection(state)));
-        }
+        BlockPos other = otherHalf(state, pos);
+        if (other != null && level.isLoaded(other) && level.getBlockState(other).is(state.getBlock())) halves.add(other);
         return halves;
     }
 
-    /** The sign shops that use the chest at this block, either half of a double chest. */
+    /** Where the other half of a double chest would be, from the block's own state; null for a single block. */
+    static BlockPos otherHalf(BlockState state, BlockPos pos) {
+        if (!state.hasProperty(BlockStateProperties.CHEST_TYPE) || !state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) return null;
+        if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE) return null;
+        // Reads only those two states, so it is right for any block that has them.
+        return pos.relative(ChestBlock.getConnectedDirection(state));
+    }
+
+    /** The sign shops that use the storage block at this block, either half of a double chest. */
     static List<SignShop> shopsAtChest(Shops shops, ServerLevel level, BlockPos pos) {
         List<SignShop> found = new ArrayList<>();
         for (BlockPos half : chestHalves(level, pos)) found.addAll(shops.atChest(place(level, half)));

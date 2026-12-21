@@ -39,6 +39,12 @@ public final class Shops implements AutoCloseable {
     private final Map<String, SignShop> signs = new ConcurrentHashMap<>();
     /** Chest key to the keys of the signs that sell from it. Several signs may share a chest. */
     private final Map<String, Set<String>> byChest = new ConcurrentHashMap<>();
+    /**
+     * The coordinates of every shop chest, in any dimension, packed into one number, with how many
+     * chests share them. A quick first check for the hopper guard, which is asked about every
+     * storage block many times a second and should not build a key string each time.
+     */
+    private final Map<Long, Integer> chestSpots = new ConcurrentHashMap<>();
     private final Map<UUID, NpcShop> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> npcByEntity = new ConcurrentHashMap<>();
     /** Goes up with every change, so a reload can tell whether it read old news. */
@@ -113,6 +119,7 @@ public final class Shops implements AutoCloseable {
         Set<Place> before = chests();
         signs.clear();
         byChest.clear();
+        chestSpots.clear();
         npcs.clear();
         npcByEntity.clear();
         loaded.signs().values().forEach(this::index);
@@ -138,6 +145,18 @@ public final class Shops implements AutoCloseable {
             if (s != null) found.add(s);
         }
         return found;
+    }
+
+    /**
+     * False if no shop chest is at these coordinates in any dimension. True means maybe: check
+     * {@link #atChest} for the dimension.
+     */
+    public boolean mayBeChestAt(int x, int y, int z) {
+        return !chestSpots.isEmpty() && chestSpots.containsKey(spot(x, y, z));
+    }
+
+    static long spot(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) z & 0x3FFFFFFL) << 12 | (y & 0xFFFL);
     }
 
     public List<SignShop> ownedBy(UUID owner) {
@@ -201,7 +220,12 @@ public final class Shops implements AutoCloseable {
 
     private void index(SignShop shop) {
         signs.put(shop.key(), shop);
-        if (shop.chest() != null) byChest.computeIfAbsent(shop.chest().key(), k -> ConcurrentHashMap.newKeySet()).add(shop.key());
+        if (shop.chest() == null) return;
+        Set<String> keys = byChest.computeIfAbsent(shop.chest().key(), k -> {
+            chestSpots.merge(spot(shop.chest()), 1, Integer::sum);
+            return ConcurrentHashMap.newKeySet();
+        });
+        keys.add(shop.key());
     }
 
     private void unindexChest(SignShop shop) {
@@ -209,8 +233,12 @@ public final class Shops implements AutoCloseable {
         Set<String> keys = byChest.get(shop.chest().key());
         if (keys == null) return;
         keys.remove(shop.key());
-        if (keys.isEmpty()) byChest.remove(shop.chest().key());
+        if (keys.isEmpty() && byChest.remove(shop.chest().key()) != null) {
+            chestSpots.computeIfPresent(spot(shop.chest()), (k, n) -> n > 1 ? n - 1 : null);
+        }
     }
+
+    private static long spot(Place chest) { return spot(chest.x(), chest.y(), chest.z()); }
 
     private void tellChest(Place chest) {
         try {

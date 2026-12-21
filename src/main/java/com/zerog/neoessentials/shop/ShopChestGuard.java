@@ -3,12 +3,12 @@ package com.zerog.neoessentials.shop;
 import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -16,52 +16,90 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.wrapper.EmptyItemHandler;
 
+import java.util.function.Supplier;
+
 /**
- * Keeps automation away from the chests of player sign shops: hoppers, hopper minecarts,
+ * Keeps automation away from the storage blocks of player sign shops: hoppers, hopper minecarts,
  * droppers and other mods' pipes. Without this, anyone could drain another player's shop with a
- * hopper under the chest, or stuff it with junk, past the shop's own protection.
+ * hopper under it, or stuff it with junk, past the shop's own protection.
  *
- * <p>All of these find a chest's items through NeoForge's item handler capability, and fall back
- * to the vanilla container only when no handler is found. For a shop chest this hands out an
- * item handler with no slots, so they find nothing to take and no room to put anything. Players
- * still open the chest normally, and trades reach it directly, not through the capability.
+ * <p>Automation finds a block's items through NeoForge's item handler capability. For a shop's
+ * storage block this hands out an item handler with no slots, so it finds nothing to take and no
+ * room to put anything. It covers every block with a block entity: vanilla chests and barrels,
+ * and other mods' storage. Players still open their own shop's storage normally, and trades get
+ * past the guard ({@link #asShop}).
  *
- * <p>Covers vanilla's chests and other mods' chests built on vanilla's {@code ChestBlock}.
+ * <p>A vanilla hopper that finds no room through the item handler tries the vanilla container
+ * next. {@code HopperContainerGuard} stops that for shop storage.
+ *
+ * <p>What a modded block does inside itself is out of reach: Sophisticated Storage's own hopper
+ * and feeding upgrades, or its storage controller, reach the items without asking for a
+ * capability. See docs/economy-rewrite.md.
  *
  * <p>On by default; {@code shop.protectChestsFromAutomation} set to false in the config turns it
  * off, for owners who feed their shops with hoppers on purpose.
  */
 public final class ShopChestGuard {
+    /** The thread running shop code that is reaching a shop's storage, if any. */
+    private static volatile Thread shopCode;
+
     private ShopChestGuard() {}
 
     /**
-     * Registers the guard for every chest block: vanilla's chest and trapped chest, and other
-     * mods' chests built on vanilla's {@link ChestBlock}. Must run in the {@code HIGH} phase of
-     * the mod bus: providers are asked in the order they were registered, and NeoForge (and most
-     * mods) register their chest handlers at {@code NORMAL}. A modded chest not built on
-     * {@link ChestBlock} is not guarded.
+     * Registers the guard for every block with a block entity. Must run in the {@code HIGH} phase
+     * of the mod bus: providers are asked in the order they were registered, and NeoForge (and most
+     * mods, Sophisticated Storage included) register theirs at {@code NORMAL}. For any block that
+     * is not shop storage the guard answers nothing, and the block's own provider answers.
      */
     public static void register(RegisterCapabilitiesEvent event) {
-        Block[] chests = BuiltInRegistries.BLOCK.stream().filter(ShopChestGuard::isChest).toArray(Block[]::new);
-        event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, chests);
+        Block[] blocks = BuiltInRegistries.BLOCK.stream().filter(b -> b instanceof EntityBlock).toArray(Block[]::new);
+        event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, blocks);
     }
 
-    /** Whether a block is one the guard covers. */
-    static boolean isChest(Block block) {
-        return block instanceof ChestBlock;
-    }
-
-    /** No slots for a protected shop chest; null otherwise, so NeoForge's own handler answers. */
+    /** No slots for a protected shop storage block; null otherwise, so the block's own handler answers. */
     private static IItemHandler guard(Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, Direction side) {
-        if (!(level instanceof ServerLevel server) || !ShopLifecycle.protectChests()) return null;
-        Shops shops = Shops.get();
-        if (shops == null) return null;
-        return ShopBlocks.shopsAtChest(shops, server, pos).isEmpty() ? null : EmptyItemHandler.INSTANCE;
+        return locked(level, pos, state) ? EmptyItemHandler.INSTANCE : null;
     }
 
     /**
-     * Tells cached look-ups (pipes of other mods keep them) that a chest became or stopped being
-     * a shop chest. Hoppers ask afresh every time and need no telling.
+     * Whether automation must be kept away from the block at {@code pos}: the guard is on, shop code
+     * is not the one asking, and the block (or the other half of its double chest) stocks a shop.
+     * Also asked by {@code HopperContainerGuard} before a hopper uses a vanilla container.
+     */
+    public static boolean locked(Level level, BlockPos pos, BlockState state) {
+        if (!(level instanceof ServerLevel server)) return false;
+        boolean protect = ShopLifecycle.protectChests();
+        boolean asShop = shopCode == Thread.currentThread();
+        if (!protect || asShop) return false;
+        Shops shops = Shops.get();
+        return shops != null && StorageRules.lock(protect, asShop, isShopStorage(shops, server, pos, state));
+    }
+
+    /** Whether the block, or the other half of its double chest, stocks a sign shop. Quick for every other block. */
+    static boolean isShopStorage(Shops shops, ServerLevel level, BlockPos pos, BlockState state) {
+        if (stocks(shops, level, pos)) return true;
+        BlockPos other = ShopBlocks.otherHalf(state, pos);
+        return other != null && level.isLoaded(other) && level.getBlockState(other).is(state.getBlock()) && stocks(shops, level, other);
+    }
+
+    private static boolean stocks(Shops shops, ServerLevel level, BlockPos pos) {
+        return shops.mayBeChestAt(pos.getX(), pos.getY(), pos.getZ()) && !shops.atChest(ShopBlocks.place(level, pos)).isEmpty();
+    }
+
+    /** Runs shop code that reads or moves a shop's items, past the guard. Server thread. */
+    static <T> T asShop(Supplier<T> work) {
+        Thread before = shopCode;
+        shopCode = Thread.currentThread();
+        try {
+            return work.get();
+        } finally {
+            shopCode = before;
+        }
+    }
+
+    /**
+     * Tells cached look-ups (pipes of other mods keep them) that a block became or stopped being
+     * a shop's storage. Hoppers ask afresh every time and need no telling.
      */
     static void changed(MinecraftServer server, Place chest) {
         ShopBlocks.level(server, chest.dimension()).ifPresent(level -> {
@@ -75,7 +113,7 @@ public final class ShopChestGuard {
         });
     }
 
-    /** {@link #changed} for every shop chest, when the guard is switched on or off, or the shops start or stop. */
+    /** {@link #changed} for every shop storage block, when the guard is switched on or off, or the shops start or stop. */
     static void changedAll(MinecraftServer server, Shops shops) {
         for (Place chest : shops.chests()) changed(server, chest);
     }
