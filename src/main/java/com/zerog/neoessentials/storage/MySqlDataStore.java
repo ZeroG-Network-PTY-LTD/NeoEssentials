@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 
+import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -42,7 +43,7 @@ public class MySqlDataStore implements DataStore {
     private static final Logger LOGGER = LoggerFactory.getLogger(MySqlDataStore.class);
     private static final Gson GSON = new Gson();
 
-    private final HikariDataSource dataSource;
+    private final DataSource dataSource;
     private final Set<String> knownTables = new CopyOnWriteArraySet<>();
 
     // put()/delete() run their JDBC round-trip on this background executor instead of the
@@ -66,6 +67,16 @@ public class MySqlDataStore implements DataStore {
 
     public MySqlDataStore(String host, int port, String database, String username, String password,
                           boolean useSSL, int poolSize) {
+        this(openPool(host, port, database, username, password, useSSL, poolSize));
+    }
+
+    /** Uses a pool made elsewhere, for tests. A null pool is a database that could not be reached. */
+    MySqlDataStore(DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
+
+    private static HikariDataSource openPool(String host, int port, String database, String username, String password,
+                                             boolean useSSL, int poolSize) {
         HikariDataSource ds = null;
         try {
             // mysql-connector-j is bundled+relocated directly into this mod's jar (see
@@ -88,22 +99,21 @@ public class MySqlDataStore implements DataStore {
             config.setInitializationFailTimeout(5000);
             ds = new HikariDataSource(config);
             NeoLog.info(LOGGER, LogCategory.GENERAL, "MySqlDataStore: connected to {}:{}/{}", host, port, database);
+            return ds;
         } catch (Exception e) {
             LOGGER.error("MySqlDataStore: failed to connect to {}:{}/{}", host, port, database, e);
             if (ds != null) ds.close();
-            ds = null;
+            return null;
         }
-        this.dataSource = ds;
     }
 
     public boolean isConnected() {
-        return dataSource != null && !dataSource.isClosed();
+        return dataSource != null && !(dataSource instanceof HikariDataSource pool && pool.isClosed());
     }
 
     @Override
     public boolean put(String collection, String id, JsonObject data) {
         if (dataSource == null || closedForWrites(collection, id)) return false;
-        ensureTable(collection);
         queue(collection, id, data);
         return true;
     }
@@ -124,13 +134,14 @@ public class MySqlDataStore implements DataStore {
         if (dataSource == null) throw new StoreReadException("The MySQL database is not connected");
         JsonObject cached = pending.cached(collection, id);
         if (cached != null) return cached == TOMBSTONE ? null : cached;
-        ensureTable(collection);
         String sql = "SELECT data FROM " + tableName(collection) + " WHERE id = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, id);
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next() ? parseRow(collection, id, rs.getString("data")) : null;
+        try (Connection conn = dataSource.getConnection()) {
+            ensureTable(conn, collection);
+            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, id);
+                try (ResultSet rs = stmt.executeQuery()) {
+                    return rs.next() ? parseRow(collection, id, rs.getString("data")) : null;
+                }
             }
         } catch (SQLException e) {
             throw new StoreReadException("Could not read " + collection + "/" + id + " from MySQL: " + e.getMessage(), e);
@@ -140,7 +151,6 @@ public class MySqlDataStore implements DataStore {
     @Override
     public boolean delete(String collection, String id) {
         if (dataSource == null || closedForWrites(collection, id)) return false;
-        ensureTable(collection);
         // Backgrounded like put() above, so the return value here can only report "the delete
         // was accepted", not "the row actually existed" - the same optimistic-return trade-off
         // JsonFileDataStore's debounced put()/delete() already make. Callers that use the
@@ -169,11 +179,15 @@ public class MySqlDataStore implements DataStore {
     private void writeRow(String collection, String id, JsonObject value) throws SQLException {
         String sql = value == TOMBSTONE ? "DELETE FROM " + tableName(collection) + " WHERE id = ?"
             : "INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, id);
-            if (value != TOMBSTONE) stmt.setString(2, GSON.toJson(value));
-            stmt.executeUpdate();
+        try (Connection conn = dataSource.getConnection()) {
+            // Made here, on the write thread, so that a write whose first try found the database
+            // down still gets its table when flush() tries it again.
+            ensureTable(conn, collection);
+            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, id);
+                if (value != TOMBSTONE) stmt.setString(2, GSON.toJson(value));
+                stmt.executeUpdate();
+            }
         }
     }
 
@@ -195,14 +209,15 @@ public class MySqlDataStore implements DataStore {
         // Snapshot the cache before querying: a write that finishes between the snapshot and
         // the query is already in the database, and one still queued is covered by the snapshot.
         Map<String, JsonObject> pendingSnapshot = pending.snapshot(collection);
-        ensureTable(collection);
         String sql = "SELECT id, data FROM " + tableName(collection);
-        try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            while (rs.next()) {
-                String id = rs.getString("id");
-                results.put(id, parseRow(collection, id, rs.getString("data")));
+        try (Connection conn = dataSource.getConnection()) {
+            ensureTable(conn, collection);
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery(sql)) {
+                while (rs.next()) {
+                    String id = rs.getString("id");
+                    results.put(id, parseRow(collection, id, rs.getString("data")));
+                }
             }
         } catch (SQLException e) {
             throw new StoreReadException("Could not read the collection '" + collection + "' from MySQL: " + e.getMessage(), e);
@@ -231,13 +246,14 @@ public class MySqlDataStore implements DataStore {
         if (dataSource == null || closedForWrites(collection, id)) throw new IOException("The MySQL database is not connected");
         String json = GSON.toJson(data);
         Future<Boolean> created = writeExecutor.submit(() -> {
-            ensureTable(collection);
-            try (Connection conn = dataSource.getConnection();
-                 PreparedStatement stmt = conn.prepareStatement("INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?)")) {
-                stmt.setString(1, id);
-                stmt.setString(2, json);
-                stmt.executeUpdate();
-                return true;
+            try (Connection conn = dataSource.getConnection()) {
+                ensureTable(conn, collection);
+                try (PreparedStatement stmt = conn.prepareStatement("INSERT INTO " + tableName(collection) + " (id, data) VALUES (?, ?)")) {
+                    stmt.setString(1, id);
+                    stmt.setString(2, json);
+                    stmt.executeUpdate();
+                    return true;
+                }
             } catch (SQLException e) {
                 if (e.getErrorCode() == DUPLICATE_KEY) return false;
                 // The answer may have been lost after the row was saved: then the row is ours.
@@ -316,7 +332,13 @@ public class MySqlDataStore implements DataStore {
             writeExecutor.shutdownNow();
             Thread.currentThread().interrupt();
         }
-        if (dataSource != null) dataSource.close();
+        if (dataSource instanceof AutoCloseable pool) {
+            try {
+                pool.close();
+            } catch (Exception e) {
+                LOGGER.warn("MySqlDataStore: closing the connection pool failed", e);
+            }
+        }
     }
 
     /**
@@ -329,17 +351,15 @@ public class MySqlDataStore implements DataStore {
         return true;
     }
 
-    private void ensureTable(String collection) {
+    /** Makes the collection's table on first use. Throws if it could not, so the caller's read or write fails. */
+    private void ensureTable(Connection conn, String collection) throws SQLException {
         if (knownTables.contains(collection)) return;
-        String table = tableName(collection);
-        String sql = "CREATE TABLE IF NOT EXISTS " + table
+        String sql = "CREATE TABLE IF NOT EXISTS " + tableName(collection)
             + " (id VARCHAR(191) PRIMARY KEY, data LONGTEXT NOT NULL)";
-        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+        try (Statement stmt = conn.createStatement()) {
             stmt.execute(sql);
-            knownTables.add(collection);
-        } catch (SQLException e) {
-            LOGGER.error("MySqlDataStore: failed to create table for collection '{}'", collection, e);
         }
+        knownTables.add(collection);
     }
 
     /** Collection names come from our own code (not user input), but sanitize defensively anyway. */
