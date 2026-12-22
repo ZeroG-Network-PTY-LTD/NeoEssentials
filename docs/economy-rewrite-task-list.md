@@ -467,6 +467,11 @@ Your live server is never touched. Everything runs in
   - `python testing/bots/say.py TestBuyer "hit X Y Z"` (left-click a block)
   - `python testing/bots/say.py TestBuyer "click 10"` and `"close"` (menus)
 - What a bot sees: the BOTS window, or `testing/bots/logs/<name>.log`.
+- Bots that really play (Mineflayer): `start-minebots.bat` in `testing\`, after the server is up.
+  They use the same names, so don't run them together with `start-bots.bat`. They run `/rtp`,
+  gather, craft, mine iron and diamonds, then trade. Orders go in
+  `testing/minebots/inbox/<name>.txt` (`/any command`, `trade`, `pause`, `quit`; `all.txt` for every
+  bot). Logs: `testing/minebots/logs/`. See `testing/minebots/README.md`.
 - Bots join vanished, because `vanishOnJoin` is `true` in `run/config/neoessentials/moderation.json`.
   They are not in `/list` and you can't see them. Type `/unvanish <name>` (or RCON `unvanish <name>`)
   to make one visible.
@@ -585,6 +590,30 @@ Your live server is never touched. Everything runs in
 - [ ] **Real-player feel.** Play for 10 minutes with a second account or a friend: pay, sell,
       buy at a shop, list and buy in `/ah`, open a crate. Do the messages, menus and amounts feel
       right? Write down anything odd.
+      > The Mineflayer bots played on 2026-12-22, about 90 minutes (backup of `run/` before:
+      > `build/minebots-test/run-backup`; the world now has their tunnels and a sign shop at
+      > 2812 76 4490). Each bot ran `/rtp` first and got iron and an iron pickaxe within 10
+      > minutes. Diamonds: TestBuyer 47, TestFriend 19, TestSeller 4 (TestBuyer then lost its 47 to
+      > a zombie at spawn). Deaths: TestBuyer 4, TestFriend 5, TestSeller 12 (zombies, skeletons,
+      > drowning, a creeper, a polar bear). `/back` after a death brought them to their things.
+      > Trades, all in the records of 2026-12-22 (#79 to #101, 23 transactions, each one adds up
+      > and every balance follows on from the line before):
+      > `/sell` of a diamond #83, #84, #88, #93 ($100); `/pay` for items thrown over #79, #80,
+      > #85, #89, #90, #95, #97, #98; `/ah` lots bought by another bot #81, #82, #86, #87, #91, #92,
+      > #94, #96, #99, #100; sign shop buy #101 (4 cobblestone for $2). `/tpa` + `/tpaccept`,
+      > `/top`, `/worth` and `/balance` worked too.
+      > Odd things the bots met (for you to judge):
+      > - `/back` right after dying: "Teleporting back in 3 second(s)... Do not move." and then
+      >   "Failed to teleport back: You cannot teleport while in combat!" The combat tag stays
+      >   after death, and the countdown message comes before the refusal.
+      > - `/top` on the surface says "No solid block found above you to teleport to."
+      > - `/tpaccept <name>` is not accepted ("Incorrect argument"); only `/tpaccept` works.
+      > - Only diamond and amethyst shard have a sell price on the test server, so `/worth` says
+      >   "No sell price" for cobblestone, coal, iron and logs.
+      > - Returning players join where they left (`spawnOnJoin` is first join only), even under water.
+      > Still for you, by eye in a real client: how the `/ah` menus, the "Buy Item" screen, the
+      > sign shop, its hologram and the balance line look and feel, and a crate opening (the bots
+      > did not open crates).
 
 ## B2. Notepad on the record files
 
