@@ -136,6 +136,8 @@
     "paytoggle": true,
     "eco": true,
     "baltop": true,
+    // /bank tx, /bank statement and /bank undo: operator tools for the bank records.
+    "bank": true,
     "repair": true,
     "dispose": true,
     "powertool": true,
@@ -364,20 +366,20 @@
   },
 
   /* ----------------------------------------------------------------
-     Economy  —  in-game currency (full database settings in economy.json)
+     Economy:  in-game currency (currency, limits and tax are in bank.json)
   ---------------------------------------------------------------- */
   "economy": {
-    // Currency symbol and starting balance are configured in economy.json, not here —
-    // these keys used to also exist here but were always shadowed by economy.json's copy.
+    // The currency, starting balance, limits and pay tax are in config/neoessentials/bank.json,
+    // which is made from the old economy.json at the first start. The wiki page
+    // "Economy System" lists every bank.json setting.
     // Multiplier for all /sell prices  (1.0 = 100%, 0.5 = 50%, 2.0 = 200%)
     "sellMultiplier": 1.0,
     // Allow selling items that have a custom display name (renamed items)
     "allowSellNamedItems": false,
     // Use a detected external economy mod (e.g. SG Economy API) instead of NeoEssentials'
-    // own internal balances, registered at higher priority into the Vault service registry
-    // (see vault/VaultManager.java). Off by default — an operator has to explicitly opt in,
-    // since silently switching which mod controls player money is higher-stakes than the
-    // equivalent external-permissions toggle.
+    // own bank for Vault. That mod is then registered in the Vault service registry ahead of
+    // NeoEssentials. Off by default, because switching which mod holds player money is a big
+    // step that an owner should choose on purpose. See the "Economy System" wiki page.
     "useExternalEconomy": false
   },
 
@@ -575,6 +577,11 @@
     // Buying anything that costs more than this (NPC shops and sign shops) needs a second
     // click within 5 seconds to confirm, so a misclick can't spend a fortune. 0 = never ask.
     "confirmAbove": 1000,
+
+    // Hoppers, hopper minecarts, droppers and other mods' pipes can't take items out of or put
+    // items into the chest of a player sign shop. Set false if owners feed their shops with
+    // hoppers on purpose (anyone can then also drain a shop with a hopper under its chest).
+    "protectChestsFromAutomation": true,
 
     "pricing": {
       // Master switch. false = every shop uses its raw configured buy/sell price, no

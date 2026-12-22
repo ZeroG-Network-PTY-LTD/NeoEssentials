@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -165,28 +166,24 @@ public class KitCommand {
 
         // Economy cost (paid by the sender). Charged only after eligibility passes; refunded
         // below if giveKit() still fails (it re-checks eligibility and can lose a
-        // claim-in-progress race).
-        int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("kit");
-        boolean charged = false;
-        var eco = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance();
-        if (cost > 0 && sender != null && eco.isEnabled()) {
-            if (eco.getBalance(sender.getUUID()).doubleValue() < cost) {
-                source.sendFailure(MessageUtil.error("commands.neoessentials.kits.not_enough_money", cost));
+        // claim-in-progress race). The exact price, decimals included.
+        double cost = com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("kit");
+        Fees.Charge paid = null;
+        if (sender != null) {
+            paid = Fees.charge(sender.getUUID(), cost, "kit.buy", "Kit " + kitName);
+            if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                source.sendFailure(MessageUtil.error("commands.neoessentials.kits.not_enough_money", paid.price()));
                 return 0;
             }
-            if (!eco.subtractBalance(sender.getUUID(), java.math.BigDecimal.valueOf(cost))) {
+            if (paid.outcome() == Fees.Outcome.FAILED) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.kits.charge_failed"));
                 return 0;
             }
-            charged = true;
         }
 
         var giveResult = KitManager.getInstance().giveKit(recipient, kitName);
         if (!giveResult.isAllowed()) {
-            if (charged && !eco.addBalance(sender.getUUID(), java.math.BigDecimal.valueOf(cost))) {
-                NeoLog.error(LOGGER, LogCategory.KITS, "Failed to refund {} to {} after kit '{}' could not be given",
-                    cost, sender.getName().getString(), kitName);
-            }
+            if (paid != null) Fees.refund(sender.getUUID(), paid, "kit.refund", "Kit " + kitName + " could not be given");
             source.sendFailure(MessageUtil.error("commands.neoessentials.kits.give_failed",
                 giveResult.getMessage()));
             return 0;

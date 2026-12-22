@@ -406,7 +406,7 @@ public class ScoreboardManager {
         String world = com.zerog.neoessentials.util.LevelCompat.of(player).dimension().location().getPath();
         String balance = "0";
         try {
-            java.math.BigDecimal bd = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().getBalance(player.getUUID());
+            java.math.BigDecimal bd = com.zerog.neoessentials.money.Economy.balanceOrZero(player.getUUID());
             balance = String.format("%.2f", bd.doubleValue());
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.GENERAL, "Failed to resolve balance for {} scoreboard placeholder", player.getName().getString(), e);

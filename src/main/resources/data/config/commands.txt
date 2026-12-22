@@ -10,12 +10,20 @@
 # Last Updated: November 9, 2025 (Build #474)
 # Total Commands: 135+ (including aliases)
 
-## Economy Commands (9)
-balance (bal) - Check your or another player's balance
-pay - Send money to another player
-paytoggle (pt) - Toggle accepting payments from other players
-eco - Admin economy commands (give, take, set)
-baltop (balancetop) - View top player balances
+## Economy Commands
+balance (bal, money) - Check your balance; /balance <player> checks another player's
+pay (p) - Send money to another player
+paytoggle - Toggle accepting payments from other players
+baltop (balancetop, btop) - View top player balances
+eco (economy) - Admin economy commands (give, take, set, reset, history)
+bank - Admin bank records (tx <number>, statement <player> [count], undo <number>)
+worth - Check the sell value of an item
+sell - Sell items to the server (hand, inventory, all, or an item name)
+setworth - Set or remove an item's sell price
+chestshop (cshop) - Manage sign shops
+npcshop - Manage NPC shops
+ah (auctionhouse) - Open the auction house (sell <price>, selling, expired, reload, help)
+vault - Show Vault providers, move balances between economies (info, convert)
 
 ## Teleportation Commands (37)
 ### Home Management (5)
@@ -208,9 +216,15 @@ clearinventory (ci, clear) - Clear inventory
 - neoessentials.economy.balance - Check balance
 - neoessentials.economy.balance.others - Check other's balance
 - neoessentials.economy.pay - Send money
-- neoessentials.economy.paytoggle - Toggle pay acceptance
-- neoessentials.economy.admin - Admin economy commands
+- neoessentials.economy.pay.toggle - Toggle pay acceptance (neoessentials.economy.paytoggle also works)
 - neoessentials.economy.baltop - View balance top
+- neoessentials.economy.eco - Admin economy commands (/eco)
+- neoessentials.economy.bank.lookup - Look up bank records (/bank tx, /bank statement)
+- neoessentials.economy.bank.undo - Undo a bank transaction (/bank undo)
+- neoessentials.worth - Check item worth
+- neoessentials.sell - Sell items (plus neoessentials.sell.hand and neoessentials.sell.bulk)
+- neoessentials.setworth - Set item worth (admin)
+The full list, with shop and limit nodes, is in permissions_nodes.txt.
 
 ### Teleportation Permissions:
 - neoessentials.teleport.home - Use home command
@@ -346,8 +360,12 @@ clearinventory (ci, clear) - Clear inventory
 ## Command Aliases Quick Reference
 
 ### Economy:
-- bal → balance
-- pt → paytoggle
+- bal, money → balance
+- p → pay
+- balancetop, btop → baltop
+- economy → eco
+- cshop → chestshop
+- auctionhouse → ah
 
 ### Teleportation:
 - deletehome → delhome

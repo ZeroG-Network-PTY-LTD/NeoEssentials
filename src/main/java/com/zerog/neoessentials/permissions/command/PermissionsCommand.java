@@ -19,7 +19,7 @@ import com.zerog.neoessentials.permissions.PermissionUser;
 import com.zerog.neoessentials.permissions.PermissionStorage;
 import com.zerog.neoessentials.permissions.PermissionAuditLogger;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
-import com.zerog.neoessentials.economy.EconomyPlayerUtil;
+import com.zerog.neoessentials.util.PlayerLookup;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.PermissionValidator;
 import com.zerog.neoessentials.chat.RichTextFormatter;
@@ -494,7 +494,7 @@ public class PermissionsCommand {
                             .suggests((ctx, builder) -> {
                                 try {
                                     String playerName = StringArgumentType.getString(ctx, "player");
-                                    Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+                                    Optional<UUID> uuidOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
                                     if (uuidOpt.isPresent()) {
                                         PermissionUser u = PermissionAPI.getManager().getUser(uuidOpt.get());
                                         if (u != null) return SharedSuggestionProvider.suggest(u.getTempPermissions().keySet(), builder);
@@ -531,7 +531,7 @@ public class PermissionsCommand {
                                 .suggests((ctx, builder) -> {
                                     try {
                                         String playerName = StringArgumentType.getString(ctx, "player");
-                                        Optional<UUID> uOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+                                        Optional<UUID> uOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
                                         if (uOpt.isPresent()) {
                                             PermissionUser u = PermissionAPI.getManager().getUser(uOpt.get());
                                             if (u != null) return SharedSuggestionProvider.suggest(u.getContextualPermissions().keySet(), builder);
@@ -548,7 +548,7 @@ public class PermissionsCommand {
                                         try {
                                             String playerName = StringArgumentType.getString(ctx, "player");
                                             String ck = StringArgumentType.getString(ctx, "contextKey");
-                                            Optional<UUID> uOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+                                            Optional<UUID> uOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
                                             if (uOpt.isPresent()) {
                                                 PermissionUser u = PermissionAPI.getManager().getUser(uOpt.get());
                                                 if (u != null && u.getContextualPermissions().containsKey(ck))
@@ -934,7 +934,7 @@ public class PermissionsCommand {
             NeoLog.debug(LOGGER, LogCategory.PERMISSIONS,"Setting group '{}' for user '{}'", groupName, playerName);
             
             // Try to get UUID by player name
-            Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+            Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
             if (uuidOpt.isEmpty()) {
                 ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found"));
                 return 0;
@@ -1005,7 +1005,7 @@ public class PermissionsCommand {
         }
         
         // Try to get UUID by player name
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found"));
             return 0;
@@ -1058,7 +1058,7 @@ public class PermissionsCommand {
         MinecraftServer server = ctx.getSource().getServer();
         
         // Try to get UUID by player name
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found"));
             return 0;
@@ -1250,7 +1250,7 @@ public class PermissionsCommand {
 
         String playerName = StringArgumentType.getString(ctx, "player");
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
 
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
@@ -1294,7 +1294,7 @@ public class PermissionsCommand {
         String playerName = StringArgumentType.getString(ctx, "player");
         String permission = StringArgumentType.getString(ctx, "permission");
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
 
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
@@ -1596,7 +1596,7 @@ public class PermissionsCommand {
 
         String playerName = StringArgumentType.getString(ctx, "player");
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
 
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
@@ -1741,7 +1741,7 @@ public class PermissionsCommand {
             return 0;
         }
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
             return 0;
@@ -1783,7 +1783,7 @@ public class PermissionsCommand {
         String playerName = StringArgumentType.getString(ctx, "player");
         String perm = StringArgumentType.getString(ctx, "permission").toLowerCase().trim();
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
             return 0;
@@ -1820,7 +1820,7 @@ public class PermissionsCommand {
             return 0;
         }
         String playerName = StringArgumentType.getString(ctx, "player");
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
             return 0;
@@ -1991,7 +1991,7 @@ public class PermissionsCommand {
 
         String playerName = StringArgumentType.getString(ctx, "player");
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(server, playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(server, playerName);
         if (uuidOpt.isEmpty()) {
             ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName));
             return 0;
@@ -2231,7 +2231,7 @@ public class PermissionsCommand {
         String playerName = StringArgumentType.getString(ctx, "player");
         String contextKey = StringArgumentType.getString(ctx, "contextKey");
         String permission = StringArgumentType.getString(ctx, "permission");
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
         if (uuidOpt.isEmpty()) { ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName)); return 0; }
         PermissionUser user = PermissionAPI.getManager().getUser(uuidOpt.get());
         user.addContextPermission(contextKey, permission, allow);
@@ -2255,7 +2255,7 @@ public class PermissionsCommand {
         String playerName = StringArgumentType.getString(ctx, "player");
         String contextKey = StringArgumentType.getString(ctx, "contextKey");
         String permission = StringArgumentType.getString(ctx, "permission");
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
         if (uuidOpt.isEmpty()) { ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName)); return 0; }
         PermissionUser user = PermissionAPI.getManager().getUser(uuidOpt.get());
         boolean removed = user.removeContextPermission(contextKey, permission);
@@ -2276,7 +2276,7 @@ public class PermissionsCommand {
             PermissionValidator.validateAdminPermission(ctx.getSource(), "neoessentials.permissions.user.context");
         if (!pr.hasPermission()) { ctx.getSource().sendFailure(MessageUtil.error(pr.getErrorMessage())); return 0; }
         String playerName = StringArgumentType.getString(ctx, "player");
-        Optional<UUID> uuidOpt = EconomyPlayerUtil.getUUIDByName(ctx.getSource().getServer(), playerName);
+        Optional<UUID> uuidOpt = PlayerLookup.uuid(ctx.getSource().getServer(), playerName);
         if (uuidOpt.isEmpty()) { ctx.getSource().sendFailure(MessageUtil.error("commands.neoessentials.permissions.player_not_found", playerName)); return 0; }
         PermissionUser user = PermissionAPI.getManager().getUser(uuidOpt.get());
         java.util.Map<String, java.util.Map<String, Boolean>> ctxPerms = user.getContextualPermissions();

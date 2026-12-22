@@ -542,7 +542,7 @@ public class PermissionManager {
 
     /**
      * Whether {@code targetPermission} is one of the graded/opt-in economy-modifier nodes
-     * checked by {@link com.zerog.neoessentials.economy.compat.PermissionBasedModifiers}
+     * checked by {@code com.zerog.neoessentials.money.PlayerRules}
      * (sell-multiplier / max-balance / pay-limit tiers, tax-exempt, no-pay-cooldown), or a
      * vanish-priority tier ({@link com.zerog.neoessentials.moderation.VanishManager}).
      */

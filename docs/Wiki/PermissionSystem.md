@@ -604,6 +604,8 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.economy.baltop` | ✅ default | View balance leaderboard | `/baltop [page]` |
 | `neoessentials.economy.baltop.exempt` |  op-only | Exclude self from baltop ranking | |
 | `neoessentials.economy.eco` |  op-only | Run eco admin subcommands: give, take, set, reset (the only economy node `/eco` checks) | `/eco give\|take\|set\|reset` |
+| `neoessentials.economy.bank.lookup` |  op-only | Look up bank transactions and statements | `/bank tx`, `/bank statement` |
+| `neoessentials.economy.bank.undo` |  op-only | Undo a bank transaction (also needs `bank.lookup`) | `/bank undo` |
 
 > `neoessentials.economy.admin`, `.admin.give`, `.admin.take`, and `.admin.set` are registered but not enforced anywhere, so granting them has no effect on `/eco`. `neoessentials.economy.admin.reset` is not registered at all. Use `neoessentials.economy.eco` to control `/eco`.
 | `neoessentials.worth` | ✅ default | Check sell value of item | `/worth [item] [amount]` |
