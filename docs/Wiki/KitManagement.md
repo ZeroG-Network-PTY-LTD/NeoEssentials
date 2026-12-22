@@ -32,7 +32,7 @@ Note: `/kit`, `/kits`/`/listkits`, and `/showkit` are three distinct commands wi
 - **Arguments:** `displayName` needs quotes if it has spaces, e.g. `/createkit starter "Starter Kit" 86400 Given to new players`. `cooldownSeconds` is in **seconds** (`0` = no cooldown). `description` is the rest of the line, so don't put quotes around it (they would be saved as part of the text).
 - **Permission:** the kit's permission is set to `neoessentials.kits.<name>` when it's created.
 - **Overwriting a kit:** running `/createkit` with an existing name replaces the kit. The new kit is unlimited (`maxUses` is reset to `-1`), it's enabled, and any `commands` on the old record are removed. Re-add those by editing the storage record directly if you need them.
-- **Cost:** if `commandCosts.createkit` is above `0`, the cost is taken when the command runs, before the name and inventory checks.
+- **Cost:** if `commandCosts.createkit` is above `0`, the cost is taken only after the name and inventory checks pass. A bad name or an empty inventory costs nothing. If the kit then can't be saved, the cost is paid back. The cost is optional and `0` by default.
 - **Pastebin mode:** when `kits.pastebinCreatekit` is `true`, `/createkit` does **not** save the kit. It only returns a simulated link (it is a placeholder, see the Config section below).
 
 There is no `/kit` command to run server commands. Kits can run console commands on claim only through the `commands` field in the kit record (see Kit Data Format below).

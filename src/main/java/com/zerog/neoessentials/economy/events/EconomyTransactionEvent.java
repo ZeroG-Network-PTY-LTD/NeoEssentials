@@ -4,6 +4,14 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import net.neoforged.bus.api.Event;
 
+/**
+ * Fired after a {@code /pay}, with the amount the recipient got.
+ *
+ * @deprecated Listen to {@link com.zerog.neoessentials.api.economy.event.TransactionCommittedEvent}
+ * with the reason {@code neoessentials:pay}. This still fires after {@code /pay}; the {@code ADMIN_*}
+ * types never fire.
+ */
+@Deprecated(since = "economy API 1.0.0")
 public class EconomyTransactionEvent extends Event {
     public enum Type {
         PAY, ADMIN_GIVE, ADMIN_TAKE, ADMIN_SET

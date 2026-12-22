@@ -11,6 +11,14 @@ If your mod has its own economy, permission, or chat-metadata system and you wan
 modify *whatever* economy/permission system happens to be active on a server, without caring
 which one it is — this is what you register with or query.
 
+## Vault API or the NeoEssentials economy API?
+
+Use this Vault API if your mod should work with whatever economy a server runs. If your mod is
+built for the NeoEssentials economy and wants its payment reasons, refusal reasons, events, item
+prices or crate rewards, use the NeoEssentials economy API instead. See the
+[developer guide](developers/README.md) and
+[how the two compare](developers/migrating.md#from-the-vault-api).
+
 ## Adding the dependency
 
 Via [JitPack](https://jitpack.io) (no account, no Maven Central namespace needed):

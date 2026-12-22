@@ -1,7 +1,7 @@
 package com.zerog.neoessentials.api;
 
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.commands.NickCommand;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -356,92 +356,51 @@ public class DefaultPlaceholderExpansion extends PlaceholderExpansion {
         }
     }
     
-    /**
-     * Get player's balance from the economy system.
-     */
+    /** The player's balance with the currency's decimals, such as "100.50"; "0.00" without an account. */
     @Nullable
     private String getBalance(@Nullable ServerPlayer player) {
         if (player == null) return null;
-        
-        try {
-            EconomyManager economyManager = EconomyManager.getInstance();
-            if (economyManager != null) {
-                var balance = economyManager.getBalance(player.getUUID());
-                return balance.toString();
-            }
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "Error getting balance for player {}: {}", player.getName().getString(), e.getMessage());
-        }
-        return "0.0";
+        Economy economy = Economy.get();
+        if (economy == null) return "0.00";
+        return economy.amount(economy.balance(player.getUUID()).orElse(0)).toPlainString();
     }
 
-    /** Raw plain balance with no trailing zeros. */
+    /** The balance with no trailing zeros, such as "100.5". */
     @Nullable
     private String getBalanceRaw(@Nullable ServerPlayer player) {
         if (player == null) return null;
-        try {
-            return EconomyManager.getInstance().getBalance(player.getUUID()).toPlainString();
-        } catch (Exception e) {
-            return "0";
-        }
+        return Economy.balanceOrZero(player.getUUID()).stripTrailingZeros().toPlainString();
     }
 
-    /** Configured currency symbol (e.g. "$"). */
     private String getCurrencySymbol() {
-        try {
-            return EconomyManager.getInstance().getCurrencySymbol();
-        } catch (Exception e) {
-            return "$";
-        }
+        return Economy.symbol();
     }
 
-    /** Player's rank on the /baltop leaderboard, or "N/A" if unknown. */
+    /** Player's rank by balance, 1 for the richest, or "N/A" without an account. */
     @Nullable
     private String getBaltopRank(@Nullable ServerPlayer player) {
         if (player == null) return null;
-        try {
-            java.util.Map<java.util.UUID, java.math.BigDecimal> all =
-                EconomyManager.getInstance().getAllBalances();
-            java.math.BigDecimal myBal = EconomyManager.getInstance().getBalance(player.getUUID());
-            long rank = all.values().stream()
-                .filter(b -> b.compareTo(myBal) > 0)
-                .count() + 1;
-            return String.valueOf(rank);
-        } catch (Exception e) {
-            return "N/A";
-        }
+        Economy economy = Economy.get();
+        if (economy == null) return "N/A";
+        var mine = economy.balance(player.getUUID());
+        if (mine.isEmpty()) return "N/A";
+        long richer = economy.playerBalances().values().stream().filter(units -> units > mine.getAsLong()).count();
+        return String.valueOf(richer + 1);
     }
 
     /** Whether the player currently accepts payments ("enabled" / "disabled"). */
     @Nullable
     private String getPayToggle(@Nullable ServerPlayer player) {
         if (player == null) return null;
-        try {
-            boolean accepts = com.zerog.neoessentials.economy.managers.PayToggleManager
-                .getInstance().getPayToggle(player.getUUID());
-            return accepts ? "enabled" : "disabled";
-        } catch (Exception e) {
-            return "enabled";
-        }
+        Economy economy = Economy.get();
+        return economy == null || economy.payToggles().accepts(player.getUUID()) ? "enabled" : "disabled";
     }
-    
-    /**
-     * Get player's formatted balance from the economy system.
-     */
+
+    /** The balance with at most two decimals and none trailing, such as "100.5". */
     @Nullable
     private String getFormattedBalance(@Nullable ServerPlayer player) {
         if (player == null) return null;
-        
-        try {
-            EconomyManager economyManager = EconomyManager.getInstance();
-            if (economyManager != null) {
-                var balance = economyManager.getBalance(player.getUUID());
-                return DECIMAL_FORMAT.format(balance.doubleValue());
-            }
-        } catch (Exception e) {
-            NeoLog.debug(LOGGER, LogCategory.GENERAL, "Error getting formatted balance for player {}: {}", player.getName().getString(), e.getMessage());
-        }
-        return "0.00";
+        return DECIMAL_FORMAT.format(Economy.balanceOrZero(player.getUUID()));
     }
     
     /**

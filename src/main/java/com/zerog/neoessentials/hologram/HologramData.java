@@ -30,7 +30,7 @@ public class HologramData {
 
     /**
      * When {@code true} this hologram responds to player interactions (right-click / left-click).
-     * Used by {@link com.zerog.neoessentials.hologram.integration.ShopHologramManager} to gate
+     * Used by {@link com.zerog.neoessentials.shop.ShopHolograms} to gate
      * click-through shop transactions on the hologram.  Non-shop holograms leave this {@code false}
      * so accidental clicks pass through harmlessly.
      */

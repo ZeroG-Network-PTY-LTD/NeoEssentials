@@ -7,7 +7,6 @@ import org.slf4j.LoggerFactory;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 
-import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.regex.Pattern;
@@ -42,14 +41,6 @@ public class InputValidator {
         return com.zerog.neoessentials.config.ConfigManager.getInstance().getMaxReasonLength();
     }
     
-    private static BigDecimal getMaxEconomyAmount() {
-        return com.zerog.neoessentials.config.ConfigManager.getInstance().getMaxEconomyAmount();
-    }
-    
-    private static BigDecimal getMinEconomyAmount() {
-        return com.zerog.neoessentials.config.ConfigManager.getInstance().getMinEconomyAmount();
-    }
-    
     /**
      * Validates a player name for security and format compliance.
      */
@@ -68,41 +59,6 @@ public class InputValidator {
             return ValidationResult.failure("Player name contains invalid characters");
         }
         return ValidationResult.success(trimmed);
-    }
-    
-    /**
-     * Validates an economic amount for transactions.
-     */
-    public static ValidationResult validateEconomyAmount(double amount) {
-        // NaN/infinite is checked even with validation disabled below — BigDecimal.valueOf()
-        // itself throws NumberFormatException on either, a crash this method exists to turn
-        // into an ordinary failure result instead of letting propagate uncaught.
-        if (Double.isNaN(amount) || Double.isInfinite(amount)) {
-            return ValidationResult.failure("Invalid amount: not a valid number");
-        }
-        if (!com.zerog.neoessentials.config.ConfigManager.getInstance().isInputValidationEnabled()) {
-            // Every caller of this method calls getValue(BigDecimal.class) unconditionally —
-            // this used to return the raw double (boxed to Double) here when validation was
-            // disabled, so ClassCastException: Double cannot be cast to BigDecimal crashed
-            // /pay and /eco give|take on every single use whenever an admin turned off
-            // security.enableInputValidation, with no indication of why. Still skips the
-            // actual min/max/positivity checks below (that's what "disabled" means), just
-            // returns the correct type either way.
-            return ValidationResult.success(BigDecimal.valueOf(amount));
-        }
-        if (amount <= 0) {
-            return ValidationResult.failure("Amount must be positive");
-        }
-        BigDecimal bd = BigDecimal.valueOf(amount);
-        BigDecimal maxAmount = getMaxEconomyAmount();
-        BigDecimal minAmount = getMinEconomyAmount();
-        if (bd.compareTo(maxAmount) > 0) {
-            return ValidationResult.failure("Amount too large (max " + maxAmount + ")");
-        }
-        if (bd.compareTo(minAmount) < 0) {
-            return ValidationResult.failure("Amount too small (min " + minAmount + ")");
-        }
-        return ValidationResult.success(bd);
     }
     
     /**

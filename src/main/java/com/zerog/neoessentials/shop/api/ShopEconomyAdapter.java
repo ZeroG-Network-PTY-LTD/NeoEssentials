@@ -4,11 +4,10 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Shop economy abstraction layer.
- *
- * <p>Allows the shop system to be decoupled from {@code EconomyManager} directly,
- * enabling future integration with external economy systems (Vault, etc.) simply
- * by registering a higher-priority adapter via {@link ShopEconomyRegistry}.
+ * How the shops pay outside the NeoEssentials bank, as used inside NeoEssentials (the Vault
+ * bridge). Mods implement {@link com.zerog.neoessentials.api.economy.shop.ShopEconomy} instead,
+ * which is part of the public API; an old implementation of this interface set through
+ * {@link ShopEconomyRegistry} keeps working.
  */
 public interface ShopEconomyAdapter {
 
