@@ -1496,7 +1496,8 @@ public class ConfigManager {
 
     // Expected versions for each config file (must match the version in JAR resources)
     private static final java.util.Map<String, Integer> EXPECTED_CONFIG_VERSIONS = new java.util.HashMap<>() {{
-        put(MAIN_CONFIG, 62);          // v62: added moderation.jailSettings.wandEnabled (issue #121)
+        put(MAIN_CONFIG, 63);          // v63: added commands.bank and shop.protectChestsFromAutomation (economy rewrite)
+                                        // v62: added moderation.jailSettings.wandEnabled (issue #121)
                                         // v61 — added pvp.toggleCombatTagSeconds (blocks
                                         //       /pvp toggle opt-out for N seconds after a
                                         //       player last dealt/took PvP damage)
