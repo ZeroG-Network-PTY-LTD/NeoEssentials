@@ -91,7 +91,7 @@ public final class SignText {
     }
 
     /** {@code 10}, {@code 2.5}, {@code 3K}, {@code 1M}, {@code FREE} or nothing (free). Null if unreadable or below zero. */
-    private static BigDecimal amount(String text) {
+    static BigDecimal amount(String text) {
         if (text.isEmpty() || text.equals("FREE")) return BigDecimal.ZERO;
         BigDecimal factor = BigDecimal.ONE;
         if (text.endsWith("K")) factor = BigDecimal.valueOf(1_000);

@@ -65,6 +65,17 @@ final class StorageRules {
         return mayOpen ? Link.OK : Link.NOT_YOURS;
     }
 
+    /**
+     * The block holding the sign up, if it holds items but can't stock a shop (a hopper, a
+     * furnace) while {@link #pick} took another block next to the sign instead. The player is told,
+     * so a sign on a hopper that quietly sells from the chest beside it is no surprise. -1 if not so.
+     */
+    static int passedOver(Kind[] around, boolean[] holdsSign, int picked) {
+        if (picked < 0 || holdsSign[picked]) return -1;
+        for (int i = 0; i < around.length; i++) if (holdsSign[i] && around[i] == Kind.UNSUPPORTED) return i;
+        return -1;
+    }
+
     /** The first block that holds items but can't stock a shop, for a clearer message; -1 if none. */
     static int firstUnsupported(Kind[] around) {
         for (int i = 0; i < around.length; i++) if (around[i] == Kind.UNSUPPORTED) return i;
@@ -98,5 +109,107 @@ final class StorageRules {
      */
     static boolean lock(boolean protect, boolean shopCode, boolean shopStorage) {
         return protect && !shopCode && shopStorage;
+    }
+
+    /** What automation may do with a block through its item handler. */
+    enum Access {
+        /** Everything the block itself allows: not shop storage, the guard is off, shop code, or a linked block. */
+        ALL,
+        /**
+         * Put the shop's own item in, nothing out. Anyone's hopper or pipe can add stock to a
+         * shop (that only gives the owner items), but not junk, and nobody can drain it.
+         */
+        STOCK_ONLY
+    }
+
+    /**
+     * @param protect     {@code shop.protectChestsFromAutomation} in the config
+     * @param shopCode    the shop's own trade code is asking
+     * @param shopStorage the block, or the other half of its double chest, stocks a player shop
+     * @param linkedSide  the request comes from the side of a block the owner placed there and linked
+     */
+    static Access access(boolean protect, boolean shopCode, boolean shopStorage, boolean linkedSide) {
+        return lock(protect, shopCode, shopStorage) && !linkedSide ? Access.STOCK_ONLY : Access.ALL;
+    }
+
+    /**
+     * Whether a recorded neighbour counts as linked now: the owner linked it and the block there is
+     * still the one that was placed. A block swapped in without a break (a command, a machine) is
+     * not trusted, even before anyone notices the swap.
+     */
+    static boolean linkedNow(boolean recorded, boolean linked, String recordedBlock, String blockThere) {
+        return recorded && linked && recordedBlock != null && recordedBlock.equals(blockThere);
+    }
+
+    /** Why a block next to a shop's storage can or can't be linked. */
+    enum LinkCheck {
+        OK,
+        /** Only the shop's owner links blocks to it. */
+        NOT_OWNER,
+        /** The block does not touch the shop's storage block (either half of a double chest). */
+        NOT_NEXT_TO,
+        /** The block has no block entity, so it moves no items. */
+        NOTHING_TO_LINK,
+        /**
+         * The owner did not place it while the shop existed: someone else did, or it was there
+         * before the shop, which can't be proven. Placing it again fixes that.
+         */
+        NOT_PLACED_BY_OWNER,
+        /** It was recorded, but another block stands there now. */
+        CHANGED
+    }
+
+    /**
+     * Whether the player may link a block to their shop.
+     *
+     * @param owner         the player owns the shop
+     * @param nextTo        the block touches the shop's storage block
+     * @param blockEntity   the block has a block entity
+     * @param recorded      the shop recorded the owner placing a block there
+     * @param sameBlock     the block there is still the recorded one
+     */
+    static LinkCheck mayLink(boolean owner, boolean nextTo, boolean blockEntity, boolean recorded, boolean sameBlock) {
+        if (!owner) return LinkCheck.NOT_OWNER;
+        if (!nextTo) return LinkCheck.NOT_NEXT_TO;
+        if (!blockEntity) return LinkCheck.NOTHING_TO_LINK;
+        if (!recorded) return LinkCheck.NOT_PLACED_BY_OWNER;
+        return sameBlock ? LinkCheck.OK : LinkCheck.CHANGED;
+    }
+
+    /**
+     * Whether a block placed against a shop's storage is recorded, so its owner can link it later:
+     * only a block with a block entity, placed by the shop's owner. Any earlier record at that spot
+     * is dropped first, whoever places the block: the block it named is gone.
+     */
+    static boolean recordPlacement(boolean placerOwnsShop, boolean blockEntity) {
+        return placerOwnsShop && blockEntity;
+    }
+
+    /** What happens when a shop's sign is knocked off without anyone breaking it. */
+    enum SignDrop {
+        /** Not a shop sign, or a player is breaking it (the break rules already decided): drop as normal. */
+        DROP,
+        /**
+         * Keep the drop back and put the sign up again at the end of the tick. Its support block
+         * was swapped without a break: Sophisticated Storage's tier upgrade takes the storage block
+         * away and puts the new one in, and the sign falls off in between.
+         */
+        HOLD
+    }
+
+    static SignDrop signDrop(boolean shopSign, boolean brokenByPlayer) {
+        return shopSign && !brokenByPlayer ? SignDrop.HOLD : SignDrop.DROP;
+    }
+
+    /** At the end of the tick, for a sign held back by {@link #signDrop}. */
+    enum AfterSwap {
+        /** The spot is free and the sign has something to hang on again: put it back. */
+        PUT_BACK,
+        /** Its support really is gone, or something else took the spot: drop the sign after all and end the shop. */
+        GIVE_UP
+    }
+
+    static AfterSwap afterSwap(boolean spotFree, boolean canSurvive) {
+        return spotFree && canSurvive ? AfterSwap.PUT_BACK : AfterSwap.GIVE_UP;
     }
 }

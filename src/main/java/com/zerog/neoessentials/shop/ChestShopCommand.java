@@ -51,6 +51,8 @@ public final class ChestShopCommand {
                 .then(Commands.argument("player", StringArgumentType.word())
                     .executes(ctx -> list(ctx.getSource(), StringArgumentType.getString(ctx, "player")))))
             .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
+            .then(Commands.literal("menu").executes(ctx -> menu(ctx.getSource())))
+            .then(Commands.literal("link").executes(ctx -> link(ctx.getSource())))
             .then(Commands.literal("convert").executes(ctx -> convert(ctx.getSource())))
             .then(Commands.literal("remove")
                 .executes(ctx -> removeLookedAt(ctx.getSource()))
@@ -166,6 +168,26 @@ public final class ChestShopCommand {
         if (shop.sell() != null) say(src, CS + "info_sell", symbol, shop.sell().toPlainString());
         say(src, CS + "info_sign", shop.sign().x(), shop.sign().y(), shop.sign().z());
         return 1;
+    }
+
+    /** Opens the owner window of the shop sign the player looks at: for its owner and shop admins. */
+    private static int menu(CommandSourceStack src) {
+        ServerPlayer player = src.getPlayer();
+        if (player == null) return fail(src, CS + "error", "players only");
+        Optional<SignShop> found = lookedAt(src);
+        if (found.isEmpty()) return fail(src, CS + "no_shop_at_sign");
+        if (!OwnerMenuRules.mayOpen(ShopEdits.who(player, found.get()))) return fail(src, "commands.neoessentials.shop.menu_not_allowed");
+        OwnerMenu.open(player, found.get());
+        return 1;
+    }
+
+    /** Links or unlinks the block the player looks at to the shop whose storage it touches. See {@link ShopLinks}. */
+    private static int link(CommandSourceStack src) {
+        ServerPlayer player = src.getPlayer();
+        if (player == null) return fail(src, CS + "error", "players only");
+        Optional<BlockPos> pos = lookedAtBlock(player);
+        if (pos.isEmpty()) return fail(src, "commands.neoessentials.shop.link_look");
+        return ShopLinks.toggle(player, LevelCompat.of(player), pos.get()) ? 1 : 0;
     }
 
     private static int stats(CommandSourceStack src) {
@@ -453,7 +475,7 @@ public final class ChestShopCommand {
     }
 
     private static int help(CommandSourceStack src) {
-        for (String k : List.of("help_header", "help_list", "help_info", "help_setprice", "help_command", "help_stats", "help_limit",
+        for (String k : List.of("help_header", "help_list", "help_info", "help_menu", "help_link", "help_setprice", "help_command", "help_stats", "help_limit",
             "help_pricing", "help_hologram_enable", "help_hologram_disable", "help_hologram_move", "help_hologram_movepos", "help_export",
             "help_import", "help_convert", "help_remove", "help_remove_coords", "help_reload", "help_signs_hint")) {
             say(src, CS + k);

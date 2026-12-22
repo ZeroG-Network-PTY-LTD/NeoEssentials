@@ -85,4 +85,72 @@ class StorageRulesTest {
         assertTrue(StorageRules.mayPlaceNextTo(true, true, false, false));
         assertTrue(StorageRules.mayPlaceNextTo(true, true, true, true), "the owner makes their own shop chest a double chest");
     }
+
+    // A sign on a hopper (task D)
+
+    @Test void aSignOnAHopperBesideAChestSaysWhichBlockStocksIt() {
+        Kind[] around = {NONE, NONE, CHEST, NONE, UNSUPPORTED, NONE};
+        boolean[] held = heldBy(4);
+        int picked = StorageRules.pick(around, held);
+        assertEquals(2, picked, "the chest beside the sign stocks it, as before");
+        assertEquals(4, StorageRules.passedOver(around, held, picked), "and the player hears that the hopper was passed over");
+    }
+
+    @Test void nothingIsPassedOverWhenTheHoldingBlockStocksIt() {
+        Kind[] around = {NONE, NONE, CHEST, NONE, STORAGE, NONE};
+        assertEquals(-1, StorageRules.passedOver(around, heldBy(4), StorageRules.pick(around, heldBy(4))));
+        assertEquals(-1, StorageRules.passedOver(new Kind[] {UNSUPPORTED, NONE, NONE, NONE, NONE, NONE}, heldBy(0), -1),
+            "a sign on a lone hopper is refused with storage_unsupported instead");
+        assertEquals(0, StorageRules.firstUnsupported(new Kind[] {UNSUPPORTED, NONE, NONE, NONE, NONE, NONE}));
+        assertEquals(-1, StorageRules.passedOver(new Kind[] {NONE, CHEST, NONE, NONE, NONE, NONE}, heldBy(0), 1),
+            "a sign on stone with a chest above: nothing that holds items was passed over");
+    }
+
+    // What automation may do (task B)
+
+    @Test void automationMayOnlyAddStockUnlessLinked() {
+        assertEquals(StorageRules.Access.STOCK_ONLY, StorageRules.access(true, false, true, false), "a stranger's hopper: in, never out");
+        assertEquals(StorageRules.Access.ALL, StorageRules.access(true, false, true, true), "the owner's linked hopper may pull out");
+        assertEquals(StorageRules.Access.ALL, StorageRules.access(true, true, true, false), "shop code");
+        assertEquals(StorageRules.Access.ALL, StorageRules.access(true, false, false, false), "not shop storage");
+        assertEquals(StorageRules.Access.ALL, StorageRules.access(false, false, true, false), "guard switched off in the config");
+    }
+
+    @Test void aLinkHoldsOnlyWhileTheSameBlockStandsThere() {
+        assertTrue(StorageRules.linkedNow(true, true, "minecraft:hopper", "minecraft:hopper"));
+        assertFalse(StorageRules.linkedNow(true, false, "minecraft:hopper", "minecraft:hopper"), "recorded but not linked");
+        assertFalse(StorageRules.linkedNow(true, true, "minecraft:hopper", "pipez:item_pipe"), "swapped by a command or machine");
+        assertFalse(StorageRules.linkedNow(false, true, "minecraft:hopper", "minecraft:hopper"));
+        assertFalse(StorageRules.linkedNow(true, true, null, "minecraft:hopper"));
+    }
+
+    @Test void onlyTheOwnerLinksBlocksTheyPlacedThere() {
+        assertEquals(StorageRules.LinkCheck.OK, StorageRules.mayLink(true, true, true, true, true));
+        assertEquals(StorageRules.LinkCheck.NOT_OWNER, StorageRules.mayLink(false, true, true, true, true));
+        assertEquals(StorageRules.LinkCheck.NOT_NEXT_TO, StorageRules.mayLink(true, false, true, true, true));
+        assertEquals(StorageRules.LinkCheck.NOTHING_TO_LINK, StorageRules.mayLink(true, true, false, false, false), "stone moves no items");
+        assertEquals(StorageRules.LinkCheck.NOT_PLACED_BY_OWNER, StorageRules.mayLink(true, true, true, false, false),
+            "placed by someone else, or before the shop, which can't be proven");
+        assertEquals(StorageRules.LinkCheck.CHANGED, StorageRules.mayLink(true, true, true, true, false));
+    }
+
+    @Test void onlyTheOwnersBlockEntitiesAreRecorded() {
+        assertTrue(StorageRules.recordPlacement(true, true));
+        assertFalse(StorageRules.recordPlacement(false, true), "a neighbour's hopper in a market row is never linkable");
+        assertFalse(StorageRules.recordPlacement(true, false), "stone");
+    }
+
+    // A storage tier upgrade (task C)
+
+    @Test void aShopSignKnockedOffWithoutABreakIsHeldBack() {
+        assertEquals(StorageRules.SignDrop.HOLD, StorageRules.signDrop(true, false), "the tier upgrade swapped the block under it");
+        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(true, true), "a player break went through the break rules");
+        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(false, false), "any other sign");
+    }
+
+    @Test void theSignGoesBackUpOnlyWhenItCanHangThere() {
+        assertEquals(StorageRules.AfterSwap.PUT_BACK, StorageRules.afterSwap(true, true), "the upgraded block is in place");
+        assertEquals(StorageRules.AfterSwap.GIVE_UP, StorageRules.afterSwap(true, false), "the support is really gone: drop it, end the shop");
+        assertEquals(StorageRules.AfterSwap.GIVE_UP, StorageRules.afterSwap(false, true), "something else took the spot: never overwrite it");
+    }
 }

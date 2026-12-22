@@ -208,6 +208,7 @@ public final class ShopLifecycle {
     public static void onPlayerQuit(UUID player) {
         CONFIRMATIONS.forget(player);
         SignEvents.forget(player);
+        ShopPrompts.forget(player);
     }
 
     // Settings from the shop section of items.json.

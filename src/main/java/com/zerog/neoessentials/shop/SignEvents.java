@@ -87,6 +87,16 @@ public final class SignEvents {
     }
 
     /**
+     * Last, once no other mod refused the block: records a block the owner placed against their
+     * shop's storage, so it can be linked, and forgets an older record of the spot. See {@link ShopLinks}.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onPlaced(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getLevel() instanceof ServerLevel level)) return;
+        ShopLinks.placed(player, level, event.getPos(), event.getPlacedBlock());
+    }
+
+    /**
      * Others may not place certain blocks right against a shop's storage block: another mod's block
      * with a block entity, or a chest that would join the shop's chest into a double chest. Some
      * mods reach a storage block from the block next to it without asking for its item handler,
@@ -168,7 +178,7 @@ public final class SignEvents {
             return;
         }
         SignText.Result result = SignText.parse(lines);
-        ShopBlocks.NextTo nextTo = admin ? new ShopBlocks.NextTo(Optional.empty(), Optional.empty()) : ShopBlocks.storageNextTo(level, pos);
+        ShopBlocks.NextTo nextTo = admin ? new ShopBlocks.NextTo(Optional.empty(), Optional.empty(), Optional.empty()) : ShopBlocks.storageNextTo(level, pos);
         Optional<BlockPos> chest = nextTo.storage();
         if (!result.ok()) {
             switch (result.problem()) {
@@ -227,6 +237,10 @@ public final class SignEvents {
             tell(player, SHOP + "created");
             announcePrices(player, shop);
         }
+        if (nextTo.passedOver().isPresent() && chest.isPresent()) {
+            tell(player, SHOP + "storage_passed_over", blockName(level.getBlockState(nextTo.passedOver().get()).getBlock()),
+                blockName(level.getBlockState(chest.get()).getBlock()), chest.get().getX(), chest.get().getY(), chest.get().getZ());
+        }
         player.sendSystemMessage(MessageUtil.component(SHOP + "hologram_prompt_text").copy()
             .append(MessageUtil.component(SHOP + "hologram_prompt_button").copy()
                 .withStyle(s -> s.withClickEvent(ClickEventCompat.create(ClickEvent.Action.RUN_COMMAND,
@@ -242,7 +256,7 @@ public final class SignEvents {
      * protection mods check both hands, while most things a click does (open a menu, run a
      * powertool, open a crate) happen only for the main hand.
      */
-    private static boolean mayOpen(ServerPlayer player, ServerLevel level, BlockPos storage, BlockPos sign) {
+    static boolean mayOpen(ServerPlayer player, ServerLevel level, BlockPos storage, BlockPos sign) {
         Direction face = Direction.getNearest(sign.getX() - storage.getX(), sign.getY() - storage.getY(), sign.getZ() - storage.getZ());
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(storage).relative(face, 0.5), face, storage, false);
         PlayerInteractEvent.RightClickBlock asked = CommonHooks.onRightClickBlock(player, InteractionHand.OFF_HAND, storage, hit);
@@ -285,12 +299,31 @@ public final class SignEvents {
             if (mainHand && clickAllowed(player)) use(player, shop.get(), true, "sign");
             return;
         }
+        if (linkClick(event, player, shops, level, mainHand)) return;
         // A shop's storage block opens only for its owner and for admins, with either hand.
         List<SignShop> users = ShopBlocks.shopsAtChest(shops, level, event.getPos());
         if (!users.isEmpty() && !mayManage(player, users)) {
             event.setCanceled(true);
             if (mainHand) tell(player, SHOP + "chest_protected");
         }
+    }
+
+    /**
+     * Sneak-right-click with both hands empty on a block with a block entity touching the storage
+     * of the player's own shop links or unlinks it ({@link ShopLinks#toggle}). Holding nothing
+     * keeps it apart from sneak-clicks that place a block or use a wrench. The block's own window
+     * does not open for that click.
+     */
+    private static boolean linkClick(PlayerInteractEvent.RightClickBlock event, ServerPlayer player, Shops shops, ServerLevel level, boolean mainHand) {
+        if (!player.isShiftKeyDown() || !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty()) return false;
+        BlockPos pos = event.getPos();
+        BlockState state = level.getBlockState(pos);
+        if (!state.hasBlockEntity() || state.getBlock() instanceof SignBlock) return false;
+        List<SignShop> around = ShopLinks.shopsTouching(shops, level, pos);
+        if (around.stream().noneMatch(s -> s.ownedBy(player.getUUID()))) return false;
+        event.setCanceled(true);
+        if (mainHand && clickAllowed(player)) ShopLinks.toggle(player, level, pos);
+        return true;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -307,7 +340,8 @@ public final class SignEvents {
 
     /**
      * A click on a shop's sign or hologram: right to buy, left to sell. The owner (or, for an admin
-     * shop, anyone who may make admin shops) instead sets the item, or sees the shop's details.
+     * shop, anyone who may make admin shops) instead sets the item. The owner's right-click opens
+     * the owner window ({@link OwnerMenu}); their left-click shows the shop's details in chat.
      */
     static void use(ServerPlayer player, SignShop shop, boolean right, String via) {
         boolean manager = shop.admin() ? PermissionAPI.hasPermission(player.getUUID(), CREATE_ADMIN) : shop.ownedBy(player.getUUID());
@@ -332,6 +366,10 @@ public final class SignEvents {
                 SignShop set = setItem(player, shop, player.getMainHandItem());
                 tell(player, SHOP + "item_updated", Items.name(set.item(), set.components()));
             }
+            return;
+        }
+        if (right && OwnerMenuRules.rightClickOpens(shop.ownedBy(player.getUUID()), shop.admin(), player.isShiftKeyDown(), shop.pending())) {
+            OwnerMenu.open(player, shop);
             return;
         }
         if (shop.ownedBy(player.getUUID())) {
@@ -396,7 +434,13 @@ public final class SignEvents {
         Shops shops = Shops.get();
         if (shops == null) return;
         List<SignShop> hit = affected(shops, level, event.getPos());
-        if (hit.isEmpty()) return;
+        if (hit.isEmpty()) {
+            if (ShopLinks.linkedToOthers(level, event.getPos(), event.getPlayer() instanceof ServerPlayer p ? p : null)) {
+                event.setCanceled(true);
+                if (event.getPlayer() instanceof ServerPlayer p) tell(p, SHOP + "link_protected");
+            }
+            return;
+        }
         if (!(event.getPlayer() instanceof ServerPlayer player) || !mayManage(player, hit)) {
             event.setCanceled(true);
             if (event.getPlayer() instanceof ServerPlayer player) tell(player, SHOP + "cannot_break_other");
@@ -410,18 +454,14 @@ public final class SignEvents {
         Shops shops = Shops.get();
         if (shops == null) return;
         Place broken = ShopBlocks.place(level, event.getPos());
+        ShopLinks.broken(level, event.getPos(), ShopLinks.who(player) + " broke it");
         List<BlockPos> halves = ShopBlocks.chestHalves(level, event.getPos());
         int removed = 0;
         for (SignShop shop : affected(shops, level, event.getPos())) {
             boolean chestOnly = !shop.sign().equals(broken) && !supports(level, event.getPos(), shop);
             if (chestOnly && halves.size() == 2) {
                 // The other half of the double chest stays, and the shop keeps trading from it.
-                if (shop.chest().equals(broken)) {
-                    SignShop moved = new SignShop(shop.sign(), shop.owner(), shop.ownerName(), shop.quantity(), shop.buy(), shop.sell(),
-                        shop.item(), shop.components(), ShopBlocks.place(level, halves.get(1)), shop.commands(), shop.hologram(),
-                        shop.sales(), shop.lowStockAt());
-                    shops.put(moved);
-                }
+                if (shop.chest().equals(broken)) shops.put(shop.withChest(ShopBlocks.place(level, halves.get(1))));
                 continue;
             }
             remove(shop, player.getGameProfile().getName() + " (" + player.getUUID() + ") broke it");

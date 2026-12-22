@@ -13,31 +13,42 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.wrapper.EmptyItemHandler;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Keeps automation away from the storage blocks of player sign shops: hoppers, hopper minecarts,
- * droppers and other mods' pipes. Without this, anyone could drain another player's shop with a
- * hopper under it, or stuff it with junk, past the shop's own protection.
+ * Keeps automation from draining the storage blocks of player sign shops: hoppers, hopper
+ * minecarts, droppers and other mods' pipes. Without this, anyone could empty another player's
+ * shop with a hopper under it.
  *
  * <p>Automation finds a block's items through NeoForge's item handler capability. For a shop's
- * storage block this hands out an item handler with no slots, so it finds nothing to take and no
- * room to put anything. It covers every block with a block entity: vanilla chests and barrels,
- * and other mods' storage. Players still open their own shop's storage normally, and trades get
- * past the guard ({@link #asShop}).
+ * storage block this hands out a stock-only view ({@link StockOnly}): items of the shop's own kind
+ * go in, nothing comes out, and nothing else goes in. Anyone's hopper may add stock that way (it
+ * only gives the owner items), but nobody can take items out or fill the storage with junk. It
+ * covers every block with a block entity: vanilla chests and barrels, and other mods' storage.
+ * Players still open their own shop's storage normally, and trades get past the guard
+ * ({@link #asShop}).
+ *
+ * <p>Blocks the owner placed against the storage and linked to the shop ({@link ShopLinks}) get
+ * the real item handler, from their own side only: the side the item handler is asked from tells
+ * the guard which neighbour is asking. A linked hopper under the shop may pull items out, for
+ * example to feed the owner's sorting system.
  *
  * <p>A vanilla hopper that finds no room through the item handler tries the vanilla container
  * next. {@code HopperContainerGuard} stops that for shop storage.
  *
  * <p>What a modded block does inside itself is out of reach: Sophisticated Storage's own hopper
  * and feeding upgrades, or its storage controller, reach the items without asking for a
- * capability. See docs/economy-rewrite.md.
+ * capability. A mod that asks for the item handler from a side it is not on (a remote or wireless
+ * link) is taken for the block on that side. See docs/economy-rewrite.md.
  *
  * <p>On by default; {@code shop.protectChestsFromAutomation} set to false in the config turns it
- * off, for owners who feed their shops with hoppers on purpose.
+ * off, for owners who want any automation to reach their shops.
  */
 public final class ShopChestGuard {
     /**
@@ -64,15 +75,26 @@ public final class ShopChestGuard {
         event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, blocks);
     }
 
-    /** No slots for a protected shop storage block; null otherwise, so the block's own handler answers. */
+    /**
+     * A stock-only view of a protected shop storage block; null otherwise, so the block's own
+     * handler answers: for any other block, for shop code, and for a linked neighbour's side.
+     */
     private static IItemHandler guard(Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, Direction side) {
-        return locked(level, pos, state) ? EmptyItemHandler.INSTANCE : null;
+        if (!(level instanceof ServerLevel server) || !ShopLifecycle.protectChests()) return null;
+        Shops shops = Shops.get();
+        if (shops == null || !isShopStorage(shops, server, pos, state)) return null;
+        boolean shopCode = SHOP_CODE.get();
+        boolean linked = !shopCode && ShopLinks.linkedSide(shops, server, pos, side);
+        if (StorageRules.access(true, shopCode, true, linked) == StorageRules.Access.ALL) return null;
+        IItemHandler real = asShop(() -> level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, blockEntity, side));
+        return real == null ? EmptyItemHandler.INSTANCE : new StockOnly(real, shops, server, pos);
     }
 
     /**
-     * Whether automation must be kept away from the block at {@code pos}: the guard is on, shop code
-     * is not the one asking, and the block (or the other half of its double chest) stocks a shop.
-     * Also asked by {@code HopperContainerGuard} before a hopper uses a vanilla container.
+     * Whether automation must be kept away from the vanilla container of the block at {@code pos}:
+     * the guard is on, shop code is not the one asking, and the block (or the other half of its
+     * double chest) stocks a shop. Asked by {@code HopperContainerGuard} before a hopper uses a
+     * vanilla container, which has no sides: linked blocks use the item handler instead.
      */
     public static boolean locked(Level level, BlockPos pos, BlockState state) {
         // Asked for every block entity many times a second: the cheap checks first, and which
@@ -124,5 +146,62 @@ public final class ShopChestGuard {
     /** {@link #changed} for every shop storage block, when the guard is switched on or off, or the shops start or stop. */
     static void changedAll(MinecraftServer server, Shops shops) {
         for (Place chest : shops.chests()) changed(server, chest);
+    }
+
+    /**
+     * What automation that is not linked sees of a shop's storage: the slots as they are (copies,
+     * so nothing can change them behind the shop's back), room for the shop's own item, and nothing
+     * to take. Pipes keep this object for a while; the shop's items are looked up again whenever
+     * the shops change, and {@link #changed} makes pipes ask again when links change.
+     */
+    static final class StockOnly implements IItemHandler {
+        private final IItemHandler real;
+        private final Shops shops;
+        private final ServerLevel level;
+        private final BlockPos pos;
+        private long seen = -1;
+        private List<ItemStack> wanted = List.of();
+
+        StockOnly(IItemHandler real, Shops shops, ServerLevel level, BlockPos pos) {
+            this.real = real;
+            this.shops = shops;
+            this.level = level;
+            this.pos = pos;
+        }
+
+        @Override public int getSlots() { return real.getSlots(); }
+        @Override public ItemStack getStackInSlot(int slot) { return real.getStackInSlot(slot).copy(); }
+        @Override public int getSlotLimit(int slot) { return real.getSlotLimit(slot); }
+        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) { return ItemStack.EMPTY; }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (stack.isEmpty() || !wanted(stack)) return stack;
+            return real.insertItem(slot, stack, simulate);
+        }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return wanted(stack) && real.isItemValid(slot, stack);
+        }
+
+        /** Whether a shop at this storage trades this item. */
+        private boolean wanted(ItemStack stack) {
+            if (Shops.get() != shops) return false;
+            long now = shops.version();
+            if (now != seen) {
+                List<ItemStack> items = new ArrayList<>();
+                if (level.isLoaded(pos)) {
+                    for (SignShop shop : ShopBlocks.shopsAtChest(shops, level, pos)) {
+                        ItemStack target = shop.pending() || shop.commandShop() ? ItemStack.EMPTY : Items.stack(shop);
+                        if (!target.isEmpty()) items.add(target);
+                    }
+                }
+                wanted = items;
+                seen = now;
+            }
+            for (ItemStack target : wanted) if (Items.matches(stack, target)) return true;
+            return false;
+        }
     }
 }

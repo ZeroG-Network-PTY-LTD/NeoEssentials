@@ -59,9 +59,11 @@ final class ShopBlocks {
 
     /**
      * What is next to a new sign: the storage block it would use, and otherwise the first block
-     * that holds items in a way a shop can't use, for the message.
+     * that holds items in a way a shop can't use, for the message. {@code passedOver} is the block
+     * holding the sign up when it can't stock a shop and another block was picked instead (a sign
+     * on a hopper with a chest beside it), so the player can be told.
      */
-    record NextTo(Optional<BlockPos> storage, Optional<BlockPos> unsupported) {}
+    record NextTo(Optional<BlockPos> storage, Optional<BlockPos> unsupported, Optional<BlockPos> passedOver) {}
 
     /**
      * The storage a new player shop sign uses: the block the sign hangs on or stands on, if it holds
@@ -78,9 +80,13 @@ final class ShopBlocks {
             holdsSign[i] = holders.contains(at);
         }
         int picked = StorageRules.pick(kinds, holdsSign);
-        if (picked >= 0) return new NextTo(Optional.of(sign.relative(AROUND[picked])), Optional.empty());
+        if (picked >= 0) {
+            int passed = StorageRules.passedOver(kinds, holdsSign, picked);
+            return new NextTo(Optional.of(sign.relative(AROUND[picked])), Optional.empty(),
+                passed < 0 ? Optional.empty() : Optional.of(sign.relative(AROUND[passed])));
+        }
         int odd = StorageRules.firstUnsupported(kinds);
-        return new NextTo(Optional.empty(), odd < 0 ? Optional.empty() : Optional.of(sign.relative(AROUND[odd])));
+        return new NextTo(Optional.empty(), odd < 0 ? Optional.empty() : Optional.of(sign.relative(AROUND[odd])), Optional.empty());
     }
 
     /**
