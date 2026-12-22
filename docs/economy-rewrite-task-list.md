@@ -456,8 +456,8 @@ Tick each box as you go. Write what went wrong under any item that fails, so it 
 
 ## Setting up the test server
 
-Your live server is never touched. Everything runs in
-`D:\ADrive_minecraft\Minecraft Mod Development\NeoEssentials-Rewrite\`.
+Your live server is never touched. Everything runs in the repo folder of this checkout,
+in its own `run/` folder.
 
 - Double-click in `testing\`: `start-server.bat` (wait for "Done"), then `start-bots.bat`
   (TestBuyer, TestSeller, TestFriend), then `start-client.bat` (you, as MrWhiteFlamesYT, op).
