@@ -22,6 +22,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,10 +48,15 @@ final class OwnerMenu extends AbstractContainerMenu {
     static final int SUMMARY = 0, INFO = 2, STORAGE = 4, HOLOGRAM = 6, REMOVE = 8;
     static final int BUY = 10, SELL = 12, QUANTITY = 14, ITEM = 16;
     static final int FIRST_NEIGHBOUR = 18;
-    /** How far the player may walk from the sign before the window closes. */
+    /**
+     * How far the player may walk before the window closes: from the sign, or from where they
+     * stood when it opened. A hologram can be moved well away from its sign, and a click on it
+     * opens this window too.
+     */
     private static final double REACH = 8;
 
     private final String key;
+    private final Vec3 openedAt;
     private final SimpleContainer display = new SimpleContainer(SLOTS);
     private List<ShopLinks.Candidate> shownNeighbours = List.of();
     private long removeAskedUntil;
@@ -68,6 +74,7 @@ final class OwnerMenu extends AbstractContainerMenu {
     private OwnerMenu(int id, Inventory inventory, String key) {
         super(MenuType.GENERIC_9x3, id);
         this.key = key;
+        this.openedAt = inventory.player.position();
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) addSlot(new Shown(display, col + row * 9, 8 + col * 18, 18 + row * 18));
         }
@@ -168,7 +175,8 @@ final class OwnerMenu extends AbstractContainerMenu {
         if (shop.isEmpty()) return false;
         if (!shop.get().sign().dimension().equals(player.level().dimension().location().toString())) return false;
         BlockPos sign = ShopBlocks.pos(shop.get().sign());
-        return player.distanceToSqr(sign.getX() + 0.5, sign.getY() + 0.5, sign.getZ() + 0.5) <= REACH * REACH;
+        return player.distanceToSqr(sign.getX() + 0.5, sign.getY() + 0.5, sign.getZ() + 0.5) <= REACH * REACH
+            || player.distanceToSqr(openedAt) <= REACH * REACH;
     }
 
     /** Draws the window from the shop as it is now. */

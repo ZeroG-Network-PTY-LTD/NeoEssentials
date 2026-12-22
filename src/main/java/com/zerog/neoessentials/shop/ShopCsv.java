@@ -125,6 +125,7 @@ public final class ShopCsv {
         if (t.isEmpty()) return null;
         BigDecimal value = new BigDecimal(t);
         if (value.signum() < 0) throw new IllegalArgumentException("price below zero");
+        if (!SignText.reasonable(value)) throw new IllegalArgumentException("price too large or too precise");
         return value;
     }
 

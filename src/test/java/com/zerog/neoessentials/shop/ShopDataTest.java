@@ -191,6 +191,18 @@ class ShopDataTest {
         assertTrue(c.confirmed(ALICE, "shop:16", 10_000 + Confirmations.WINDOW_MS + 2));
     }
 
+    @Test void aConfirmationHoldsOnlyForTheSameTerms() {
+        Confirmations c = new Confirmations();
+        String first = Confirmations.key("shop:10:minecraft:diamond:null", new java.math.BigDecimal("100"));
+        assertFalse(c.confirmed(ALICE, first, 1000));
+        String dearer = Confirmations.key("shop:10:minecraft:diamond:null", new java.math.BigDecimal("100000"));
+        assertFalse(c.confirmed(ALICE, dearer, 2000), "a price changed between the clicks asks again");
+        String dirt = Confirmations.key("shop:10:minecraft:dirt:null", new java.math.BigDecimal("100000"));
+        assertFalse(c.confirmed(ALICE, dirt, 3000), "an item changed between the clicks asks again");
+        assertTrue(c.confirmed(ALICE, dirt, 4000));
+        assertEquals(Confirmations.key("a", new java.math.BigDecimal("100")), Confirmations.key("a", new java.math.BigDecimal("100.00")));
+    }
+
     // Text records
 
     @Test void recordsAreOneLineEachInDailyFiles(@TempDir Path dir) throws IOException {

@@ -374,10 +374,12 @@ example a hopper under the shop that feeds your sorting system):
 
 Only blocks you placed after making the shop can be linked. A block someone else placed, or one
 that was there before the shop, is refused: break it and place it again. Breaking or replacing a
-linked block unlinks it, and other players can't break it. What a linked block does with the items
-is up to you: a linked hopper passes them on to whatever is under it, so keep the chain inside your
-own build. A mod that reaches a block from far away (a wireless link) is not told apart from the
-block on that side.
+linked block unlinks it. Other players can't break it, open it, or place a hopper, pipe or rail
+against it. What a linked block does with the items is up to you: a linked hopper passes them on to
+whatever is under it, so keep the chain inside your own build. A mod that reaches a block from far
+away (a wireless link) is not told apart from the block on that side, and linking a pipe of a
+network (AE2, Refined Storage, Mekanism, Pipez and the like) opens the shop to everything on that
+network.
 
 ### Admin shops
 
@@ -414,6 +416,8 @@ the item's data. Shift+right-click it with the right item.
   (or `/chestshop reload`).
 - Upgrading the storage block with a Sophisticated Storage tier upgrade keeps the shop: the sign
   falls off for a moment while the block is swapped and is put back up at once with its text.
+- A shop whose sign is removed some other way than a player breaking it (`/setblock`, a machine)
+  is ended, with a line in the records.
 - Other players can't place another mod's block with a block entity (a pipe, a storage controller)
   right against a shop's storage block, or a chest that would join a shop's chest into a double
   chest. Minecraft's own blocks, such as a neighbour's chest or barrel, are fine.

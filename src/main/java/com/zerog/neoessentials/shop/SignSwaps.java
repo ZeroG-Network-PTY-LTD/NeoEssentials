@@ -3,6 +3,7 @@ package com.zerog.neoessentials.shop;
 import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -16,7 +17,10 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Keeps a shop's sign when its storage block is swapped for another without anyone breaking it.
@@ -25,13 +29,19 @@ import java.util.List;
  * moving the contents itself. In between, a sign hanging on or standing on that block falls off
  * and drops as an item, with no break event, so the shop was left without its sign.
  *
- * <p>Now the drop of a shop sign that no player broke is held back, and at the end of the tick
- * the sign is put back with its text, if it has something to hang on again. If not (its support
- * really is gone, say a machine of another mod broke it), the sign drops after all and the shop is
- * removed, with a line in the shop records. The storage contents are never touched here: the mod
- * that swaps the block moves them. A player breaking the sign or its support goes through the
- * normal break rules first ({@link SignEvents#onBreakCheck}), so this never brings back a sign
- * that its owner broke.
+ * <p>Now, when a shop sign that no player broke falls off because the shop's own storage block
+ * holding it up was just taken away, its drop is held back, and at the end of the tick the sign is
+ * put back with its text, if it has something to hang on again. If not (the storage really is
+ * gone), the sign drops after all and the shop is removed, with a line in the shop records. The
+ * storage contents are never touched here: the mod that swaps the block moves them. A player
+ * breaking the sign or its support goes through the normal break rules first
+ * ({@link SignEvents#onBreakCheck}), so this never brings back a sign that its owner broke.
+ *
+ * <p>Any other shop sign removed with no player (an admin's {@code /setblock ... destroy}, a
+ * machine of another mod that breaks blocks with no fake player) drops as normal, and the shop
+ * ends at the end of the tick if no sign stands there. A sign can also vanish with no drop at all
+ * (a block swap that suppresses drops), so every 10 seconds the shops in loaded chunks are
+ * checked, and one whose sign was missing at two checks in a row is ended too.
  *
  * <p>Only the owner (and shop admins) can right-click a shop's storage block at all, so nobody
  * else can start a tier upgrade on it.
@@ -40,7 +50,14 @@ import java.util.List;
 public final class SignSwaps {
     private record Held(ServerLevel level, BlockPos pos, BlockState state, CompoundTag data, List<ItemEntity> drops, String shopKey) {}
 
+    private record Check(ServerLevel level, BlockPos pos, String shopKey) {}
+
+    private static final int SWEEP_TICKS = 200;
     private static final List<Held> held = new ArrayList<>();
+    private static final List<Check> checks = new ArrayList<>();
+    /** Shop keys whose sign was missing at the last sweep. */
+    private static final Set<String> missing = new HashSet<>();
+    private static int ticks;
 
     private SignSwaps() {}
 
@@ -50,20 +67,78 @@ public final class SignSwaps {
         Shops shops = Shops.get();
         if (shops == null || !(event.getState().getBlock() instanceof SignBlock)) return;
         Place place = ShopBlocks.place(level, event.getPos());
-        boolean shopSign = shops.sign(place).isPresent();
-        if (StorageRules.signDrop(shopSign, event.getBreaker() instanceof Player) != StorageRules.SignDrop.HOLD) return;
+        SignShop shop = shops.sign(place).orElse(null);
+        boolean heldUpByStorage = false;
+        boolean storageGone = false;
+        if (shop != null && shop.chest() != null && shop.chest().dimension().equals(place.dimension())) {
+            BlockPos chest = ShopBlocks.pos(shop.chest());
+            for (BlockPos support : ShopBlocks.holdsUp(event.getState(), event.getPos())) {
+                if (!pairedWith(support, chest)) continue;
+                heldUpByStorage = true;
+                storageGone |= level.getBlockState(support).isAir() || level.getBlockEntity(support) == null;
+            }
+        }
+        StorageRules.SignDrop what = StorageRules.signDrop(shop != null, event.getBreaker() instanceof Player, heldUpByStorage, storageGone);
+        if (what == StorageRules.SignDrop.DROP_AND_END) checks.add(new Check(level, event.getPos().immutable(), place.key()));
+        if (what != StorageRules.SignDrop.HOLD) return;
         BlockEntity be = event.getBlockEntity();
         CompoundTag data = be == null ? null : be.saveWithoutMetadata(level.registryAccess());
         held.add(new Held(level, event.getPos().immutable(), event.getState(), data, new ArrayList<>(event.getDrops()), place.key()));
         event.setCanceled(true);
     }
 
+    /**
+     * Whether {@code support} is the shop's storage block at {@code chest}, or the block next to it
+     * on the same level, where the other half of a double chest would be. That half may already be
+     * gone when this is asked, so its block can't tell.
+     */
+    static boolean pairedWith(BlockPos support, BlockPos chest) {
+        return support.equals(chest) || (support.getY() == chest.getY() && support.distManhattan(chest) == 1);
+    }
+
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post event) {
-        if (held.isEmpty()) return;
-        List<Held> now = new ArrayList<>(held);
-        held.clear();
-        for (Held h : now) putBack(h);
+        if (!held.isEmpty()) {
+            List<Held> now = new ArrayList<>(held);
+            held.clear();
+            for (Held h : now) putBack(h);
+        }
+        if (!checks.isEmpty()) {
+            List<Check> now = new ArrayList<>(checks);
+            checks.clear();
+            for (Check c : now) endIfSignless(c.level(), c.pos(), c.shopKey(), "its sign was removed without a player breaking it");
+        }
+        if (++ticks % SWEEP_TICKS == 0) sweep(event.getServer());
+    }
+
+    /** Ends the shops in loaded chunks whose sign was missing at this check and the one before. */
+    private static void sweep(MinecraftServer server) {
+        Shops shops = Shops.get();
+        if (shops == null || shops.signCount() == 0) {
+            missing.clear();
+            return;
+        }
+        Set<String> nowMissing = new HashSet<>();
+        for (SignShop shop : shops.signs()) {
+            Optional<ServerLevel> level = ShopBlocks.level(server, shop.sign().dimension());
+            BlockPos pos = ShopBlocks.pos(shop.sign());
+            if (level.isEmpty() || !level.get().isLoaded(pos)) continue;
+            boolean there = level.get().getBlockState(pos).getBlock() instanceof SignBlock;
+            if (there) continue;
+            if (StorageRules.endSignless(false, missing.contains(shop.key()))) {
+                SignEvents.remove(shop, "its sign is gone (found missing at two checks in a row)");
+            } else {
+                nowMissing.add(shop.key());
+            }
+        }
+        missing.clear();
+        missing.addAll(nowMissing);
+    }
+
+    private static void endIfSignless(ServerLevel level, BlockPos pos, String key, String why) {
+        Shops shops = Shops.get();
+        if (shops == null || level.getBlockState(pos).getBlock() instanceof SignBlock) return;
+        shops.sign(key).ifPresent(shop -> SignEvents.remove(shop, why));
     }
 
     private static void putBack(Held h) {

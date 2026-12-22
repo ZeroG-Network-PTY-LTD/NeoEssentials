@@ -117,11 +117,20 @@ class StorageRulesTest {
     }
 
     @Test void aLinkHoldsOnlyWhileTheSameBlockStandsThere() {
-        assertTrue(StorageRules.linkedNow(true, true, "minecraft:hopper", "minecraft:hopper"));
-        assertFalse(StorageRules.linkedNow(true, false, "minecraft:hopper", "minecraft:hopper"), "recorded but not linked");
-        assertFalse(StorageRules.linkedNow(true, true, "minecraft:hopper", "pipez:item_pipe"), "swapped by a command or machine");
-        assertFalse(StorageRules.linkedNow(false, true, "minecraft:hopper", "minecraft:hopper"));
-        assertFalse(StorageRules.linkedNow(true, true, null, "minecraft:hopper"));
+        assertTrue(StorageRules.linkedNow(true, true, "minecraft:hopper", "minecraft:hopper", true));
+        assertFalse(StorageRules.linkedNow(true, false, "minecraft:hopper", "minecraft:hopper", true), "recorded but not linked");
+        assertFalse(StorageRules.linkedNow(true, true, "minecraft:hopper", "pipez:item_pipe", true), "swapped by a command or machine");
+        assertFalse(StorageRules.linkedNow(false, true, "minecraft:hopper", "minecraft:hopper", true));
+        assertFalse(StorageRules.linkedNow(true, true, null, "minecraft:hopper", true));
+        assertFalse(StorageRules.linkedNow(true, true, "minecraft:hopper", "minecraft:hopper", false),
+            "the same kind of block put back by /setblock or a structure, with no break or placement: it has no mark");
+    }
+
+    @Test void othersMayNotBuildAgainstALinkedBlockWhatCouldDrainIt() {
+        assertFalse(StorageRules.mayPlaceNextToLinked(false, true, false), "a stranger's hopper under a linked hopper");
+        assertFalse(StorageRules.mayPlaceNextToLinked(false, false, true), "a rail, for a hopper minecart");
+        assertTrue(StorageRules.mayPlaceNextToLinked(false, false, false), "stone is fine");
+        assertTrue(StorageRules.mayPlaceNextToLinked(true, true, true), "the owner builds what they like");
     }
 
     @Test void onlyTheOwnerLinksBlocksTheyPlacedThere() {
@@ -143,9 +152,19 @@ class StorageRulesTest {
     // A storage tier upgrade (task C)
 
     @Test void aShopSignKnockedOffWithoutABreakIsHeldBack() {
-        assertEquals(StorageRules.SignDrop.HOLD, StorageRules.signDrop(true, false), "the tier upgrade swapped the block under it");
-        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(true, true), "a player break went through the break rules");
-        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(false, false), "any other sign");
+        assertEquals(StorageRules.SignDrop.HOLD, StorageRules.signDrop(true, false, true, true), "the tier upgrade swapped the block under it");
+        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(true, true, true, true), "a player break went through the break rules");
+        assertEquals(StorageRules.SignDrop.DROP, StorageRules.signDrop(false, false, true, true), "any other sign");
+        assertEquals(StorageRules.SignDrop.DROP_AND_END, StorageRules.signDrop(true, false, true, false),
+            "an admin's /setblock destroy on the sign: the storage still stands, so the sign goes and so does the shop");
+        assertEquals(StorageRules.SignDrop.DROP_AND_END, StorageRules.signDrop(true, false, false, true),
+            "the sign hangs on another block, not the storage");
+    }
+
+    @Test void aShopWithNoSignEndsOnlyAfterTwoChecks() {
+        assertFalse(StorageRules.endSignless(false, false), "first time missing: maybe a swap under way");
+        assertTrue(StorageRules.endSignless(false, true));
+        assertFalse(StorageRules.endSignless(true, true), "back again");
     }
 
     @Test void theSignGoesBackUpOnlyWhenItCanHangThere() {

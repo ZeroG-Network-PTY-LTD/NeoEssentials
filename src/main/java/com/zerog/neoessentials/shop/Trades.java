@@ -91,7 +91,7 @@ final class Trades {
         BigDecimal base = customerBuys ? shop.buy() : shop.sell();
         BigDecimal price = ShopLifecycle.pricing().price(base, customerBuys, quantity, stock, LocalTime.now().getHour());
         String itemName = target.getHoverName().getString();
-        if (customerBuys && !confirmed(player, key + ":" + quantity, price, quantity + "x " + itemName)) return;
+        if (customerBuys && !confirmed(player, key + ":" + quantity + ":" + shop.item() + ":" + shop.components(), price, quantity + "x " + itemName)) return;
         ShopApiEvents.Trade trade = ShopApiEvents.Trade.sign(player, shop, customerBuys, target.copyWithCount(quantity), quantity, price);
         if (!ShopApiEvents.allowed(trade)) return;
 
@@ -314,7 +314,7 @@ final class Trades {
 
     private static boolean confirmed(ServerPlayer player, String key, BigDecimal price, String label) {
         if (!Deal.needsConfirming(price, ShopLifecycle.confirmAbove())) return true;
-        if (ShopLifecycle.CONFIRMATIONS.confirmed(player.getUUID(), key, System.currentTimeMillis())) return true;
+        if (ShopLifecycle.CONFIRMATIONS.confirmed(player.getUUID(), Confirmations.key(key, price), System.currentTimeMillis())) return true;
         player.sendSystemMessage(MessageUtil.component(SHOP + "confirm_prompt", label, ShopMoney.format(price)));
         return false;
     }

@@ -94,6 +94,11 @@ class OwnerMenuRulesTest {
         assertEquals("bad_price", OwnerMenuRules.price(true, "lots", ten, five, false).problem());
         assertEquals("bad_price", OwnerMenuRules.price(true, "", ten, five, false).problem());
         assertEquals("bad_price", OwnerMenuRules.price(true, null, ten, five, false).problem());
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+            assertEquals("bad_price", OwnerMenuRules.price(true, "1E999999999", ten, five, false).problem(), "typed in chat by a normal client");
+            assertEquals("bad_price", OwnerMenuRules.price(false, "1e-9999", ten, five, false).problem());
+            assertEquals("bad_price", OwnerMenuRules.price(true, "1".repeat(200), ten, five, false).problem());
+        });
         assertEquals("need_a_price", OwnerMenuRules.price(true, "none", ten, null, false).problem(), "a shop keeps at least one price");
         assertEquals("command_buy_only", OwnerMenuRules.price(false, "5", ten, null, true).problem());
         OwnerMenuRules.Prices stop = OwnerMenuRules.price(false, "off", ten, five, false);

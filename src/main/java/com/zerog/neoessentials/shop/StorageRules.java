@@ -133,12 +133,24 @@ final class StorageRules {
     }
 
     /**
-     * Whether a recorded neighbour counts as linked now: the owner linked it and the block there is
-     * still the one that was placed. A block swapped in without a break (a command, a machine) is
-     * not trusted, even before anyone notices the swap.
+     * Whether a recorded neighbour counts as linked now: the owner linked it, the block there is
+     * still the one that was placed, and it still carries the mark written into its saved data
+     * when it was linked. A block swapped in without a break (a command, a structure, a machine)
+     * is not trusted, even before anyone notices the swap, and even if it is the same kind of block.
      */
-    static boolean linkedNow(boolean recorded, boolean linked, String recordedBlock, String blockThere) {
-        return recorded && linked && recordedBlock != null && recordedBlock.equals(blockThere);
+    static boolean linkedNow(boolean recorded, boolean linked, String recordedBlock, String blockThere, boolean marked) {
+        return recorded && linked && marked && recordedBlock != null && recordedBlock.equals(blockThere);
+    }
+
+    /**
+     * Whether a player may place a block against a block linked to a shop. Others may not place
+     * anything that could take items out of it: a block with a block entity (a hopper under a
+     * linked hopper would drain the shop through it) or a rail (for a hopper minecart).
+     *
+     * @param manages the player owns every shop the block is linked to, or may remove any shop
+     */
+    static boolean mayPlaceNextToLinked(boolean manages, boolean blockEntity, boolean rail) {
+        return manages || !(blockEntity || rail);
     }
 
     /** Why a block next to a shop's storage can or can't be linked. */
@@ -190,15 +202,39 @@ final class StorageRules {
         /** Not a shop sign, or a player is breaking it (the break rules already decided): drop as normal. */
         DROP,
         /**
-         * Keep the drop back and put the sign up again at the end of the tick. Its support block
-         * was swapped without a break: Sophisticated Storage's tier upgrade takes the storage block
-         * away and puts the new one in, and the sign falls off in between.
+         * Keep the drop back and put the sign up again at the end of the tick. The shop's own
+         * storage block holding the sign up was just taken away without a break: Sophisticated
+         * Storage's tier upgrade takes the storage block away and puts the new one in, and the
+         * sign falls off in between.
          */
-        HOLD
+        HOLD,
+        /**
+         * Drop as normal, and at the end of the tick end the shop if no sign stands there. An
+         * admin's {@code /setblock ... destroy}, or another mod's block breaker that runs with no
+         * player, removed the sign itself, or its support went away for good.
+         */
+        DROP_AND_END
     }
 
-    static SignDrop signDrop(boolean shopSign, boolean brokenByPlayer) {
-        return shopSign && !brokenByPlayer ? SignDrop.HOLD : SignDrop.DROP;
+    /**
+     * @param shopSign            the sign is a shop's sign
+     * @param brokenByPlayer      a player (or a mod's fake player) is breaking it
+     * @param heldUpByShopStorage the block holding the sign up is the shop's storage block, or the other half of its double chest
+     * @param storageGoneNow      that block is gone right now (air, or no block entity): it is being swapped
+     */
+    static SignDrop signDrop(boolean shopSign, boolean brokenByPlayer, boolean heldUpByShopStorage, boolean storageGoneNow) {
+        if (!shopSign || brokenByPlayer) return SignDrop.DROP;
+        return heldUpByShopStorage && storageGoneNow ? SignDrop.HOLD : SignDrop.DROP_AND_END;
+    }
+
+    /**
+     * Whether a shop whose sign is missing is ended by the regular check. A sign can vanish with
+     * no drop at all (a block swap that suppresses drops), so the shops are checked now and then.
+     * Only after the sign was missing at two checks in a row, so a swap that is still under way
+     * (or a chunk that is just loading) never ends a shop.
+     */
+    static boolean endSignless(boolean signThere, boolean missingLastCheck) {
+        return !signThere && missingLastCheck;
     }
 
     /** At the end of the tick, for a sign held back by {@link #signDrop}. */

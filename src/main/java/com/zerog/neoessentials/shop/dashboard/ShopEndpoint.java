@@ -14,6 +14,7 @@ import com.zerog.neoessentials.shop.ShopCsv;
 import com.zerog.neoessentials.shop.ShopDashboard;
 import com.zerog.neoessentials.shop.Shops;
 import com.zerog.neoessentials.shop.SignShop;
+import com.zerog.neoessentials.shop.SignText;
 import com.zerog.neoessentials.money.api.ServerHop;
 import com.zerog.neoessentials.webdashboard.util.DashboardActor;
 import net.minecraft.server.MinecraftServer;
@@ -296,6 +297,7 @@ public class ShopEndpoint implements HttpHandler {
         if (!json.isJsonPrimitive() || json.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException("not a number");
         BigDecimal value = new BigDecimal(json.getAsString().trim());
         if (value.signum() < 0) throw new IllegalArgumentException("negative");
+        if (!SignText.reasonable(value)) throw new IllegalArgumentException("too large or too precise");
         return value;
     }
 

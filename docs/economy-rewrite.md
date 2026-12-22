@@ -321,9 +321,13 @@ take a fresh copy.
   system. Linking again unlinks; shop admins (`neoessentials.shop.admin.remove`) may unlink.
   Blocks placed by anyone else, or placed before the shop existed (that can't be proven), can't be
   linked: the owner is told to break the block and place it again. Breaking or replacing a block
-  drops its record and link, and the record keeps the block id, so a block swapped in some other
-  way (a command, a machine) is not trusted. Others can't break a linked block. Records saved
-  before links existed load with none. Every placement, link and unlink is in
+  drops its record and link. The record keeps the block id, and linking writes a small mark into
+  the block's own saved data (`neoessentials_shop_link` in its NeoForge data), so a block swapped
+  in some other way (a command, a structure, a machine), even the same kind of block, is not
+  trusted. Others can't break a linked block, open its window, or place a block with a block
+  entity or a rail against it (a hopper under a linked hopper would drain the shop through it).
+  Explosions and block-breaking mobs leave linked blocks standing, as they do shop blocks.
+  Records saved before links existed load with none. Every placement, link and unlink is in
   `shops/records/changes`.
 - How the guard tells a linked block apart: NeoForge asks for a block's item handler from a side,
   and hoppers, droppers and pipes ask from the side they touch. The guard gives the real handler
@@ -331,7 +335,9 @@ take a fresh copy.
   not on (a wireless or remote link, an "interface" that reaches several blocks away) is taken for
   the block on that side; one that asks with no side gets the stock-only view. What a linked block
   does with the items is up to the owner: a linked hopper passes them on to whatever is under it,
-  so keep the chain inside your own build. A vanilla hopper that finds no room through the item
+  so keep the chain inside your own build; the link message says so. Linking a pipe of a network
+  (AE2 or Refined Storage storage buses, Mekanism or Pipez networks) opens the shop to everything
+  on that network, including anyone else who joins it. A vanilla hopper that finds no room through the item
   handler would try the vanilla container next; that path has no side and stays closed.
 - The owner window: the owner's right-click on their own shop sign (not sneaking) opens a chest
   window instead of printing the shop's details. It shows the item with quantity, prices, owner,
@@ -351,9 +357,14 @@ take a fresh copy.
   vanilla chest or barrel to a Sophisticated one) takes the storage block out and puts the new
   block in, moving the contents itself, with no break event. A sign hanging on or standing on that
   block fell off in between and dropped as an item, so the shop lost its sign; that was the break
-  the owner saw. Now the drop of a shop sign that no player broke is held back, and at the end of
-  the tick the sign is put back with its text. If it can't hang there any more (its support really
-  is gone), it drops after all and the shop is removed, with a line in the records. The shop's
+  the owner saw. Now, when a shop sign that no player broke falls because the shop's own storage
+  block holding it up was just taken away, its drop is held back, and at the end of the tick the
+  sign is put back with its text. If it can't hang there any more (the storage really is gone), it
+  drops after all and the shop is removed, with a line in the records. Any other shop sign removed
+  with no player (an admin's `/setblock ... destroy`, a block breaker of another mod with no fake
+  player) drops as normal and the shop ends at the end of the tick. A sign can also vanish with no
+  drop at all, so every 10 seconds the shops in loaded chunks are checked, and one whose sign was
+  missing at two checks in a row is removed with a line in the records. The shop's
   record still points at the same block, so nothing else changes. Only the owner and shop admins
   can right-click a shop's storage block, so nobody else can start an upgrade on it. Tested live
   with Sophisticated Storage 1.5.85 by swapping the blocks in one tick with commands (vanilla

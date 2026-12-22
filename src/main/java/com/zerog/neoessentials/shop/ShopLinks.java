@@ -9,6 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
@@ -28,13 +29,20 @@ import java.util.UUID;
  * block before the shop was made can't be proven, so such a block has to be placed again. A
  * recorded block is linked from the owner window, with {@code /chestshop link} while looking at
  * it, or by sneak-right-clicking it with both hands empty. Breaking or replacing it drops the
- * record and the link. The block id is kept with the record, so a block swapped in without a break
- * (by a command or a machine) is not trusted.
+ * record and the link. The block id is kept with the record, and linking also writes a small mark
+ * into the block's own saved data. A block swapped in without a break or placement (by a command,
+ * a structure or a machine) has neither, so it is not trusted, even if it is the same kind of
+ * block. Linked blocks are also kept from explosions and block-breaking mobs, like shop blocks.
+ *
+ * <p>Others may not open a linked block's window or place a block that moves items (or a rail,
+ * for a hopper minecart) against it, since either would let them take the shop's items from it.
  *
  * <p>Server thread only.
  */
 final class ShopLinks {
     private static final String SHOP = "commands.neoessentials.shop.";
+    /** In the linked block entity's NeoForge data: the place key of the block, written when it is linked. */
+    static final String MARK = "neoessentials_shop_link";
 
     private ShopLinks() {}
 
@@ -52,11 +60,61 @@ final class ShopLinks {
         Place place = ShopBlocks.place(level, at);
         if (shops.atNeighbour(place).isEmpty() || !level.isLoaded(at)) return false;
         String there = blockId(level.getBlockState(at));
+        boolean marked = marked(level, at, place);
         for (SignShop shop : ShopBlocks.shopsAtChest(shops, level, storage)) {
             Optional<SignShop.Neighbour> n = shop.neighbourAt(place);
-            if (n.isPresent() && StorageRules.linkedNow(true, n.get().linked(), n.get().block(), there)) return true;
+            if (n.isPresent() && StorageRules.linkedNow(true, n.get().linked(), n.get().block(), there, marked)) return true;
         }
         return false;
+    }
+
+    /**
+     * The shops the block at {@code pos} is linked to right now (same block, still marked). Empty
+     * for almost every block, after one map look-up.
+     */
+    static List<SignShop> linkedShops(Shops shops, ServerLevel level, BlockPos pos) {
+        Place place = ShopBlocks.place(level, pos);
+        List<SignShop> recorded = shops.atNeighbour(place);
+        if (recorded.isEmpty() || !level.isLoaded(pos)) return List.of();
+        String there = blockId(level.getBlockState(pos));
+        boolean marked = marked(level, pos, place);
+        List<SignShop> linked = new ArrayList<>();
+        for (SignShop shop : recorded) {
+            Optional<SignShop.Neighbour> n = shop.neighbourAt(place);
+            if (n.isPresent() && StorageRules.linkedNow(true, n.get().linked(), n.get().block(), there, marked)) linked.add(shop);
+        }
+        return linked;
+    }
+
+    /** Whether the block entity at {@code pos} carries the link mark for that very spot. */
+    static boolean marked(ServerLevel level, BlockPos pos, Place place) {
+        BlockEntity be = level.getBlockEntity(pos);
+        return be != null && place.key().equals(be.getPersistentData().getString(MARK));
+    }
+
+    private static void mark(ServerLevel level, BlockPos pos, Place place, boolean on) {
+        if (!level.isLoaded(pos)) return;
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) return;
+        if (on) be.getPersistentData().putString(MARK, place.key());
+        else be.getPersistentData().remove(MARK);
+        be.setChanged();
+    }
+
+    /**
+     * Drops the records at {@code pos} that say linked while the block there is no longer the
+     * linked one (replaced without a break or placement event). They grant nothing already; this
+     * keeps the owner window honest and makes the owner place the block again before linking.
+     */
+    static void pruneStale(Shops shops, ServerLevel level, BlockPos pos) {
+        Place place = ShopBlocks.place(level, pos);
+        List<SignShop> recorded = shops.atNeighbour(place);
+        if (recorded.isEmpty() || !level.isLoaded(pos)) return;
+        String there = blockId(level.getBlockState(pos));
+        boolean marked = marked(level, pos, place);
+        boolean stale = recorded.stream().anyMatch(s -> s.neighbourAt(place)
+            .map(n -> n.linked() && !StorageRules.linkedNow(true, true, n.block(), there, marked)).orElse(false));
+        if (stale) forget(shops, level, place, "the block there was replaced without being broken");
     }
 
     /** The player shops whose storage block (either half) touches {@code pos}, not counting a storage block itself. */
@@ -118,17 +176,19 @@ final class ShopLinks {
     static boolean linkedToOthers(ServerLevel level, BlockPos pos, ServerPlayer player) {
         Shops shops = Shops.get();
         if (shops == null) return false;
-        Place place = ShopBlocks.place(level, pos);
-        List<SignShop> recorded = shops.atNeighbour(place);
-        if (recorded.isEmpty()) return false;
-        if (player != null && PermissionAPI.hasPermission(player.getUUID(), SignEvents.ADMIN_REMOVE)) return false;
-        String there = blockId(level.getBlockState(pos));
-        for (SignShop shop : recorded) {
-            Optional<SignShop.Neighbour> n = shop.neighbourAt(place);
-            boolean linked = n.isPresent() && StorageRules.linkedNow(true, n.get().linked(), n.get().block(), there);
-            if (linked && (player == null || !shop.ownedBy(player.getUUID()))) return true;
-        }
-        return false;
+        List<SignShop> linked = linkedShops(shops, level, pos);
+        if (linked.isEmpty()) return false;
+        return !mayManage(player, linked);
+    }
+
+    /**
+     * Whether the player may use a linked block that stocks these shops: open it, break it, build
+     * against it. The owner of every one of them, or a shop admin. Null (no player) may not.
+     */
+    static boolean mayManage(ServerPlayer player, List<SignShop> shops) {
+        if (player == null) return false;
+        if (PermissionAPI.hasPermission(player.getUUID(), SignEvents.ADMIN_REMOVE)) return true;
+        return shops.stream().allMatch(s -> s.ownedBy(player.getUUID()));
     }
 
     /** How a block next to a shop's storage stands, for the owner window. */
@@ -151,11 +211,13 @@ final class ShopLinks {
                 seen.add(at);
                 BlockState state = level.getBlockState(at);
                 if (!state.hasBlockEntity() || state.getBlock() instanceof SignBlock) continue;
-                Optional<SignShop.Neighbour> n = shop.neighbourAt(ShopBlocks.place(level, at));
+                Place place = ShopBlocks.place(level, at);
+                Optional<SignShop.Neighbour> n = shop.neighbourAt(place);
                 State s;
                 if (n.isEmpty()) s = State.NOT_PLACED_BY_OWNER;
                 else if (!n.get().block().equals(blockId(state))) s = State.CHANGED;
-                else s = n.get().linked() ? State.LINKED : State.LINKABLE;
+                else if (!n.get().linked()) s = State.LINKABLE;
+                else s = marked(level, at, place) ? State.LINKED : State.CHANGED;
                 list.add(new Candidate(at, state, s));
             }
         }
@@ -170,6 +232,7 @@ final class ShopLinks {
     static boolean toggle(ServerPlayer player, ServerLevel level, BlockPos pos) {
         Shops shops = Shops.get();
         if (shops == null) return false;
+        pruneStale(shops, level, pos);
         List<SignShop> around = shopsTouching(shops, level, pos);
         if (around.isEmpty()) {
             tell(player, SHOP + "link_not_next_to");
@@ -216,6 +279,10 @@ final class ShopLinks {
         List<SignShop.Neighbour> list = new ArrayList<>();
         for (SignShop.Neighbour n : current.neighbours()) list.add(n.pos().equals(place) ? n.withLinked(linked) : n);
         shops.put(current.withNeighbours(list));
+        // Marks stay while any shop of this storage still links the block (a double chest with two shops).
+        boolean stillLinked = linked || shops.atNeighbour(place).stream()
+            .anyMatch(s -> s.neighbourAt(place).map(SignShop.Neighbour::linked).orElse(false));
+        mark(level, ShopBlocks.pos(place), place, stillLinked);
         ShopChestGuard.changed(level.getServer(), current.chest());
         ShopLifecycle.change(by + (linked ? " linked " : " unlinked ") + current.neighbourAt(place).map(SignShop.Neighbour::block).orElse("?")
             + " at " + place.key() + (linked ? " to " : " from ") + SignEvents.describe(current));

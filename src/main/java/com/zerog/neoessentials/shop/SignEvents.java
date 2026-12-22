@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
@@ -103,19 +104,32 @@ public final class SignEvents {
      * so the {@link ShopChestGuard} can't stop them. See {@link StorageRules#mayPlaceNextTo}.
      * Signs are left to {@link #register}, which tells a player when a block already stocks
      * someone else's shop.
+     *
+     * <p>Against a block linked to someone else's shop, others may not place a block that moves
+     * items or a rail ({@link StorageRules#mayPlaceNextToLinked}): a hopper under a linked hopper
+     * would otherwise drain the shop through it.
      */
     private static void guardNeighbours(BlockEvent.EntityPlaceEvent event, ServerPlayer player, ServerLevel level) {
         BlockState placed = event.getPlacedBlock();
-        if (!placed.hasBlockEntity()) return;
+        boolean rail = placed.getBlock() instanceof BaseRailBlock;
+        if (!placed.hasBlockEntity() && !rail) return;
         Shops shops = Shops.get();
         if (shops == null || shops.signCount() == 0) return;
         BlockPos pos = event.getPos();
         List<SignShop> next = new ArrayList<>();
+        List<SignShop> linked = new ArrayList<>();
         for (Direction d : Direction.values()) {
             BlockPos at = pos.relative(d);
-            if (level.isLoaded(at)) next.addAll(ShopBlocks.shopsAtChest(shops, level, at));
+            if (!level.isLoaded(at)) continue;
+            next.addAll(ShopBlocks.shopsAtChest(shops, level, at));
+            linked.addAll(ShopLinks.linkedShops(shops, level, at));
         }
-        if (next.isEmpty()) return;
+        if (!linked.isEmpty() && !StorageRules.mayPlaceNextToLinked(ShopLinks.mayManage(player, linked), placed.hasBlockEntity(), rail)) {
+            event.setCanceled(true);
+            tell(player, SHOP + "link_neighbour_protected");
+            return;
+        }
+        if (next.isEmpty() || !placed.hasBlockEntity()) return;
         BlockPos other = ShopBlocks.otherHalf(placed, pos);
         boolean joins = other != null && level.isLoaded(other) && level.getBlockState(other).is(placed.getBlock())
             && !ShopBlocks.shopsAtChest(shops, level, other).isEmpty();
@@ -305,6 +319,13 @@ public final class SignEvents {
         if (!users.isEmpty() && !mayManage(player, users)) {
             event.setCanceled(true);
             if (mainHand) tell(player, SHOP + "chest_protected");
+            return;
+        }
+        // So does a block linked to a shop: it may hold the shop's items on their way out.
+        List<SignShop> linked = ShopLinks.linkedShops(shops, level, event.getPos());
+        if (!linked.isEmpty() && !ShopLinks.mayManage(player, linked)) {
+            event.setCanceled(true);
+            if (mainHand) tell(player, SHOP + "link_open_protected");
         }
     }
 
@@ -470,13 +491,17 @@ public final class SignEvents {
         if (removed > 0) tell(player, SHOP + "removed");
     }
 
-    /** Explosions leave shop signs, their storage blocks and the blocks holding the signs up standing. */
+    /**
+     * Explosions leave shop signs, their storage blocks, the blocks holding the signs up and blocks
+     * linked to shops standing. A linked block blown away fires no break event, so its link would
+     * outlast it.
+     */
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Shops shops = Shops.get();
         if (shops == null || shops.signCount() == 0) return;
-        event.getAffectedBlocks().removeIf(pos -> !affected(shops, level, pos).isEmpty());
+        event.getAffectedBlocks().removeIf(pos -> !affected(shops, level, pos).isEmpty() || !ShopLinks.linkedShops(shops, level, pos).isEmpty());
     }
 
     /**
@@ -506,15 +531,17 @@ public final class SignEvents {
     }
 
     /**
-     * The wither, the ender dragon and other mobs that break blocks leave shop blocks standing, as
-     * explosions do. They fire no break event.
+     * The wither, the ender dragon and other mobs that break blocks leave shop blocks and linked
+     * blocks standing, as explosions do. They fire no break event.
      */
     @SubscribeEvent
     public static void onMobBreak(LivingDestroyBlockEvent event) {
         if (!(event.getEntity().level() instanceof ServerLevel level)) return;
         Shops shops = Shops.get();
         if (shops == null || shops.signCount() == 0) return;
-        if (!affected(shops, level, event.getPos()).isEmpty()) event.setCanceled(true);
+        if (!affected(shops, level, event.getPos()).isEmpty() || !ShopLinks.linkedShops(shops, level, event.getPos()).isEmpty()) {
+            event.setCanceled(true);
+        }
     }
 
     /** Removes a shop and its hologram. Server thread. */

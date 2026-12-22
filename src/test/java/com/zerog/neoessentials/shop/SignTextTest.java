@@ -45,6 +45,37 @@ class SignTextTest {
         assertNull(SignText.prices("B abc"));
     }
 
+    @Test void hugeOrOddAmountsAreRefusedQuickly() {
+        String twoHundredDigits = "9".repeat(200);
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+            assertNull(SignText.amount("1E999999999"), "no exponents: this one would take minutes to write out");
+            assertNull(SignText.amount("1E-999999999"));
+            assertNull(SignText.amount("1E-9999"));
+            assertNull(SignText.amount("1E5"));
+            assertNull(SignText.amount(twoHundredDigits));
+            assertNull(SignText.amount("+5"));
+            assertNull(SignText.amount("1.23456"), "at most 4 decimals");
+            assertNull(SignText.prices("B 1E999999999"));
+        });
+        assertEquals(new BigDecimal("999999999999"), SignText.amount("999999999999"));
+        assertEquals(new BigDecimal("999999999999000000"), SignText.amount("999999999999M"));
+        assertEquals(new BigDecimal("0.5"), SignText.amount(".5"));
+        assertEquals(new BigDecimal("1.2345"), SignText.amount("1.2345"));
+        assertEquals(new BigDecimal("5"), SignText.amount("5."));
+    }
+
+    @Test void reasonableChecksSizeWithoutWritingTheNumberOut() {
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+            assertFalse(SignText.reasonable(new BigDecimal("1E999999999")));
+            assertFalse(SignText.reasonable(new BigDecimal("1E-999999999")));
+            assertFalse(SignText.reasonable(new BigDecimal("9".repeat(200))));
+        });
+        assertTrue(SignText.reasonable(new BigDecimal("12.50")));
+        assertTrue(SignText.reasonable(new BigDecimal("1E+3")));
+        assertTrue(SignText.reasonable(BigDecimal.ZERO));
+        assertFalse(SignText.reasonable(null));
+    }
+
     @Test void refusesBadQuantities() {
         assertEquals(SignText.Problem.BAD_QUANTITY, parse("", "0", "B 1", "dirt").problem());
         assertEquals(SignText.Problem.BAD_QUANTITY, parse("", "3457", "B 1", "dirt").problem());

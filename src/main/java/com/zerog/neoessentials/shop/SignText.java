@@ -2,6 +2,7 @@ package com.zerog.neoessentials.shop;
 
 import java.math.BigDecimal;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Reads what a player wrote on a shop sign, and writes the sign back neatly. The four lines:
@@ -90,6 +91,13 @@ public final class SignText {
         return result;
     }
 
+    /**
+     * What an amount may look like before {@code K} or {@code M}: up to 12 whole digits and up to
+     * 4 decimals. No exponent and no sign, so text such as {@code 1E999999999} is refused before
+     * BigDecimal sees it (that one would take minutes to write out in full on the server thread).
+     */
+    private static final Pattern AMOUNT = Pattern.compile("(\\d{1,12}(\\.\\d{0,4})?|\\.\\d{1,4})");
+
     /** {@code 10}, {@code 2.5}, {@code 3K}, {@code 1M}, {@code FREE} or nothing (free). Null if unreadable or below zero. */
     static BigDecimal amount(String text) {
         if (text.isEmpty() || text.equals("FREE")) return BigDecimal.ZERO;
@@ -97,15 +105,20 @@ public final class SignText {
         if (text.endsWith("K")) factor = BigDecimal.valueOf(1_000);
         if (text.endsWith("M")) factor = BigDecimal.valueOf(1_000_000);
         if (factor.compareTo(BigDecimal.ONE) != 0) text = text.substring(0, text.length() - 1).trim();
-        try {
-            BigDecimal value = new BigDecimal(text).multiply(factor);
-            if (value.signum() < 0) return null;
-            // 10 stays 10 (not 1E+1), and 1.5K becomes 1500 (not 1500.0).
-            BigDecimal plain = value.stripTrailingZeros();
-            return plain.scale() < 0 ? plain.setScale(0) : plain;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        if (!AMOUNT.matcher(text).matches()) return null;
+        BigDecimal value = new BigDecimal(text).multiply(factor);
+        // 10 stays 10 (not 1E+1), and 1.5K becomes 1500 (not 1500.0).
+        BigDecimal plain = value.stripTrailingZeros();
+        return plain.scale() < 0 ? plain.setScale(0) : plain;
+    }
+
+    /**
+     * Whether an amount from somewhere other than a sign (CSV import, the dashboard) is of a size
+     * a price can have: at most 18 whole digits and 10 decimals. Checked without writing the
+     * number out, so a value such as {@code 1E-999999999} is refused cheaply.
+     */
+    public static boolean reasonable(BigDecimal value) {
+        return value != null && value.scale() <= 10 && value.precision() - value.scale() <= 18;
     }
 
     /** Typed item text as an id to look up: spaces become underscores, lower case. */
