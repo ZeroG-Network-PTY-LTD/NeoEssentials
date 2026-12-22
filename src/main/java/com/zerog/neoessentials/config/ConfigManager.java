@@ -8,7 +8,6 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -1212,7 +1211,7 @@ public class ConfigManager {
     /**
      * Whether {@link #isOpsBypassPermissionsEnabled()} and {@link #isVanillaOpFallbackEnabled()}
      * also apply to GRADED economy-modifier permission nodes — {@code
-     * neoessentials.economy.sellmultiplier.*}, {@code .taxexempt}, {@code .nopaycooldown},
+     * neoessentials.economy.sellmultiplier.*}, {@code .taxexempt},
      * {@code .maxbalance.*}, {@code .paylimit.*}, checked by {@code
      * com.zerog.neoessentials.money.PlayerRules}.
      * (permissions.opsBypassEconomyModifierPermissions)
@@ -1220,7 +1219,7 @@ public class ConfigManager {
      * <p>Those nodes represent opt-in bonuses meant to be granted explicitly, not admin
      * capabilities, so this defaults to {@code false}: an OP still bypasses ordinary command
      * permission checks, but doesn't silently get the highest sell multiplier / free tax
-     * exemption / no pay cooldown just for being OP.
+     * exemption just for being OP.
      */
     public boolean isOpsBypassEconomyModifierPermissionsEnabled() {
         JsonObject config = getConfig(MAIN_CONFIG);
@@ -3783,24 +3782,6 @@ public class ConfigManager {
             }
         }
         return 500;
-    }
-
-    /**
-     * Returns the max economy amount a single validated input can be: the main currency's
-     * maximumBalance in bank.json, since no amount can usefully exceed what a balance can hold.
-     */
-    public BigDecimal getMaxEconomyAmount() {
-        var economy = com.zerog.neoessentials.money.Economy.get();
-        return economy != null ? economy.settings().main().maximumBalance() : new BigDecimal("999999999.99");
-    }
-
-    /**
-     * Returns the minimum economy amount a validated input must be. Not
-     * separately configurable — 0.01 is the smallest unit two-decimal
-     * currency formatting can display.
-     */
-    public BigDecimal getMinEconomyAmount() {
-        return BigDecimal.valueOf(0.01);
     }
 
     /**

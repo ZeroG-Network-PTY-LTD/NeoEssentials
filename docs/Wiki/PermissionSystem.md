@@ -49,7 +49,7 @@
 | `vanillaOpFallback` | `true` | OPs (level 2+) are granted access as a **last resort after** all permission systems have been consulted, prevents lockouts when configs are corrupted or external mods crash |
 | `cachePermissions` | `true` | Cache permission lookups for performance |
 | `permissionCacheExpiryMinutes` | `30` in the shipped `config.json`, `5` if the key is missing | How long cached results are valid (minutes) |
-| `opsBypassEconomyModifierPermissions` | `false` | Whether the two OP-bypass settings above also apply to the graded economy nodes (`neoessentials.economy.sellmultiplier.*`, `.taxexempt`, `.nopaycooldown`, `.maxbalance.*`, `.paylimit.*`). Off means OPs keep normal command access but do not get these bonuses automatically. |
+| `opsBypassEconomyModifierPermissions` | `false` | Whether the two OP-bypass settings above also apply to the graded economy nodes (`neoessentials.economy.sellmultiplier.*`, `.taxexempt`, `.maxbalance.*`, `.paylimit.*`). Off means OPs keep normal command access but do not get these bonuses automatically. |
 | `wildcardsGrantEconomyModifierPermissions` | `false` | Whether a wildcard such as `neoessentials.*` can satisfy those same graded economy nodes. Off means they must be listed explicitly. |
 | `auditLogging` | `true` (shipped) | Log all permission grant and revoke actions |
 
