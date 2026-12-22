@@ -123,12 +123,7 @@ public final class ShopLifecycle {
             done.accept("The shops are not running");
             return;
         }
-        pricing = readPricing();
-        boolean protect = readProtectChests();
-        if (protect != protectChests) {
-            protectChests = protect;
-            ShopChestGuard.changedAll(server, shops);
-        }
+        reloadSettings(server);
         Thread reader = new Thread(() -> {
             for (int attempt = 0; attempt < 5; attempt++) {
                 shops.flush();
@@ -160,6 +155,26 @@ public final class ShopLifecycle {
         }, "NeoEssentials-Shop-Reload");
         reader.setDaemon(true);
         reader.start();
+    }
+
+    /**
+     * Reads the settings that are kept in memory again: {@code pricing} and
+     * {@code protectChestsFromAutomation}. The other shop settings are read from items.json each
+     * time they are used. For {@code /neoe reload} and {@code /chestshop reload}; server thread,
+     * after the config cache was cleared. The shops themselves are not read again.
+     *
+     * @return a line for the operator
+     */
+    public static synchronized String reloadSettings(MinecraftServer server) {
+        pricing = readPricing();
+        boolean protect = readProtectChests();
+        if (protect != protectChests) {
+            protectChests = protect;
+            Shops shops = Shops.get();
+            if (shops != null) ShopChestGuard.changedAll(server, shops);
+        }
+        return "Shop settings reloaded: price rules " + (pricing.enabled() ? pricing.ruleCount() : "off")
+            + ", storage protected from automation " + protectChests;
     }
 
     private static void reportUnreadable(Shops.Loaded loaded, ShopRecords r) {

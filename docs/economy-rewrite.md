@@ -307,8 +307,8 @@ import has already run there. To see the import again, take a fresh copy of the 
   and both halves of a double chest. The shop's own trades still reach the items. The old code let
   anyone drain a shop with a hopper. Owners who feed their shops with hoppers on purpose can set
   `shop.protectChestsFromAutomation` to `false` in the config (items.json, `shop` section). Run
-  `/neoe reload` first (it reads the file), then `/chestshop reload` (it applies the switch). Tested
-  live both ways on 2026-12-22.
+  `/neoe reload` (or `/chestshop reload`) to apply it. Tested live both ways on 2026-12-22, when it
+  still took both commands; since then `/neoe reload` alone applies it.
 - What the guard can't stop: anything a modded block does inside itself, or that reaches the items
   without asking for the item handler. For Sophisticated Storage that is its own upgrades (hopper,
   feeding, magnet, void, compacting and so on: only the owner can fit them, since only the owner can

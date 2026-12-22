@@ -318,15 +318,18 @@ public final class ChestShopCommand {
         Shops shops = running(src);
         if (shops == null) return 0;
         if (!src.hasPermission(3) && !has(src, "neoessentials.shop.admin.csv.export")) return fail(src, CS + "no_permission");
-        String csv = ShopCsv.export(shops.signs());
-        int count = shops.signCount();
+        // Every sign shop is written, command shops and shops still waiting for an item too.
+        java.util.Collection<SignShop> all = shops.signs();
+        String csv = ShopCsv.export(all);
+        int count = all.size();
         Path file = ShopLifecycle.csvPath();
+        String shown = ShopCsv.shown(file, Path.of(""));
         MinecraftServer server = src.getServer();
         background("NeoEssentials-Shop-Export", () -> {
             try {
                 if (file.getParent() != null) Files.createDirectories(file.getParent());
                 Files.writeString(file, csv, StandardCharsets.UTF_8);
-                server.execute(() -> src.sendSuccess(() -> MessageUtil.component(CS + "export_success", count, file.getFileName()), true));
+                server.execute(() -> src.sendSuccess(() -> MessageUtil.component(CS + "export_success", count, shown), true));
             } catch (Exception e) {
                 server.execute(() -> src.sendFailure(MessageUtil.component(CS + "export_failed", e.getMessage())));
             }
@@ -339,12 +342,13 @@ public final class ChestShopCommand {
         if (shops == null) return 0;
         if (!src.hasPermission(3) && !has(src, "neoessentials.shop.admin.csv.import")) return fail(src, CS + "no_permission");
         Path file = ShopLifecycle.csvPath();
+        String shown = ShopCsv.shown(file, Path.of(""));
         MinecraftServer server = src.getServer();
         background("NeoEssentials-Shop-Import", () -> {
             String csv;
             try {
                 if (!Files.exists(file)) {
-                    server.execute(() -> src.sendFailure(MessageUtil.component(CS + "import_file_not_found", file)));
+                    server.execute(() -> src.sendFailure(MessageUtil.component(CS + "import_file_not_found", shown)));
                     return;
                 }
                 csv = Files.readString(file, StandardCharsets.UTF_8);
@@ -354,7 +358,7 @@ public final class ChestShopCommand {
             }
             server.execute(() -> {
                 ShopCsv.Applied applied = applyCsv(csv, create, "/chestshop import by " + src.getTextName());
-                src.sendSuccess(() -> MessageUtil.component(CS + "import_success", applied.details()), true);
+                src.sendSuccess(() -> MessageUtil.component(CS + "import_success", applied.details(), shown), true);
             });
         });
         return 1;

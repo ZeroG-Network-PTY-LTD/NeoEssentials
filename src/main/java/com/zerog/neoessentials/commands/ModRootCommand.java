@@ -53,6 +53,7 @@ import java.util.List;
  *   <li>Translation/language files</li>
  *   <li>Permission system data</li>
  *   <li>ChatManager configuration</li>
+ *   <li>Kits, homes, warps, spawn, economy (bank.json), shop settings (items.json) and crates (crates.json)</li>
  * </ul>
  */
 public class ModRootCommand {
@@ -411,6 +412,43 @@ public class ModRootCommand {
                 NeoLog.error(LOGGER, LogCategory.COMMANDS, "✗ Failed to reload economy system: {}", e.getMessage(), e);
                 final String fMsg = e.getMessage();
                 source.sendFailure(MessageUtil.warning("commands.neoessentials.root.reload_error_economy", fMsg));
+            }
+
+            // Shop settings kept in memory (shop.pricing and shop.protectChestsFromAutomation in
+            // items.json). The other shop settings are read from the file each time. Before this,
+            // only /chestshop reload applied them.
+            totalCount++;
+            try {
+                String shopReload = com.zerog.neoessentials.shop.ShopLifecycle.reloadSettings(source.getServer());
+                NeoLog.info(LOGGER, LogCategory.COMMANDS, "✓ {}", shopReload);
+                successCount++;
+            } catch (Exception e) {
+                NeoLog.error(LOGGER, LogCategory.COMMANDS, "✗ Failed to reload shop settings: {}", e.getMessage(), e);
+                final String fMsg = e.getMessage();
+                source.sendFailure(MessageUtil.warning("commands.neoessentials.root.reload_error_shops", fMsg));
+            }
+
+            // Crates (crates.json). Before this, only /crate admin reload read it again.
+            totalCount++;
+            try {
+                com.zerog.neoessentials.crates.Crates crates = com.zerog.neoessentials.crates.Crates.get();
+                if (crates == null) {
+                    NeoLog.info(LOGGER, LogCategory.COMMANDS, "✓ Crates are off, nothing to reload: {}",
+                        com.zerog.neoessentials.crates.Crates.offReason());
+                } else {
+                    net.minecraft.server.level.ServerPlayer reloader = source.getPlayer();
+                    List<String> problems = crates.reload(reloader != null ? reloader.getUUID().toString() : source.getTextName());
+                    for (String problem : problems) {
+                        source.sendFailure(MessageUtil.error("commands.neoessentials.crate.left_out", problem));
+                    }
+                    NeoLog.info(LOGGER, LogCategory.COMMANDS, "✓ Crates reloaded: {} crates, {} left out",
+                        crates.crates().size(), problems.size());
+                }
+                successCount++;
+            } catch (Exception e) {
+                NeoLog.error(LOGGER, LogCategory.COMMANDS, "✗ Failed to reload crates: {}", e.getMessage(), e);
+                final String fMsg = e.getMessage();
+                source.sendFailure(MessageUtil.warning("commands.neoessentials.root.reload_error_crates", fMsg));
             }
 
             // Reload HologramScheduler's tick rates (hologram.pollIntervalTicks/animationInterval)

@@ -150,6 +150,19 @@ public final class Crates {
         return problems;
     }
 
+    /**
+     * Reads crates.json again and removes the holograms of crates that are gone. Used by
+     * {@code /crate admin reload} and {@code /neoe reload}. The caller clears the config cache first.
+     *
+     * @param by who asked, for the journal
+     * @return the crates that could not be read, and why
+     */
+    public List<String> reload(String by) {
+        List<String> problems = loadDefinitions();
+        removeOrphanHolograms(by);
+        return problems;
+    }
+
     public CrateDefinition crate(String id) { return id == null ? null : crates.get(CrateState.id(id)); }
 
     public Map<String, CrateDefinition> crates() {

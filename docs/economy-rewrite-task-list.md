@@ -2,7 +2,8 @@
 
 Branch `experimental/economy-rewrite`, as of 2026-12-20 (commit `a84368c78` and this file), plus the
 open items finished on branch `economy-open-items` the same evening (commits `c24d59d62`, `5754c9989`,
-`19dcfcbb1` and this file).
+`19dcfcbb1` and this file), branch `economy-modded-storage` (merged on 2026-12-22), and the fixes
+from your hand test of 2026-12-20.
 This replaces the old test checklist. The old file now only points here.
 
 The list has two parts:
@@ -43,6 +44,8 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
   are the first agent's runs of 2026-12-20 and 2026-12-21). `server-console-sophisticated-run.log`
   is the server log of the run with Sophisticated Storage, `server-console.log` the bot run without
   it, `build.log` the full build.
+- Your hand test of 2026-12-20, evening, with a few checks by the agents through bots:
+  `build/owner-check/hand-check-results.md` (not committed). Marked "your hand test" below.
 - Earlier test runs by you and the agents (2026-12-17 to 2026-12-20): the notes in the old
   checklist, kept below as "earlier run". Their records are in `run/neoessentials/bank/records/`.
 - Commits: `591b66f71` (safe imports), `1496a96bf` (money paths), `031f746e9` (API and dashboard),
@@ -52,6 +55,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 ## Build result
 
 - [x] `gradle compileJava test` passes. 416 tests: 0 failed, 0 errors, 0 skipped.
+      > On `experimental/economy-rewrite` after merging `economy-modded-storage` and the hand-test
+      > fixes, 2026-12-22: `gradlew build` BUILD SUCCESSFUL, 461 tests, 0 failed, 0 errors,
+      > 28 skipped (the MySQL tests, no test database set).
       > On branch `economy-modded-storage`, 2026-12-22: `gradlew build` BUILD SUCCESSFUL, 443 tests,
       > 0 failed, 0 errors, 28 skipped (the MySQL tests, no test database set).
       > Run on 2026-12-20 after the open items, with a throwaway database set: BUILD SUCCESSFUL,
@@ -82,8 +88,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Going above the maximum balance is refused, for any payment.
       > Live test 5: a shop buy that would push the owner over the maximum was refused as a whole;
       > `refused/2026-12-20.log` "why: above maximum (TestSeller)".
-- [ ] The balance-change line above the hotbar looks right to a player.
-      > Seen only as raw text in the bot log ("+$12.50 crate reward"). Needs eyes. See B1.
+- [x] The balance-change line above the hotbar looks right to a player.
+      > Your hand test: it works. Its on/off setting was missing from an old `bank.json`; old
+      > files now gain it at start (`19dcfcbb1`).
 
 ## A2. Admin money commands
 
@@ -103,12 +110,14 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Undo of money already spent is refused.
       > Earlier run: "insufficient funds (TestSeller)".
 - [x] `/bank undo` fires `PaymentAttemptEvent` with reason `neoessentials:reversal`, and a mod can stop it.
-      > `BeforeHooksTest`. Not seen in game with the example add-on, see B1.
+      > `BeforeHooksTest`. In game with the example add-on (your hand test): `/bank undo` logged
+      > `payment neoessentials:reversal undoes #73` and `#75`.
 - [x] Refunds undo the charge exactly, never twice, and no mod can stop them.
       > `BankRefundTest`, `RefundTest`; live test 5: command shop #19 `shop.command` $5.00, then
       > #20 `shop.refund` $5.00, player told "your money was paid back".
 - [x] Kit costs charge exact decimals; NaN, infinite and huge prices are refused.
-      > `FeesTest`. The kit commands themselves were not run in game, see B1.
+      > `FeesTest`. Your hand test: a kit cost of `2.50` took exactly $2.50, and `/createkit bad-name`
+      > with a cost of 5 was refused and charged nothing.
 - [ ] `/listkits` charges before it checks the page number.
       > Known leftover, not changed. Your decision, see B8.
 
@@ -218,7 +227,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] A sale is refused if a mod moved the items after `SellEvent.Pre`.
       > `SaleSettlementTest` (the check). Not run in game with a real listener.
 - [ ] `SellEvent.Pre` and `Post` in game.
-      > Wired in game code with no unit test. See B1.
+      > `Post` seen in game: a bot's `/sell hand` made the example add-on log `[example] sold 4x
+      > minecraft:amethyst_shard for 29.00, transaction #72` (agent). `Pre` with a real listener
+      > is still not run in game.
 
 ## A8. Sign shops and chest shops
 
@@ -231,13 +242,20 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Breaking your own sign removes the shop; the change log says so.
       > Earlier run.
 - [x] `/chestshop list`, `info`, `export`.
-      > Earlier run: 3 shops to `shop_prices.csv`.
-- [ ] `/chestshop import` reads the file back.
-      > Not run. See B1.
+      > Earlier run: 3 shops to `shop_prices.csv`. Your hand test wrote 2 shops while the world
+      > had 3. That was right: both exports ran at 20:22 and 20:24, and your amethyst shop at
+      > -1,154,7 was made again at 20:28 (the shop change log; it had been broken at 08:06). Every
+      > sign shop is exported, command shops and shops still waiting for an item too
+      > (`ShopDataTest`). The export and import messages now show the folder,
+      > `config/neoessentials/shop_prices.csv`, not only the file name.
+- [x] `/chestshop import` reads the file back.
+      > Your hand test: the sign showed the new price (change log `CSV import ... Updated=2`).
 - [x] Trade records name the bank transaction.
       > `records-after/shop-records/trades/2026-12-20.log`: "bank transaction #17".
-- [ ] Holograms show and update after trades.
-      > You checked them before the hologram fix in `d426fd61c`; no check since. See B1.
+- [x] Holograms show, and after a restart there is one per shop.
+      > Your hand test after `d426fd61c`: one hologram per shop after a restart; RCON count 4 text
+      > displays for 2 shops with 2 lines each. The label shows the owner, the item, the amount and
+      > the prices. It has no sales count, so a trade does not change it.
 
 ## A9. Hopper guard
 
@@ -246,6 +264,7 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Shops tell the guard which chests changed.
       > `ShopChestsTest`.
 - [x] Hopper minecart and dropper.
+      > Your hand test: both blocked, nothing moved.
       > Live test of 2026-12-22 (branch `economy-modded-storage`): a hopper minecart on rails under
       > a Sophisticated Storage barrel shop took nothing (barrel kept 10 diamonds, cart empty). A
       > powered dropper facing a Sophisticated chest shop kept its 3 gold; the chest kept only its
@@ -254,9 +273,11 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Same live test: with `false`, `/neoe reload` and `/chestshop reload`, all four shops
       > (Sophisticated chest, Sophisticated barrel, vanilla chest, vanilla double chest) drained
       > into the hoppers under them within 12 s. Set back to `true` the same way, freshly stocked
-      > shops kept their 10 diamonds and the feeding hoppers kept their 5 iron. Note: `/neoe reload`
-      > alone does not apply the switch; `/chestshop reload` does.
+      > shops kept their 10 diamonds and the feeding hoppers kept their 5 iron. Then `/neoe reload`
+      > alone did not apply the switch; it does now (hand-test fixes, `ReloadCoverageTest`).
+      > Your hand test: `false` drains, `true` stops again. `items.json` is left at `true`.
 - [x] Modded storage (any block that holds items).
+      > Your decision: shops must work on any block that stores items, with hopper protection.
       > Same live test with Sophisticated Storage 1.5.85 and Sophisticated Core 1.4.86. With the
       > guard on, after 15 s: Sophisticated chest, Sophisticated barrel, vanilla chest and both
       > halves of a vanilla double chest kept their 10 diamonds; hoppers under them were empty;
@@ -307,12 +328,13 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Earlier run.
 - [x] Expiry, full inventory and crash settling put items in the collection box.
       > `MarketTest` only.
-- [ ] Cancel with a full inventory, then collect from `/ah expired`.
-      > Not run in game. See B1.
+- [x] Cancel with a full inventory, then collect from `/ah expired`.
+      > Your hand test: the item went to the collection box and was taken once from `/ah expired`.
 - [x] The listing fee is refunded if listing fails, past any mod.
       > Code path uses the same refund as A3 (`RefundTest`). Not run in game.
-- [ ] `AuctionEvent.Cancelling` in game.
-      > Wired in game code with no unit test. See B1.
+- [x] `AuctionEvent.Cancelling` in game.
+      > Your hand test with the example add-on: `auction lot 6 is being taken back by
+      > MrWhiteFlamesYT`.
 
 ## A12. Crates
 
@@ -324,8 +346,10 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Live test 2: `"money": 12.50` paid twice (#2, #3), `reasons/crate/2026-12.log`, journal lines.
 - [x] Closing the screen early pays the money reward at once.
       > Live test 2: open and deliver in the same second.
-- [ ] Money that rounds to 0 tells the player.
-      > Not run. See B1.
+- [x] Money that rounds to 0 tells the player.
+      > Your hand test with a test crate `tinymoney` (`"money": 0.001`): you were told, and no crate
+      > record folder was made. It needed `/crate admin reload`, because `/neoe reload` did not read
+      > `crates.json` then. It does now.
 - [ ] Imported old key item. See A5 and B1.
 
 ## A13. Vault bridge and the old APIs
@@ -338,8 +362,10 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > `ServerHopTest`, `BeforeHooksTest`.
 - [x] Old `EconomyAPI`, `EconomyService` and old events still work.
       > `LegacyEventsTest`, `ApiEconomyTest`.
-- [ ] A real mod paying through Vault from its own thread.
-      > Not run; no such mod on the test server. Optional, see B1.
+- [x] A real mod paying through Vault from its own thread.
+      > The example add-on's `/examplevault MrWhiteFlamesYT 1` paid from its own thread
+      > `example-vault-thread`: deposit 1.00 and withdraw 0.50 both SUCCESS, records #77
+      > `vault.deposit` and #78 `vault.withdraw` (your hand test and the server log).
 
 ## A14. Developer API, events, registries, example add-on
 
@@ -353,8 +379,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > `build/owner-check/addon.bat`: EXIT-API 0, EXIT-ADDON 0 (commit `031f746e9`).
 - [x] The example add-on runs: finds the API, pays, blocks a marked payment.
       > Earlier run: #57 under `reasons/mod-neoessentials_example/`.
-- [ ] `AccountOpeningEvent` at a real first join.
-      > Unit tested only. See B1.
+- [x] `AccountOpeningEvent` at a real first join.
+      > A new bot joined: the example add-on logged `[example] opening an account ... 100.00` once
+      > (tx #71). A second join of TestNewcomer2 logged nothing (agent).
 - [ ] A shop economy from a real mod in a real trade.
       > Unit tested only. Optional, see B7.
 
@@ -397,8 +424,20 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > `build/live-test/run3-main-latest.log` and `run4-retest-latest.log`: 0 ERROR lines.
 - [x] `/neoe reload` applies `bank.json`; a broken file keeps the old settings and names the line.
       > Earlier run.
-- [ ] `"bank": false` removes `/bank` in game.
-      > Not run. See B1.
+- [x] `/neoe reload` also reads `crates.json` and the shop settings kept in memory.
+      > Your hand test found it did not: 18/18 systems, the crate list did not change. Fixed: it
+      > now reloads crates (as `/crate admin reload` does) and the shop `pricing` and
+      > `protectChestsFromAutomation` settings (as `/chestshop reload` does). The other shop
+      > settings and the kit costs were already read from the file each time. `ReloadCoverageTest`.
+      > Live on 2026-12-22 (agent, RCON): `/crate list` showed `vote, common, tinymoney`; with
+      > `tinymoney` taken out of `crates.json`, `/neoe reload` said 20/20 systems and `/crate list`
+      > showed `vote, common`. The log had "Shop settings reloaded: price rules off, storage
+      > protected from automation true" and "Crates reloaded: 2 crates, 0 left out". The same run's
+      > `/chestshop export` said "Exported 3 shop(s) to config/neoessentials/shop_prices.csv" with
+      > the amethyst shop in the file (your edited file was put back afterwards).
+- [x] `"bank": false` removes `/bank` in game.
+      > Your hand test: `/bank` unknown, `/eco give` works. `bank.json` gained its notices at
+      > start (log).
 - [ ] New keys exist only in `en_us.json`; other languages show English for them.
       > By design. Decide if you want them translated. See B8.
 
@@ -428,37 +467,58 @@ Your live server is never touched. Everything runs in
   - `python testing/bots/say.py TestBuyer "hit X Y Z"` (left-click a block)
   - `python testing/bots/say.py TestBuyer "click 10"` and `"close"` (menus)
 - What a bot sees: the BOTS window, or `testing/bots/logs/<name>.log`.
+- Bots join vanished, because `vanishOnJoin` is `true` in `run/config/neoessentials/moderation.json`.
+  They are not in `/list` and you can't see them. Type `/unvanish <name>` (or RCON `unvanish <name>`)
+  to make one visible.
 - Press F3 and look at a block to read its X Y Z.
 - Records: `run/neoessentials/bank/records/`. Server log: `run/logs/latest.log`.
 
 ## B1. In game
 
-- [ ] **Balance line above the hotbar.** Type `/pay TestBuyer 1`. You see a red line like
+- [x] **Balance line above the hotbar.** Type `/pay TestBuyer 1`. You see a red line like
       `-$1.00 payment · Balance $...` above the hotbar for a moment. Then
       `python testing/bots/say.py TestBuyer "/pay MrWhiteFlamesYT 1"`: a green `+$1.00` line. Easy to read?
+      > Your hand test: works.
 - [ ] **Old crate key item.** You need a key item made by the old 1.21.x build (an old player who
       still holds one, or give one with the old jar on a copy). Right-click a crate block of that
       type while holding it. One key is used, the reward arrives, and
       `run/neoessentials/crates/journal/` has an open and a deliver line.
-- [ ] **Crate money that is too small.** In `run/config/neoessentials/crates.json`, give a reward of
-      a test crate `"money": 0.001`. `/neoe reload`, `/crate key give MrWhiteFlamesYT <crate> 1`,
-      open it. You are told it was too small, and nothing new shows in
-      `run/neoessentials/bank/records/reasons/crate/`.
-- [ ] **`/chestshop import`.** `/chestshop export`, open `run/config/neoessentials/shop_prices.csv`
+- [x] **Crate money that is too small.** In `run/config/neoessentials/crates.json`, give a reward of
+      a test crate `"money": 0.001`. `/neoe reload` (or `/crate admin reload`),
+      `/crate key give MrWhiteFlamesYT <crate> 1`, open it. You are told it was too small, and
+      nothing new shows in `run/neoessentials/bank/records/reasons/crate/`.
+      > Your hand test: works, no crate record folder made. `/neoe reload` did not read
+      > `crates.json` then, only `/crate admin reload` did; fixed since. The test crate
+      > `tinymoney` is removed from `run/` again.
+- [x] **`/chestshop import`.** `/chestshop export`, open `run/config/neoessentials/shop_prices.csv`
       in Notepad, change one buy price, save, `/chestshop import`. The sign shows the new price.
-- [ ] **Holograms after the fix.** Trade at a shop with holograms on. The hologram updates, and
-      after a restart there is one hologram per shop, not a pile.
-- [x] **Hopper minecart and dropper.** Checked by the agents on 2026-12-22 (A9). Optional repeat:
+      > Your hand test: works. The export wrote 2 shops while 3 stood; that was right, the third
+      > was made after the export (see A8). The messages now name
+      > `config/neoessentials/shop_prices.csv`.
+- [x] **Holograms after the fix.** Turn on the hologram of a shop (`/chestshop hologram enable`).
+      It shows the owner, the item, the amount and the prices. It has no sales count, so a trade
+      does not change it. After a restart there is one hologram per shop, not a pile.
+      > Your hand test: one hologram per shop after a restart (RCON: 4 text displays, 2 shops with
+      > 2 lines each).
+- [x] **Hopper minecart and dropper.** Checked by the agents on 2026-12-22 (A9), and by you in your
+      hand test: both blocked, nothing moved. Optional repeat:
       put rails and a hopper minecart under a player shop chest with items, and a dropper facing
       into it (power it with a button). Nothing moves in or out.
 - [x] **Hopper switch.** Checked by the agents on 2026-12-22 (A9). Optional repeat: in
       `run/config/neoessentials/items.json`, in the `shop` section, set
-      `"protectChestsFromAutomation": false`. `/neoe reload`, then `/chestshop reload`. A hopper
-      under the shop chest now drains it. Set it back to `true` the same way and it stops.
+      `"protectChestsFromAutomation": false`. `/neoe reload`. A hopper under the shop chest now
+      drains it. Set it back to `true` the same way and it stops.
+      > Your hand test: `false` drains, `true` stops again (then still with `/chestshop reload`
+      > as well). `items.json` is left at `true`, the default.
 - [ ] **Modded chests, with Sophisticated Storage.** The guard was checked live by the agents
       (A9). What is left needs a real client: making the shop by hand, a trade, and the messages.
-      Do this once branch `economy-modded-storage` is merged into `experimental/economy-rewrite`;
-      the test server runs the code of the worktree it starts from. Sophisticated Storage 1.5.85 and Sophisticated Core 1.4.86 are in `run/mods` and
+      Branch `economy-modded-storage` is merged into `experimental/economy-rewrite` since
+      2026-12-22, so the test server in this folder runs it. Your first try, on 2026-12-20 before
+      the merge, was refused with "No chest found next to this sign. Place a chest first.": that
+      was the old code, which knew only vanilla chests. You also saw the sign editor close when you
+      pressed space. NeoEssentials never closes the sign screen (it reads the text only after your
+      client sends it), so tell us if that happens again and how.
+      Sophisticated Storage 1.5.85 and Sophisticated Core 1.4.86 are in `run/mods` and
       `run-clientOwner/mods` already (see the hand-check notes). Bots can't join with them, so use
       a second account or a friend for the buyer, or check what you can as the owner.
       1. In creative, place a Sophisticated Storage chest (`/give @s sophisticatedstorage:chest`).
@@ -486,27 +546,42 @@ Your live server is never touched. Everything runs in
          guard. See "Shops" in `docs/economy-rewrite.md`.
       Remove the two Sophisticated jars from `run/mods` and `run-clientOwner/mods` after this, so
       the bots can join again.
-- [ ] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
+- [x] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
       Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
       and take it. You get it once.
-- [ ] **Kit cost with decimals.** In `run/config/neoessentials/main.json`, set
+      > Your hand test: works.
+- [x] **Kit cost with decimals.** In `run/config/neoessentials/main.json`, set
       `kits.commandCosts.kit` to `2.50`. `/neoe reload`, claim a kit. Your balance drops by exactly
       $2.50 (`/bank statement MrWhiteFlamesYT`). With less than $2.50, the message says `$2.50`.
-- [ ] **`/createkit` with a bad name.** Set `kits.commandCosts.createkit` to `5`, then
+      > Your hand test: exactly 2.50.
+- [x] **`/createkit` with a bad name.** Set `kits.commandCosts.createkit` to `5`, then
       `/createkit bad-name`. It is refused and you are charged nothing.
-- [ ] **`"bank": false`.** In `run/config/neoessentials/commands.json`, next to `"pay": true`, add
+      > Your hand test: refused, no charge.
+- [x] **`"bank": false`.** In `run/config/neoessentials/commands.json`, next to `"pay": true`, add
       `"bank": false,` and restart. `/bank` is an unknown command, `/eco` still works. Remove the
       line again (a missing toggle counts as on).
-- [ ] **Example add-on events.** Put the example add-on jar in `run/mods/` (see the developer
-      guide) and restart. Then check `run/logs/latest.log` for each:
+      > Your hand test: `/bank` unknown, `/eco give` works.
+- [x] **Example add-on events.** Build a fresh add-on jar first and copy it into `run/mods/`,
+      over any older one. The jar that was in `run/mods/` on 2026-12-20 was an old build without
+      the newer events, so it logged nothing for them. To build: double-click
+      `build/owner-check/addon.bat` (or follow `examples/neoessentials-example-addon/README.md`),
+      then copy `examples/neoessentials-example-addon/build/libs/neoessentials_example-1.0.0.jar`.
+      Restart. Then check `run/logs/latest.log` for each:
       - `/bank undo <number>` of a `/pay`: `[example] payment neoessentials:reversal undoes #<number>`.
       - A bot that has never joined (add a new name to the bots and start them): `[example] opening an account for ...` once. A second join shows nothing.
       - `python testing/bots/say.py TestBuyer "/sell hand"` while it holds an item with a price:
         `[example] sold ...` with the items, price and transaction number.
       - List an item in `/ah` and take it back: `[example] auction lot <id> is being taken back`,
         and the item comes back.
-- [ ] **Vault from another thread (optional).** Only if you have a mod that pays through Vault from
+      > Your hand test and the agents, with a freshly built jar: `/bank undo` gave
+      > `payment neoessentials:reversal undoes #73` and `#75`; a new bot gave `opening an account
+      > ... 100.00` once (tx #71) and nothing at its second join; a bot's `/sell hand` gave `sold
+      > 4x minecraft:amethyst_shard for 29.00, transaction #72`; the take-back gave `auction lot 6
+      > is being taken back by MrWhiteFlamesYT`.
+- [x] **Vault from another thread (optional).** Only if you have a mod that pays through Vault from
       its own thread. Use it once; the payment shows in the records. Skip it otherwise.
+      > Your hand test with the example add-on: `/examplevault MrWhiteFlamesYT 1` gave deposit 1.00
+      > and withdraw 0.50 SUCCESS on `example-vault-thread`, records #77 and #78.
 - [ ] **Real-player feel.** Play for 10 minutes with a second account or a friend: pay, sell,
       buy at a shop, list and buy in `/ah`, open a crate. Do the messages, menus and amounts feel
       right? Write down anything odd.
@@ -635,6 +710,12 @@ The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in 
         each later refusal from about 3.1 s to about 50 ms. See `build/open-items/`.
       - A mistyped name in the dashboard or `/eco give` on an offline server opens an account for
         that name, as `/eco` always did.
+- [x] **Kit command costs.** Your decision (2026-12-20): `kits.commandCosts` (`kit`, `createkit`,
+      `delkit`, `listkits`) stay as they are: optional, 0 by default, for owners who build rank
+      or permission setups. `docs/Wiki/KitManagement.md` now says `/createkit` charges after its
+      checks.
+- [x] **Modded storage for shops.** Your decision: shops must work on any block that stores items,
+      with hopper protection. Built on `economy-modded-storage`, merged on 2026-12-22 (A9).
 - [ ] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?
 - [ ] **26.1.x and 26.2.x.** The rewrite is on 1.21.x only. Decide: port it after 1.21.x is merged
       and settled, one branch at a time with this list, or another plan.

@@ -398,8 +398,7 @@ public final class CrateCommands {
         Crates crates = crates(source);
         if (crates == null) return 0;
         ConfigManager.getInstance().clearCache();
-        List<String> problems = crates.loadDefinitions();
-        crates.removeOrphanHolograms(by(source));
+        List<String> problems = crates.reload(by(source));
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.crate.reloaded"), false);
         Consumer<String> tell = p -> source.sendFailure(MessageUtil.error("commands.neoessentials.crate.left_out", p));
         problems.forEach(tell);

@@ -153,8 +153,8 @@ internally, so this stays correct even if you move the hologram elsewhere with
 `/hologram moveto`/`movehere`. Customize it with any `/hologram` subcommand:
 `/hologram setline crate_common 2 &6Rare loot inside!`, plus scale, spin, background color,
 hover animation, or anything else `/hologram` supports. `removeblock` removes it again.
-`/crate admin reload` and `/crate admin delete` sweep away any hologram left over a block whose
-crate no longer exists.
+`/crate admin reload`, `/neoe reload` and `/crate admin delete` sweep away any hologram left over
+a block whose crate no longer exists.
 
 ---
 
@@ -176,7 +176,7 @@ crate no longer exists.
 | `/crate admin setkeyname <crate> <name>` | `neoessentials.crate.admin` | Set the key item's display name |
 | `/crate admin setanimation <crate> <type>` | `neoessentials.crate.admin` | `roulette`\|`sequential`\|`instant` |
 | `/crate admin setblock <crate>` / `removeblock` | `neoessentials.crate.admin` | Physical block placement (see above) |
-| `/crate admin reload` | `neoessentials.crate.admin` | Reload `crates.json` |
+| `/crate admin reload` | `neoessentials.crate.admin` | Reload `crates.json`. `/neoe reload` reloads it too. |
 
 ### Restricting specific crates to specific ranks
 

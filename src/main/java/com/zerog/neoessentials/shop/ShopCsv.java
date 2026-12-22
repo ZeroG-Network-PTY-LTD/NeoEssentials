@@ -2,6 +2,7 @@ package com.zerog.neoessentials.shop;
 
 import com.zerog.neoessentials.util.Place;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -47,6 +48,18 @@ public final class ShopCsv {
               .append(s.sales().count()).append('\n');
         }
         return sb.toString();
+    }
+
+    /**
+     * The CSV file as an owner finds it, for messages: relative to the server folder when it is
+     * inside it (for example {@code config/neoessentials/shop_prices.csv}), else the full path.
+     * Always with forward slashes.
+     */
+    static String shown(Path file, Path serverFolder) {
+        Path absolute = file.toAbsolutePath().normalize();
+        Path base = serverFolder.toAbsolutePath().normalize();
+        Path out = absolute.startsWith(base) ? base.relativize(absolute) : absolute;
+        return out.toString().replace('\\', '/');
     }
 
     public static Rows parse(String csv) {

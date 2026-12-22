@@ -90,6 +90,25 @@ class ShopDataTest {
         assertEquals(new ShopCsv.Row("minecraft:dirt", new BigDecimal("10"), new BigDecimal("5"), 1, "SIGN_ADMIN", "Admin Shop"), rows.rows().get(1));
     }
 
+    @Test void csvExportWritesEveryShopKind() {
+        SignShop command = new SignShop(new Place("minecraft:overworld", 5, 64, 5), null, SignShop.ADMIN_NAME, 1, new BigDecimal("500"),
+            null, null, null, null, new SignShop.CommandSale(List.of("say {player}"), false, null, "VIP"), SignShop.Hologram.OFF, Sales.NONE, 0);
+        SignShop waiting = playerShop().withItem(null, null);
+        String csv = ShopCsv.export(List.of(playerShop(), adminShop("minecraft:dirt", 1), command, waiting));
+        assertEquals(5, csv.split("\n").length, "the header and one row per shop, none left out");
+        assertTrue(csv.contains(",500,,1,SIGN_ADMIN,Admin Shop,5,64,5,0"), "a command shop has a row with no item");
+    }
+
+    @Test void csvMessagesShowTheFolder(@TempDir Path server) {
+        assertEquals("config/neoessentials/shop_prices.csv",
+            ShopCsv.shown(Path.of("config", "neoessentials", "shop_prices.csv"), Path.of("")));
+        assertEquals("config/neoessentials/shop_prices.csv",
+            ShopCsv.shown(server.resolve("config").resolve("neoessentials").resolve("shop_prices.csv"), server));
+        Path outside = server.resolveSibling("elsewhere").resolve("prices.csv");
+        assertEquals(outside.toAbsolutePath().normalize().toString().replace('\\', '/'), ShopCsv.shown(outside, server),
+            "a file outside the server folder shows its full path");
+    }
+
     @Test void csvReadsQuotesAndReportsBadRows() {
         ShopCsv.Rows rows = ShopCsv.parse("item_id,buy_price,sell_price,quantity\n"
             + "minecraft:stone,,2,1,SIGN_ADMIN,\"Shop, the best\"\n"

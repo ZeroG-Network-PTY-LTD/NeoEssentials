@@ -365,7 +365,7 @@ the item's data. Shift+right-click it with the right item.
   break before the shop is removed.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
   player shop's storage block. This covers vanilla and modded storage. To allow it, set
-  `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload` and `/chestshop reload`.
+  `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload` (or `/chestshop reload`).
 - Other players can't place another mod's block with a block entity (a pipe, a storage controller)
   right against a shop's storage block, or a chest that would join a shop's chest into a double
   chest. Minecraft's own blocks, such as a neighbour's chest or barrel, are fine.
