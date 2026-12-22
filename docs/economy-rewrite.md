@@ -258,16 +258,48 @@ import has already run there. To see the import again, take a fresh copy of the 
 
 - A player shop's owner name is always the real name of the player who placed it.
 - Time and bulk discounts apply to buys only, as the config describes. Prices are rounded once.
-- New protections: only the owner or `neoessentials.shop.admin.remove` can open a shop chest; a new
-  sign can't link to another player's shop chest; breaking the block a sign hangs on counts as
-  breaking the sign; explosions leave shop blocks standing; one half of a double chest keeps the
-  shop going.
+- A player shop can use any storage block next to its sign, not only a vanilla chest. That is any
+  block whose block entity offers an item handler (the way pipes and hoppers reach items) or is a
+  vanilla container: chests, trapped chests, barrels, shulker boxes, and other mods' chests and
+  barrels, such as Sophisticated Storage's. A vanilla chest next to the sign is still picked first,
+  then the first other storage block, looking below, above, north, south, east, west. The old code
+  took only vanilla chests. Old saved shops load unchanged.
+- Blocks that hold items but can't stock a shop are refused with their own message: hoppers (they
+  pass items on), dispensers and droppers (anyone can power them), furnaces, brewing stands and
+  crafters (they use items up), and blocks with no slots a shop can reach. A sign with no storage
+  block at all says "No storage block found next to this sign". This is a new key, `no_storage`,
+  so servers with their own language file get the new text too; `no_chest` is gone.
+- Every trade goes through one storage layer. It counts stock and room with dry runs first, money
+  moves next, then the items. If the storage hands over fewer items than its dry run promised, they
+  go back and the money is paid back, as before. Items a full storage can't take still drop next to
+  it and go in the trade log. Storage with oversized slots (storage upgrades) works: a slot can
+  give more than one stack.
+- New protections: only the owner or `neoessentials.shop.admin.remove` can open a shop's storage
+  block, with either hand; a new sign can't link to another player's shop storage; breaking the
+  block a sign hangs on counts as breaking the sign; explosions leave shop blocks standing; one half
+  of a double chest keeps the shop going. All of this works for any storage block.
+- Others can't place another mod's block that has a block entity (a pipe, a storage controller)
+  right against a shop's storage block, nor a chest that would join a shop's chest into a double
+  chest. Minecraft's own blocks, such as another player's chest, barrel or hopper in a market row,
+  may still go there. Owners and admins may place anything. Reason: in the live test a
+  Sophisticated Storage controller placed against a shop chest handed the chest's items to a hopper
+  under the controller, without asking for the chest's item handler.
 - Shops are removed only after other mods (land claims) had their chance to cancel the break.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
-  player shop's chest. This covers vanilla chests and other mods' chests built on the vanilla chest
-  block; a modded chest that is not built on it is not guarded. The old code let anyone drain a shop with a hopper. Owners who feed their
-  shops with hoppers on purpose can set `shop.protectChestsFromAutomation` to `false` in the config
-  (items.json, `shop` section). After `/neoe reload`, `/chestshop reload` applies it.
+  player shop's storage block. This covers every block with a block entity, vanilla and modded,
+  and both halves of a double chest. The shop's own trades still reach the items. The old code let
+  anyone drain a shop with a hopper. Owners who feed their shops with hoppers on purpose can set
+  `shop.protectChestsFromAutomation` to `false` in the config (items.json, `shop` section). Run
+  `/neoe reload` first (it reads the file), then `/chestshop reload` (it applies the switch). Tested
+  live both ways on 2026-12-22.
+- What the guard can't stop: anything a modded block does inside itself, or that reaches the items
+  without asking for the item handler. For Sophisticated Storage that is its own upgrades (hopper,
+  feeding, magnet, void, compacting and so on: only the owner can fit them, since only the owner can
+  open the block) and its storage controller and storage links. A controller connects to every
+  storage block touching a chain of storage, so an owner who puts their own barrel next to their
+  shop chest lets a controller placed against that barrel reach the shop chest too. The same goes
+  for other mods with networks that read block entities directly. Mods that pick up whole blocks
+  with their contents fire the normal break checks only if they use the break event.
 - Old admin shops that had a chest lose the chest link (admin shops have unlimited stock). The
   import report lists them.
 - NPC shop windows close when the player is more than 12 blocks away.
@@ -400,6 +432,9 @@ import has already run there. To see the import again, take a fresh copy of the 
 ### Languages
 
 New translation keys are only in `en_us.json`. Other languages show the English text for them.
+Some shop texts now say "storage block" instead of "chest" (`chest_protected`, `chest_taken`,
+`sell_fail_space`, `no_linked_chest`, `info_chest`). A server with its own copy of a language file
+in `neoessentials/languages` keeps its old wording for those until the owner updates the copy.
 
 ## Not tested
 
@@ -423,6 +458,10 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
   real client.
+- A trade at a shop on a modded storage block. Test bots can't join with Sophisticated Storage
+  installed, so the hopper guard, the switch, the open and explosion protections and the sign
+  messages were tested live, and trades on modded storage are unit tested only (task list, B1).
+  Sophisticated Storage double chests could not be made with commands and are not tested.
 - The economy API events in a running game: they are unit tested on a separate event bus, not with
   real players, shops, lots or crates. Only the payment events have run in game (task list,
   Part A14). The new hooks (`AccountOpeningEvent`, the `/bank undo` check, `AuctionEvent.Cancelling`,

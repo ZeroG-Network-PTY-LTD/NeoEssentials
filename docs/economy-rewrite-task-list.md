@@ -37,6 +37,12 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
     `live-results-2.txt`: the unconfirmed `/sell`, and a lost answer that the bank found saved.
   - `proxy-log.txt`, `server-latest.log`, `admin-notices-2026-12.log`, `build-mysql.log`.
   - `item3-settings-live.txt`: an old `bank.json` gaining its missing setting at start.
+- Modded storage for shops, 2026-12-22, branch `economy-modded-storage`: `build/storage-test/` in
+  the `NeoEssentials-Rewrite-storage` worktree (not committed). `rcon-transcript.txt` has every
+  command and answer (the session of 2026-12-22 starts at "SESSION 2026-12-22"; the lines before
+  are the first agent's runs of 2026-12-20 and 2026-12-21). `server-console-sophisticated-run.log`
+  is the server log of the run with Sophisticated Storage, `server-console.log` the bot run without
+  it, `build.log` the full build.
 - Earlier test runs by you and the agents (2026-12-17 to 2026-12-20): the notes in the old
   checklist, kept below as "earlier run". Their records are in `run/neoessentials/bank/records/`.
 - Commits: `591b66f71` (safe imports), `1496a96bf` (money paths), `031f746e9` (API and dashboard),
@@ -46,6 +52,8 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 ## Build result
 
 - [x] `gradle compileJava test` passes. 416 tests: 0 failed, 0 errors, 0 skipped.
+      > On branch `economy-modded-storage`, 2026-12-22: `gradlew build` BUILD SUCCESSFUL, 443 tests,
+      > 0 failed, 0 errors, 28 skipped (the MySQL tests, no test database set).
       > Run on 2026-12-20 after the open items, with a throwaway database set: BUILD SUCCESSFUL,
       > EXIT 0 (`build/open-items/build-mysql.log`). The 29 MySQL tests (`MySqlLedgerTest` 9,
       > `MySqlLotStoreTest` 6, `MySqlDataStoreTest` 14) ran and passed. New: `BankOutageTest` 7,
@@ -237,12 +245,32 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Live test 4: 1728 shards stayed, side hopper kept its 5 dirt. Control chest drained in 6 s.
 - [x] Shops tell the guard which chests changed.
       > `ShopChestsTest`.
-- [ ] Hopper minecart and dropper.
-      > Not run. See B1.
-- [ ] `protectChestsFromAutomation: false` lets hoppers work again.
-      > Not run. See B1.
-- [ ] Modded chests built on the vanilla chest.
-      > Not run. See B1 (only if you use a chest mod).
+- [x] Hopper minecart and dropper.
+      > Live test of 2026-12-22 (branch `economy-modded-storage`): a hopper minecart on rails under
+      > a Sophisticated Storage barrel shop took nothing (barrel kept 10 diamonds, cart empty). A
+      > powered dropper facing a Sophisticated chest shop kept its 3 gold; the chest kept only its
+      > 10 diamonds. Evidence: `build/storage-test/rcon-transcript.txt` in that worktree.
+- [x] `protectChestsFromAutomation: false` lets hoppers work again.
+      > Same live test: with `false`, `/neoe reload` and `/chestshop reload`, all four shops
+      > (Sophisticated chest, Sophisticated barrel, vanilla chest, vanilla double chest) drained
+      > into the hoppers under them within 12 s. Set back to `true` the same way, freshly stocked
+      > shops kept their 10 diamonds and the feeding hoppers kept their 5 iron. Note: `/neoe reload`
+      > alone does not apply the switch; `/chestshop reload` does.
+- [x] Modded storage (any block that holds items).
+      > Same live test with Sophisticated Storage 1.5.85 and Sophisticated Core 1.4.86. With the
+      > guard on, after 15 s: Sophisticated chest, Sophisticated barrel, vanilla chest and both
+      > halves of a vanilla double chest kept their 10 diamonds; hoppers under them were empty;
+      > feeding hoppers kept their 5 iron. Control blocks with no shop (a Sophisticated chest and a
+      > vanilla chest) drained fully. TNT next to the Sophisticated chest and barrel shops left the
+      > blocks and their signs standing; the control Sophisticated chest was blown up.
+      > Then, without Sophisticated Storage (bots can't join with it), a bot bought 2 diamonds
+      > ($105 to $85, owner +$20) and sold 1 ($85 to $90, owner -$5) at the guarded vanilla double
+      > chest shop; the chest went 20 to 18 to 19 and the hoppers beside it did not change. The bot
+      > right-clicking either half of that double chest got "This chest stocks someone else's shop."
+      > Unit tests: `StorageMovesTest` (16: item handler and vanilla container slots, partial fits,
+      > oversized slots, a storage that gives less than it promised), `StorageRulesTest` (9: which
+      > neighbour is picked, the guard decision, the neighbour rule), `ShopChestsTest` (guard
+      > look-up). A trade at a shop on a modded storage block is unit tested only. See B1.
 
 ## A10. NPC shops and shop command items
 
@@ -404,14 +432,44 @@ Your live server is never touched. Everything runs in
       in Notepad, change one buy price, save, `/chestshop import`. The sign shows the new price.
 - [ ] **Holograms after the fix.** Trade at a shop with holograms on. The hologram updates, and
       after a restart there is one hologram per shop, not a pile.
-- [ ] **Hopper minecart and dropper.** Put rails and a hopper minecart under a player shop chest
-      with items, and a dropper facing into it (power it with a button). Nothing moves in or out.
-- [ ] **Hopper switch.** In `run/config/neoessentials/items.json`, in the `shop` section, add
+- [x] **Hopper minecart and dropper.** Checked by the agents on 2026-12-22 (A9). Optional repeat:
+      put rails and a hopper minecart under a player shop chest with items, and a dropper facing
+      into it (power it with a button). Nothing moves in or out.
+- [x] **Hopper switch.** Checked by the agents on 2026-12-22 (A9). Optional repeat: in
+      `run/config/neoessentials/items.json`, in the `shop` section, set
       `"protectChestsFromAutomation": false`. `/neoe reload`, then `/chestshop reload`. A hopper
       under the shop chest now drains it. Set it back to `true` the same way and it stops.
-- [ ] **Modded chests (only if you use a chest mod).** Make a shop on that mod's chest and put a
-      hopper under it. A chest built on the vanilla chest block is guarded. One that is not is
-      not guarded; that is expected.
+- [ ] **Modded chests, with Sophisticated Storage.** The guard was checked live by the agents
+      (A9). What is left needs a real client: making the shop by hand, a trade, and the messages.
+      Do this once branch `economy-modded-storage` is merged into `experimental/economy-rewrite`;
+      the test server runs the code of the worktree it starts from. Sophisticated Storage 1.5.85 and Sophisticated Core 1.4.86 are in `run/mods` and
+      `run-clientOwner/mods` already (see the hand-check notes). Bots can't join with them, so use
+      a second account or a friend for the buyer, or check what you can as the owner.
+      1. In creative, place a Sophisticated Storage chest (`/give @s sophisticatedstorage:chest`).
+         Put 10 diamonds in it.
+      2. Place an oak sign on top of it and write: line 1 empty, line 2 `1`, line 3 `B 10:S 5`,
+         line 4 `diamond`. You see "Shop created". (Before this branch you saw "No chest found".)
+      3. Do the same with a Sophisticated Storage barrel (`sophisticatedstorage:barrel`).
+      4. Put a sign on top of a hopper and fill it in the same way. You see "The Hopper next to this
+         sign can't stock a shop: ...". A sign with no storage block next to it says "No storage
+         block found next to this sign. ...".
+      5. Put a hopper under each shop and a hopper with some iron feeding into each from the side.
+         Wait 10 seconds. The shops keep their diamonds, the side hoppers keep their iron.
+      6. With a second account (or a friend) as the buyer: right-click the sign twice to buy one
+         diamond. The buyer pays $10, you get $10, the chest has 9 diamonds. Left-click with a
+         diamond in hand to sell one back: the buyer gets $5, the chest has 10 again.
+      7. As the buyer, right-click the Sophisticated chest: it does not open, and the buyer is told
+         it stocks someone else's shop. As the buyer, try to place a Sophisticated Storage
+         controller against your shop chest: it is refused with "You can't place that against the
+         storage block of someone else's shop."
+      8. Optional: place two Sophisticated chests side by side to make a double chest, put a shop
+         sign on one half and a hopper under the other half. Nothing drains. (The agents could not
+         make a Sophisticated double chest with commands, so this is untested.)
+      9. Known limit, no need to test: a Sophisticated hopper or feeding upgrade inside your own
+         shop chest, or a controller connected through your own storage, moves items without the
+         guard. See "Shops" in `docs/economy-rewrite.md`.
+      Remove the two Sophisticated jars from `run/mods` and `run-clientOwner/mods` after this, so
+      the bots can join again.
 - [ ] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
       Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
       and take it. You get it once.

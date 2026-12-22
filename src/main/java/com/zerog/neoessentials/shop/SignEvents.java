@@ -231,10 +231,19 @@ public final class SignEvents {
      */
     private static void noStorage(ServerPlayer player, ServerLevel level, ShopBlocks.NextTo nextTo) {
         if (nextTo.unsupported().isPresent()) {
-            tell(player, SHOP + "storage_unsupported", level.getBlockState(nextTo.unsupported().get()).getBlock().getName().getString());
+            tell(player, SHOP + "storage_unsupported", blockName(level.getBlockState(nextTo.unsupported().get()).getBlock()));
         } else {
             tell(player, SHOP + "no_storage");
         }
+    }
+
+    /**
+     * A block's name for a message. The server may not have a mod's language file, and then the
+     * name comes back as its translation key; the block's id reads better than that.
+     */
+    private static String blockName(net.minecraft.world.level.block.Block block) {
+        String name = block.getName().getString();
+        return name.equals(block.getDescriptionId()) ? BuiltInRegistries.BLOCK.getKey(block).toString() : name;
     }
 
     // Using shops
