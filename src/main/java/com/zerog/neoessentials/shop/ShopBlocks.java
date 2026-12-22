@@ -7,7 +7,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,19 +64,39 @@ final class ShopBlocks {
     record NextTo(Optional<BlockPos> storage, Optional<BlockPos> unsupported) {}
 
     /**
-     * The storage a new player shop sign uses: a vanilla chest first, otherwise any other block that
-     * holds items, each looked for below, above, then north, south, east, west.
+     * The storage a new player shop sign uses: the block the sign hangs on or stands on, if it holds
+     * items, otherwise a vanilla chest first, then any other block that holds items, each looked for
+     * below, above, then north, south, east, west. See {@link StorageRules#pick}.
      */
     static NextTo storageNextTo(ServerLevel level, BlockPos sign) {
         StorageRules.Kind[] kinds = new StorageRules.Kind[AROUND.length];
+        boolean[] holdsSign = new boolean[AROUND.length];
+        List<BlockPos> holders = holdsUp(level.getBlockState(sign), sign);
         for (int i = 0; i < AROUND.length; i++) {
             BlockPos at = sign.relative(AROUND[i]);
             kinds[i] = level.isLoaded(at) ? ShopStorage.kind(level, at) : StorageRules.Kind.NONE;
+            holdsSign[i] = holders.contains(at);
         }
-        int picked = StorageRules.pick(kinds);
+        int picked = StorageRules.pick(kinds, holdsSign);
         if (picked >= 0) return new NextTo(Optional.of(sign.relative(AROUND[picked])), Optional.empty());
         int odd = StorageRules.firstUnsupported(kinds);
         return new NextTo(Optional.empty(), odd < 0 ? Optional.empty() : Optional.of(sign.relative(AROUND[odd])));
+    }
+
+    /**
+     * The blocks that hold a sign up, so breaking or moving one breaks the sign: the block behind a
+     * wall sign, under a standing sign, above a ceiling hanging sign, or either side of a wall
+     * hanging sign. Empty for anything that is not a sign.
+     */
+    static List<BlockPos> holdsUp(BlockState state, BlockPos sign) {
+        if (state.getBlock() instanceof WallSignBlock) return List.of(sign.relative(state.getValue(WallSignBlock.FACING).getOpposite()));
+        if (state.getBlock() instanceof StandingSignBlock) return List.of(sign.below());
+        if (state.getBlock() instanceof CeilingHangingSignBlock) return List.of(sign.above());
+        if (state.getBlock() instanceof WallHangingSignBlock) {
+            Direction facing = state.getValue(WallHangingSignBlock.FACING);
+            return List.of(sign.relative(facing.getClockWise()), sign.relative(facing.getCounterClockWise()));
+        }
+        return List.of();
     }
 
     /**

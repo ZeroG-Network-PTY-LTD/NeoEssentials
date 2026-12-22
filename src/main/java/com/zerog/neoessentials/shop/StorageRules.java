@@ -1,7 +1,8 @@
 package com.zerog.neoessentials.shop;
 
 /**
- * Which block next to a new shop sign stocks the shop, and when the hopper guard locks a block.
+ * Which block next to a new shop sign stocks the shop, whether the player may use it, and when
+ * the hopper guard locks a block.
  * No game code, so it can be tested on its own; {@link ShopBlocks} and {@link ShopChestGuard}
  * look at the world and ask this class.
  */
@@ -17,7 +18,9 @@ final class StorageRules {
         /**
          * Holds items, but can't stock a shop: a hopper, which moves its own items on, a dispenser
          * or dropper, which throws them out when powered, a furnace, brewing stand or crafter,
-         * which use them up, or storage with no slots the shop can reach.
+         * which use them up, a decorated pot, which any arrow breaks, a jukebox, storage with no
+         * slots the shop can reach, or a block in the {@code neoessentials:shop_storage_deny} tag
+         * (storage network blocks, which hand out the items of many blocks).
          */
         UNSUPPORTED,
         /** Holds no items. */
@@ -25,16 +28,41 @@ final class StorageRules {
     }
 
     /**
-     * The block a new sign uses, from the blocks around it in the order below, above, north, south,
-     * east, west: the first vanilla chest, otherwise the first other storage block. A sign on a
-     * chest with a barrel under it still uses the chest, as it always did.
+     * The block a new sign uses. The block the sign hangs on or stands on comes first, if it can
+     * stock a shop, so a sign on your own barrel never picks a neighbour's chest beside it. If it
+     * can't, the blocks around the sign are looked at in the order below, above, north, south,
+     * east, west: the first vanilla chest, otherwise the first other storage block.
      *
+     * @param around    what each block around the sign is
+     * @param holdsSign which of those blocks hold the sign up (a wall hanging sign has two)
      * @return the index into {@code around}, or -1 if none can stock a shop
      */
-    static int pick(Kind[] around) {
+    static int pick(Kind[] around, boolean[] holdsSign) {
+        for (int i = 0; i < around.length; i++) if (holdsSign[i] && (around[i] == Kind.CHEST || around[i] == Kind.STORAGE)) return i;
         for (int i = 0; i < around.length; i++) if (around[i] == Kind.CHEST) return i;
         for (int i = 0; i < around.length; i++) if (around[i] == Kind.STORAGE) return i;
         return -1;
+    }
+
+    /** Whether a new player shop may use the storage block it picked. */
+    enum Link {
+        OK,
+        /** The block already stocks another player's shop. */
+        TAKEN,
+        /**
+         * The player may not open the block: a land claim, or another mod's protection, refused
+         * them. Without this a sign placed from outside a claim would sell the claim owner's items.
+         */
+        NOT_YOURS
+    }
+
+    /**
+     * @param takenByOther the block, or the other half of its double chest, stocks someone else's shop
+     * @param mayOpen      opening the block as the player was not refused by any protection
+     */
+    static Link link(boolean takenByOther, boolean mayOpen) {
+        if (takenByOther) return Link.TAKEN;
+        return mayOpen ? Link.OK : Link.NOT_YOURS;
     }
 
     /** The first block that holds items but can't stock a shop, for a clearer message; -1 if none. */

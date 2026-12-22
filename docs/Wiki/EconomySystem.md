@@ -312,9 +312,10 @@ Sign-based shops that connect a storage block to a sign for buying and selling.
 
 1. Place a storage block: a chest, barrel, shulker box, or another mod's chest or barrel (for
    example Sophisticated Storage). Double chests work: both halves share the full inventory.
-2. Place a sign on the storage block, or right next to it. If several storage blocks touch the
-   sign, a vanilla chest is used first, then the first other one, looking below, above, north,
-   south, east, west.
+2. Place a sign on the storage block, or right next to it. The block the sign hangs on or stands
+   on is used first. If that is not a storage block, a vanilla chest next to the sign is used,
+   then the first other storage block, looking below, above, north, south, east, west. You must be
+   allowed to open the storage block: a block inside a land claim you can't use is refused.
 3. Write the sign like this:
 
 ```
@@ -357,24 +358,39 @@ the item's data. Shift+right-click it with the right item.
 
 - Only the owner, or a player with `neoessentials.shop.admin.remove`, can open a shop's storage
   block.
-- A new sign can't link to another player's shop storage.
-- Breaking the block a sign hangs on counts as breaking the sign. Explosions leave shop blocks
-  standing. Land-claim mods get their chance to cancel a break before the shop is removed.
+- A new sign can't link to another player's shop storage, or to a storage block its maker can't
+  open (land-claim mods are asked, as for a right-click).
+- Breaking the block a sign hangs on counts as breaking the sign. Explosions, pistons, the wither
+  and the ender dragon leave shop blocks standing. Land-claim mods get their chance to cancel a
+  break before the shop is removed.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
   player shop's storage block. This covers vanilla and modded storage. To allow it, set
   `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload` and `/chestshop reload`.
 - Other players can't place another mod's block with a block entity (a pipe, a storage controller)
   right against a shop's storage block, or a chest that would join a shop's chest into a double
   chest. Minecraft's own blocks, such as a neighbour's chest or barrel, are fine.
+- If a storage block says it has room for a sale and then can't take it all (a storage network
+  seen through one block can do that), the sale is undone: the seller gets their items and the
+  owner their money back.
 - What can't be guarded: things a modded block does inside itself. For example a Sophisticated
   Storage hopper or feeding upgrade fitted in your own shop chest, or a storage controller that
   reaches your shop chest through your own storage blocks next to it, moves items past the guard.
+  The rule about blocks placed against a shop's storage only covers players placing blocks. Blocks
+  set by machines (a schematic printer, a building gadget) or by commands, and modded blocks that
+  were already there when the shop was made, are not checked. Mods that break blocks without a
+  break event can still break shop blocks.
 
 ### Blocks that can't stock a shop
 
 Hoppers, dispensers, droppers, furnaces, brewing stands and crafters hold items, but they move or
-use them up, so a sign next to only those says it can't stock a shop. A sign with no storage block
+use them up, so a sign next to only those says it can't stock a shop. Decorated pots are refused
+too, since any arrow breaks one and spills it, and so are jukeboxes. A sign with no storage block
 next to it says "No storage block found next to this sign".
+
+Server owners can refuse more blocks with the block tag `neoessentials:shop_storage_deny` in a
+data pack. The mod puts Sophisticated Storage's controller, storage link, storage I/O, input and
+output in it. They hand out the items of a whole row of storage, and the shop can only protect
+the one block. A shop that already uses a block added to the tag stops trading.
 
 ### Removing a shop
 

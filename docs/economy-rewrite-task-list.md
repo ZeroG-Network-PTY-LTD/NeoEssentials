@@ -271,6 +271,22 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > oversized slots, a storage that gives less than it promised), `StorageRulesTest` (9: which
       > neighbour is picked, the guard decision, the neighbour rule), `ShopChestsTest` (guard
       > look-up). A trade at a shop on a modded storage block is unit tested only. See B1.
+- [x] Review fixes for modded storage (pistons, pots, the sign's own block, guard and trades).
+      > Live test of 2026-12-22, third session (from "SESSION 2026-12-22 (3)" in the transcript),
+      > without Sophisticated Storage. A piston pushing into a shulker box shop stayed retracted;
+      > the box kept its 10 diamonds and its sign. The control shulker box with no shop popped off
+      > as an item holding its 10 diamonds. The hopper guard, run again after the guard change:
+      > the vanilla chest shop and both halves of the double chest shop kept 10 diamonds for 15 s,
+      > the control chest drained. The bot bought 2 diamonds at the double chest shop ($90 to $70,
+      > owner +$20) and sold 1 ($70 to $75, owner -$5); the chest went 20 to 18 to 19 and the
+      > hoppers did not change. A sign standing on the bot's barrel, with a chest right beside the
+      > sign, made a shop stocked by the barrel (140, 150, 100), not the chest. A sign on a
+      > decorated pot was refused with the "can't stock a shop" message naming the Decorated Pot.
+      > Unit tests: `StorageMovesTest` (26: room asked one ordinary stack at a time, a storage that
+      > gives more than asked, a storage network whose slots share one space and the sale undone),
+      > `StorageRulesTest` (12: the sign's own block first, the "may open" rule). Not run live: the
+      > land-claim check (no claim mod on the test server), the wither and dragon rule, the deny
+      > tag with Sophisticated Storage blocks, and an undone sale (vanilla storage never needs it).
 
 ## A10. NPC shops and shop command items
 

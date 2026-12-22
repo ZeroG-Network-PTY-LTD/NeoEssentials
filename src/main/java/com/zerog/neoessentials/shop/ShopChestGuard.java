@@ -40,8 +40,11 @@ import java.util.function.Supplier;
  * off, for owners who feed their shops with hoppers on purpose.
  */
 public final class ShopChestGuard {
-    /** The thread running shop code that is reaching a shop's storage, if any. */
-    private static volatile Thread shopCode;
+    /**
+     * Whether this thread is running shop code that reaches a shop's storage. One per thread, so
+     * shop code on one thread never opens the guard for automation on another.
+     */
+    private static final ThreadLocal<Boolean> SHOP_CODE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private ShopChestGuard() {}
 
@@ -50,6 +53,11 @@ public final class ShopChestGuard {
      * of the mod bus: providers are asked in the order they were registered, and NeoForge (and most
      * mods, Sophisticated Storage included) register theirs at {@code NORMAL}. For any block that
      * is not shop storage the guard answers nothing, and the block's own provider answers.
+     *
+     * <p>A side effect: {@link RegisterCapabilitiesEvent#isBlockRegistered} is true for every block
+     * with a block entity after this. NeoForge itself does not ask it, but a mod that adds an item
+     * handler only to blocks that have none yet, and asks that way after {@code HIGH}, would skip
+     * them. There is no way to know earlier which block entities hold items.
      */
     public static void register(RegisterCapabilitiesEvent event) {
         Block[] blocks = BuiltInRegistries.BLOCK.stream().filter(b -> b instanceof EntityBlock).toArray(Block[]::new);
@@ -67,12 +75,12 @@ public final class ShopChestGuard {
      * Also asked by {@code HopperContainerGuard} before a hopper uses a vanilla container.
      */
     public static boolean locked(Level level, BlockPos pos, BlockState state) {
-        if (!(level instanceof ServerLevel server)) return false;
-        boolean protect = ShopLifecycle.protectChests();
-        boolean asShop = shopCode == Thread.currentThread();
-        if (!protect || asShop) return false;
+        // Asked for every block entity many times a second: the cheap checks first, and which
+        // thread is asking only for an actual shop's storage.
+        if (!(level instanceof ServerLevel server) || !ShopLifecycle.protectChests()) return false;
         Shops shops = Shops.get();
-        return shops != null && StorageRules.lock(protect, asShop, isShopStorage(shops, server, pos, state));
+        if (shops == null || !isShopStorage(shops, server, pos, state)) return false;
+        return StorageRules.lock(true, SHOP_CODE.get(), true);
     }
 
     /** Whether the block, or the other half of its double chest, stocks a sign shop. Quick for every other block. */
@@ -86,14 +94,14 @@ public final class ShopChestGuard {
         return shops.mayBeChestAt(pos.getX(), pos.getY(), pos.getZ()) && !shops.atChest(ShopBlocks.place(level, pos)).isEmpty();
     }
 
-    /** Runs shop code that reads or moves a shop's items, past the guard. Server thread. */
+    /** Runs shop code that reads or moves a shop's items, past the guard, on this thread only. */
     static <T> T asShop(Supplier<T> work) {
-        Thread before = shopCode;
-        shopCode = Thread.currentThread();
+        Boolean before = SHOP_CODE.get();
+        SHOP_CODE.set(Boolean.TRUE);
         try {
             return work.get();
         } finally {
-            shopCode = before;
+            SHOP_CODE.set(before);
         }
     }
 

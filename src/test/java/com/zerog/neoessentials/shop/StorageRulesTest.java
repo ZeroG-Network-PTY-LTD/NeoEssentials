@@ -9,25 +9,53 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Which block next to a new sign stocks the shop, and when the hopper guard locks a block. */
 class StorageRulesTest {
     // The order the blocks are given in: below, above, north, south, east, west.
+    static final boolean[] NOT_HELD = new boolean[6];
+
+    static boolean[] heldBy(int... sides) {
+        boolean[] held = new boolean[6];
+        for (int side : sides) held[side] = true;
+        return held;
+    }
 
     @Test void aChestIsPickedBeforeAnyOtherStorage() {
-        assertEquals(2, StorageRules.pick(new Kind[] {STORAGE, NONE, CHEST, NONE, NONE, NONE}),
+        assertEquals(2, StorageRules.pick(new Kind[] {STORAGE, NONE, CHEST, NONE, NONE, NONE}, NOT_HELD),
             "a sign on a chest with a barrel under it keeps using the chest, as before");
     }
 
     @Test void otherStorageIsPickedWhenThereIsNoChest() {
-        assertEquals(0, StorageRules.pick(new Kind[] {STORAGE, NONE, NONE, NONE, NONE, NONE}), "below");
-        assertEquals(3, StorageRules.pick(new Kind[] {NONE, NONE, NONE, STORAGE, STORAGE, NONE}), "the first in order");
-        assertEquals(1, StorageRules.pick(new Kind[] {UNSUPPORTED, STORAGE, NONE, NONE, NONE, NONE}), "a hopper below is skipped");
+        assertEquals(0, StorageRules.pick(new Kind[] {STORAGE, NONE, NONE, NONE, NONE, NONE}, NOT_HELD), "below");
+        assertEquals(3, StorageRules.pick(new Kind[] {NONE, NONE, NONE, STORAGE, STORAGE, NONE}, NOT_HELD), "the first in order");
+        assertEquals(1, StorageRules.pick(new Kind[] {UNSUPPORTED, STORAGE, NONE, NONE, NONE, NONE}, NOT_HELD), "a hopper below is skipped");
     }
 
     @Test void theFirstChestInOrderWins() {
-        assertEquals(1, StorageRules.pick(new Kind[] {NONE, CHEST, CHEST, NONE, NONE, NONE}));
+        assertEquals(1, StorageRules.pick(new Kind[] {NONE, CHEST, CHEST, NONE, NONE, NONE}, NOT_HELD));
     }
 
     @Test void nothingToPick() {
-        assertEquals(-1, StorageRules.pick(new Kind[] {NONE, NONE, NONE, NONE, NONE, NONE}));
-        assertEquals(-1, StorageRules.pick(new Kind[] {UNSUPPORTED, NONE, NONE, NONE, NONE, UNSUPPORTED}));
+        assertEquals(-1, StorageRules.pick(new Kind[] {NONE, NONE, NONE, NONE, NONE, NONE}, NOT_HELD));
+        assertEquals(-1, StorageRules.pick(new Kind[] {UNSUPPORTED, NONE, NONE, NONE, NONE, UNSUPPORTED}, NOT_HELD));
+    }
+
+    @Test void theBlockHoldingTheSignComesFirst() {
+        assertEquals(4, StorageRules.pick(new Kind[] {NONE, NONE, CHEST, NONE, STORAGE, NONE}, heldBy(4)),
+            "a wall sign on your own barrel does not pick a neighbour's chest beside it");
+        assertEquals(0, StorageRules.pick(new Kind[] {STORAGE, CHEST, NONE, NONE, NONE, NONE}, heldBy(0)), "a standing sign on a barrel");
+        assertEquals(5, StorageRules.pick(new Kind[] {CHEST, NONE, NONE, NONE, NONE, STORAGE}, heldBy(4, 5)),
+            "a wall hanging sign held by stone and a barrel takes the barrel, not the chest under it");
+    }
+
+    @Test void aHoldingBlockThatCantStockFallsBackToTheOldOrder() {
+        assertEquals(2, StorageRules.pick(new Kind[] {UNSUPPORTED, NONE, CHEST, NONE, NONE, NONE}, heldBy(0)), "a sign on a furnace");
+        assertEquals(1, StorageRules.pick(new Kind[] {NONE, STORAGE, NONE, NONE, NONE, NONE}, heldBy(0)), "a sign on stone, a barrel above");
+        assertEquals(-1, StorageRules.pick(new Kind[] {UNSUPPORTED, NONE, NONE, NONE, NONE, NONE}, heldBy(0)));
+    }
+
+    @Test void aShopMayOnlyUseStorageItsMakerMayOpen() {
+        assertEquals(StorageRules.Link.OK, StorageRules.link(false, true));
+        assertEquals(StorageRules.Link.NOT_YOURS, StorageRules.link(false, false), "a claim refused the player: no shop selling the claim owner's items");
+        assertEquals(StorageRules.Link.TAKEN, StorageRules.link(true, false), "already someone else's shop says so first");
+        assertEquals(StorageRules.Link.TAKEN, StorageRules.link(true, true));
     }
 
     @Test void theUnsupportedBlockIsNamedOnlyForTheMessage() {

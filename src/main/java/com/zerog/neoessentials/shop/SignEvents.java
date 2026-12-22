@@ -17,19 +17,22 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.CeilingHangingSignBlock;
 import net.minecraft.world.level.block.SignBlock;
-import net.minecraft.world.level.block.StandingSignBlock;
-import net.minecraft.world.level.block.WallHangingSignBlock;
-import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.PistonEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
@@ -194,11 +197,17 @@ public final class SignEvents {
             return;
         }
         if (chest.isPresent()) {
-            for (SignShop other : ShopBlocks.shopsAtChest(shops, level, chest.get())) {
-                if (!other.ownedBy(player.getUUID())) {
+            boolean taken = ShopBlocks.shopsAtChest(shops, level, chest.get()).stream().anyMatch(other -> !other.ownedBy(player.getUUID()));
+            switch (StorageRules.link(taken, !taken && mayOpen(player, level, chest.get(), pos))) {
+                case TAKEN -> {
                     tell(player, SHOP + "chest_taken");
                     return;
                 }
+                case NOT_YOURS -> {
+                    tell(player, SHOP + "storage_not_yours");
+                    return;
+                }
+                case OK -> { }
             }
         }
         SignShop shop = new SignShop(place, admin ? null : player.getUUID(),
@@ -223,6 +232,21 @@ public final class SignEvents {
                 .withStyle(s -> s.withClickEvent(ClickEventCompat.create(ClickEvent.Action.RUN_COMMAND,
                     "/chestshop hologram enablepos " + pos.getX() + " " + pos.getY() + " " + pos.getZ()))
                     .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, MessageUtil.component(SHOP + "hologram_prompt_hover"))))));
+    }
+
+    /**
+     * Whether the player may open the storage block, as far as land claims and other protection
+     * mods say: asks them with the same event a right-click on the block fires, from the side the
+     * sign is on. A sign can be placed from outside a claim against a block inside it; without
+     * this its shop would sell the claim owner's items. The click is made with the off hand:
+     * protection mods check both hands, while most things a click does (open a menu, run a
+     * powertool, open a crate) happen only for the main hand.
+     */
+    private static boolean mayOpen(ServerPlayer player, ServerLevel level, BlockPos storage, BlockPos sign) {
+        Direction face = Direction.getNearest(sign.getX() - storage.getX(), sign.getY() - storage.getY(), sign.getZ() - storage.getZ());
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(storage).relative(face, 0.5), face, storage, false);
+        PlayerInteractEvent.RightClickBlock asked = CommonHooks.onRightClickBlock(player, InteractionHand.OFF_HAND, storage, hit);
+        return !asked.isCanceled() && asked.getUseBlock() != TriState.FALSE;
     }
 
     /**
@@ -415,6 +439,44 @@ public final class SignEvents {
         event.getAffectedBlocks().removeIf(pos -> !affected(shops, level, pos).isEmpty());
     }
 
+    /**
+     * Pistons may not push, pull or break a shop's sign, its storage block or the block holding the
+     * sign up. A shulker box shop would otherwise pop off as an item, with the whole stock inside,
+     * and no break event fires for that.
+     */
+    @SubscribeEvent
+    public static void onPiston(PistonEvent.Pre event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        Shops shops = Shops.get();
+        if (shops == null || shops.signCount() == 0) return;
+        PistonStructureResolver moves = event.getStructureHelper();
+        if (moves == null) return;
+        List<BlockPos> touched = new ArrayList<>();
+        touched.add(event.getFaceOffsetPos());
+        if (moves.resolve()) {
+            touched.addAll(moves.getToPush());
+            touched.addAll(moves.getToDestroy());
+        }
+        for (BlockPos pos : touched) {
+            if (!affected(shops, level, pos).isEmpty()) {
+                event.setCanceled(true);
+                return;
+            }
+        }
+    }
+
+    /**
+     * The wither, the ender dragon and other mobs that break blocks leave shop blocks standing, as
+     * explosions do. They fire no break event.
+     */
+    @SubscribeEvent
+    public static void onMobBreak(LivingDestroyBlockEvent event) {
+        if (!(event.getEntity().level() instanceof ServerLevel level)) return;
+        Shops shops = Shops.get();
+        if (shops == null || shops.signCount() == 0) return;
+        if (!affected(shops, level, event.getPos()).isEmpty()) event.setCanceled(true);
+    }
+
     /** Removes a shop and its hologram. Server thread. */
     static void remove(SignShop shop, String why) {
         Shops shops = Shops.get();
@@ -440,15 +502,7 @@ public final class SignEvents {
     private static boolean supports(ServerLevel level, BlockPos pos, SignShop shop) {
         BlockPos sign = ShopBlocks.pos(shop.sign());
         if (!shop.sign().dimension().equals(level.dimension().location().toString()) || !level.isLoaded(sign)) return false;
-        BlockState state = level.getBlockState(sign);
-        if (state.getBlock() instanceof WallSignBlock) return pos.equals(sign.relative(state.getValue(WallSignBlock.FACING).getOpposite()));
-        if (state.getBlock() instanceof StandingSignBlock) return pos.equals(sign.below());
-        if (state.getBlock() instanceof CeilingHangingSignBlock) return pos.equals(sign.above());
-        if (state.getBlock() instanceof WallHangingSignBlock) {
-            Direction facing = state.getValue(WallHangingSignBlock.FACING);
-            return pos.equals(sign.relative(facing.getClockWise())) || pos.equals(sign.relative(facing.getCounterClockWise()));
-        }
-        return false;
+        return ShopBlocks.holdsUp(level.getBlockState(sign), sign).contains(pos);
     }
 
     private static boolean mayManage(ServerPlayer player, List<SignShop> shops) {

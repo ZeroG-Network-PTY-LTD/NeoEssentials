@@ -25,8 +25,10 @@ import java.util.UUID;
  * payment, then move the goods, which were checked a moment before in the same tick. If the
  * goods still come up short, the money is undone with a second payment. When the database
  * does not confirm a payment, no goods move and the trade log says how an admin can undo it.
- * Items that don't fit are dropped (at the customer, or at the shop's storage block), never
- * deleted. The shop's storage can be any block that holds items ({@link ShopStorage}). After the
+ * Items that don't fit the customer are dropped at the customer, never deleted. A sale whose
+ * goods don't all fit the storage after all is undone, goods and money. Only a storage that
+ * breaks the rules (gives back less or more than it should) leaves items on the ground beside
+ * it. The shop's storage can be any block that holds items ({@link ShopStorage}). After the
  * goods moved, the customer's file and the storage block's chunk are saved at once, as the
  * payment already is, so a crash can't roll the goods back behind it.
  *
@@ -103,14 +105,17 @@ final class Trades {
 
         // The goods, checked above in this same tick.
         if (customerBuys) {
-            List<ItemStack> goods = chest.isPresent() ? chest.get().take(target, quantity) : Items.fresh(target, quantity);
-            if (Items.total(goods) < quantity) {
-                chest.ifPresent(c -> dropAtChest(server, shop, c.put(goods)));
+            List<ItemStack> taken = chest.isPresent() ? chest.get().take(target, quantity) : Items.fresh(target, quantity);
+            if (Items.total(taken) < quantity) {
+                chest.ifPresent(c -> dropAtChest(server, shop, c.put(taken)));
                 ShopMoney.reverse(paid, true, player.getUUID(), shop.owner(), price, "goods missing, " + note);
                 tell(player, SHOP + "buy_fail_stock");
                 return;
             }
-            Items.give(player, goods);
+            // A storage that handed out more than asked, and would not take the extra back: the extra stays the owner's.
+            StorageMoves.Split<ItemStack> goods = StorageMoves.split(ShopStorage.STACKS, taken, quantity);
+            dropAtChest(server, shop, goods.rest());
+            Items.give(player, goods.first());
         } else {
             List<ItemStack> goods = Items.take(player.getInventory(), target, quantity);
             if (Items.total(goods) < quantity) {
@@ -119,7 +124,17 @@ final class Trades {
                 tell(player, SHOP + "sell_fail_items");
                 return;
             }
-            chest.ifPresent(c -> dropAtChest(server, shop, c.put(goods)));
+            if (chest.isPresent()) {
+                StorageMoves.Stored<ItemStack> stored = chest.get().putAll(goods);
+                dropAtChest(server, shop, stored.spilled());
+                if (stored.undone()) {
+                    // The storage said it had room, then did not (slots that share one space): undo the sale.
+                    Items.give(player, stored.returned());
+                    ShopMoney.reverse(paid, false, player.getUUID(), shop.owner(), price, "storage full, " + note);
+                    tell(player, SHOP + "sell_fail_space");
+                    return;
+                }
+            }
         }
         SaveNow.player(player);
         if (chest.isPresent()) saveChest(server, shop);

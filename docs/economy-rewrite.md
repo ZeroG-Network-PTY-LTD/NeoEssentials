@@ -261,23 +261,40 @@ import has already run there. To see the import again, take a fresh copy of the 
 - A player shop can use any storage block next to its sign, not only a vanilla chest. That is any
   block whose block entity offers an item handler (the way pipes and hoppers reach items) or is a
   vanilla container: chests, trapped chests, barrels, shulker boxes, and other mods' chests and
-  barrels, such as Sophisticated Storage's. A vanilla chest next to the sign is still picked first,
-  then the first other storage block, looking below, above, north, south, east, west. The old code
-  took only vanilla chests. Old saved shops load unchanged.
+  barrels, such as Sophisticated Storage's. The block the sign hangs on or stands on is picked
+  first, if it holds items, so a sign on your own barrel never picks a neighbour's chest beside it.
+  Otherwise a vanilla chest next to the sign is picked, then the first other storage block, looking
+  below, above, north, south, east, west. The old code took only vanilla chests. Old saved shops
+  load unchanged.
+- The sign's maker must be allowed to open the storage block. The shop asks land-claim and other
+  protection mods with the same event a right-click fires (with the off hand, so menus, crates and
+  powertools don't react). Before, a sign placed from outside a claim against a block inside it
+  made a shop that sold the claim owner's items. The new message key is `storage_not_yours`.
 - Blocks that hold items but can't stock a shop are refused with their own message: hoppers (they
   pass items on), dispensers and droppers (anyone can power them), furnaces, brewing stands and
-  crafters (they use items up), and blocks with no slots a shop can reach. A sign with no storage
+  crafters (they use items up), decorated pots (any arrow breaks one, with no break event),
+  jukeboxes, blocks with no slots a shop can reach, and blocks in the block tag
+  `neoessentials:shop_storage_deny`. The mod ships that tag with Sophisticated Storage's controller,
+  storage link, storage I/O, input and output, which hand out a whole row of storage. Server owners
+  add more in a data pack. A sign with no storage
   block at all says "No storage block found next to this sign". This is a new key, `no_storage`,
   so servers with their own language file get the new text too; `no_chest` is gone.
 - Every trade goes through one storage layer. It counts stock and room with dry runs first, money
   moves next, then the items. If the storage hands over fewer items than its dry run promised, they
-  go back and the money is paid back, as before. Items a full storage can't take still drop next to
-  it and go in the trade log. Storage with oversized slots (storage upgrades) works: a slot can
-  give more than one stack.
+  go back and the money is paid back, as before. Room is asked one ordinary stack at a time, since
+  some mods never expect a bigger stack. Storage whose slots share one space (a storage network
+  seen through one block) can say yes for every slot and then take less. Such a sale is undone:
+  what went in is taken out again, the seller gets every item back and the money is paid back.
+  Before, the rest dropped on the ground beside the storage, where anyone could take it. A storage
+  that hands out more than asked has the extra put back. Only a storage that breaks these rules
+  still leaves items beside it, and they go in the trade log. Storage with oversized slots (storage
+  upgrades) works: a slot can give more than one stack.
 - New protections: only the owner or `neoessentials.shop.admin.remove` can open a shop's storage
   block, with either hand; a new sign can't link to another player's shop storage; breaking the
   block a sign hangs on counts as breaking the sign; explosions leave shop blocks standing; one half
-  of a double chest keeps the shop going. All of this works for any storage block.
+  of a double chest keeps the shop going. Pistons can't push, pull or break shop blocks (a shulker
+  box shop would pop off with its stock inside), and the wither, the ender dragon and other mobs
+  that break blocks leave them standing. All of this works for any storage block.
 - Others can't place another mod's block that has a block entity (a pipe, a storage controller)
   right against a shop's storage block, nor a chest that would join a shop's chest into a double
   chest. Minecraft's own blocks, such as another player's chest, barrel or hopper in a market row,
@@ -299,7 +316,15 @@ import has already run there. To see the import again, take a fresh copy of the 
   storage block touching a chain of storage, so an owner who puts their own barrel next to their
   shop chest lets a controller placed against that barrel reach the shop chest too. The same goes
   for other mods with networks that read block entities directly. Mods that pick up whole blocks
-  with their contents fire the normal break checks only if they use the break event.
+  with their contents fire the normal break checks only if they use the break event, and blocks
+  broken some other way without a break event (by a mod's machine, say) are not stopped.
+- The rule about blocks placed against a shop's storage only runs when a player places a block.
+  Blocks set by machines (Create's schematicannon, building gadgets) or by commands skip it, and so
+  do modded blocks that were already there when the shop was made.
+- The guard is registered for every block with a block entity, so NeoForge's
+  `isBlockRegistered` says yes for all of them afterwards. NeoForge itself does not ask it. A mod
+  that adds an item handler only to blocks that have none yet, and checks that way later in the
+  same event, would skip them. No such mod is known.
 - Old admin shops that had a chest lose the chest link (admin shops have unlimited stock). The
   import report lists them.
 - NPC shop windows close when the player is more than 12 blocks away.

@@ -4,6 +4,9 @@ import com.google.gson.JsonObject;
 import com.zerog.neoessentials.storage.DataStore;
 import com.zerog.neoessentials.storage.StoreReadException;
 import com.zerog.neoessentials.util.Place;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +48,11 @@ public final class Shops implements AutoCloseable {
      * storage block many times a second and should not build a key string each time.
      */
     private final Map<Long, Integer> chestSpots = new ConcurrentHashMap<>();
+    /**
+     * A copy of the keys of {@link #chestSpots} for reading, made again after each change. The
+     * hopper guard reads it without a lock and without boxing a number; shops change rarely.
+     */
+    private volatile LongSet spotsToRead = LongSets.EMPTY_SET;
     private final Map<UUID, NpcShop> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> npcByEntity = new ConcurrentHashMap<>();
     /** Goes up with every change, so a reload can tell whether it read old news. */
@@ -124,6 +132,7 @@ public final class Shops implements AutoCloseable {
         npcByEntity.clear();
         loaded.signs().values().forEach(this::index);
         loaded.npcs().values().forEach(this::indexNpc);
+        publishSpots();
         version.incrementAndGet();
         Set<Place> after = chests();
         for (Place chest : before) if (!after.contains(chest)) tellChest(chest);
@@ -152,7 +161,16 @@ public final class Shops implements AutoCloseable {
      * {@link #atChest} for the dimension.
      */
     public boolean mayBeChestAt(int x, int y, int z) {
-        return !chestSpots.isEmpty() && chestSpots.containsKey(spot(x, y, z));
+        LongSet spots = spotsToRead;
+        return !spots.isEmpty() && spots.contains(spot(x, y, z));
+    }
+
+    /**
+     * Makes {@link #spotsToRead} match {@link #chestSpots}. One at a time, so the copy made last
+     * always holds every change that finished before it.
+     */
+    private synchronized void publishSpots() {
+        spotsToRead = chestSpots.isEmpty() ? LongSets.EMPTY_SET : new LongOpenHashSet(chestSpots.keySet());
     }
 
     static long spot(int x, int y, int z) {
@@ -182,6 +200,7 @@ public final class Shops implements AutoCloseable {
         SignShop old = signs.get(shop.key());
         if (old != null) unindexChest(old);
         index(shop);
+        publishSpots();
         version.incrementAndGet();
         save(SIGNS, shop.key(), ShopJson.write(shop));
         Place was = old == null ? null : old.chest();
@@ -195,6 +214,7 @@ public final class Shops implements AutoCloseable {
         SignShop old = signs.remove(key);
         if (old == null) return Optional.empty();
         unindexChest(old);
+        publishSpots();
         version.incrementAndGet();
         if (old.chest() != null) tellChest(old.chest());
         writer.execute(() -> store.delete(SIGNS, key));
