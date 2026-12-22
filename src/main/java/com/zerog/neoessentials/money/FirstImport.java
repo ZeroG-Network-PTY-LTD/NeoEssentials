@@ -154,9 +154,11 @@ final class FirstImport {
         OldData.Found<Long> times = OldData.activity(oldBalances());
         Map<UUID, Long> parsed = new LinkedHashMap<>();
         times.values().forEach((id, time) -> parsed.put(UUID.fromString(id), time));
-        int added = activity.importOld(parsed);
+        long importedAt = System.currentTimeMillis();
+        int added = activity.importOld(parsed, importedAt);
         List<String> lines = new ArrayList<>();
-        parsed.forEach((id, time) -> lines.add(id + "  last active " + Instant.ofEpochMilli(time)));
+        parsed.forEach((id, time) -> lines.add(id + "  last active " + Instant.ofEpochMilli(time)
+            + (time < importedAt ? ", counted from the import (" + Instant.ofEpochMilli(importedAt) + ") for inactive accounts" : "")));
         saves.sync();
         report("last activity", times, lines, added);
         return added;

@@ -50,6 +50,33 @@ class ActivityTest {
         }
     }
 
+    @Test void importedTimesCountFromTheImportAtTheEarliest() throws java.io.IOException {
+        UUID recent = UUID.fromString("0f2a1f4e-9d0c-3b55-8a1e-2a9b8f6c4d11");
+        UUID known = UUID.fromString("5b1c7e2d-4a3f-3c88-9e2b-7d6a5c4b3a22");
+        JsonFileDataStore store = new JsonFileDataStore(dir.resolve("store").toFile());
+        Saves saves = new Saves(store);
+        try {
+            Activity activity = new Activity(saves);
+            activity.touch(known, day(2).toEpochMilli());
+            long importedAt = day(100).toEpochMilli();
+            int added = activity.importOld(Map.of(PLAYER, day(0).toEpochMilli(), recent, day(101).toEpochMilli(),
+                known, day(1).toEpochMilli()), importedAt);
+            assertEquals(2, added, "a time that exists here is kept");
+            assertEquals(importedAt, activity.snapshot().get(PLAYER), "an old time counts from the import");
+            assertEquals(day(101).toEpochMilli(), activity.snapshot().get(recent), "a time after the import is kept as it is");
+            assertEquals(day(2).toEpochMilli(), activity.snapshot().get(known));
+
+            Map<AccountId, Long> balances = Map.of(AccountId.player(PLAYER), 500L);
+            assertTrue(InactiveAccounts.due(balances, activity.snapshot(), Set.of(), day(101), 30).isEmpty(),
+                "not closed the day after the import");
+            assertEquals(List.of(AccountId.player(PLAYER)), InactiveAccounts.due(balances, activity.snapshot(), Set.of(), day(130), 30),
+                "closed once afterDays have passed since the import");
+        } finally {
+            saves.close();
+            store.close();
+        }
+    }
+
     @Test void anOlderTimeNeverReplacesANewerOne() throws java.io.IOException {
         JsonFileDataStore store = new JsonFileDataStore(dir.resolve("store").toFile());
         Saves saves = new Saves(store);

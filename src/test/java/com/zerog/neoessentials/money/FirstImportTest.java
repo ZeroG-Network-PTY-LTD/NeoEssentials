@@ -88,6 +88,7 @@ class FirstImportTest {
         write(config().resolve("worth.json"), """
             { "worth": { "diamond": 100, "minecraft:dirt": "0.5", "stone": 0, "bad": "x" } }""");
         Map<Path, String> before = snapshot(dir);
+        long importStarted = System.currentTimeMillis();
 
         Map<AccountId, Long> balances = start();
         assertEquals(1234L, balances.get(AccountId.player(ALICE)), "12.345 is rounded half even to the cent");
@@ -108,7 +109,8 @@ class FirstImportTest {
             assertEquals("100", store.get(Prices.COLLECTION, "minecraft:diamond").get("price").getAsString());
             assertEquals("0.5", store.get(Prices.COLLECTION, "minecraft:dirt").get("price").getAsString());
             assertNull(store.get(Prices.COLLECTION, "minecraft:stone"), "a price of zero is not a price");
-            assertEquals(1700000000000L, store.get(Activity.COLLECTION, ALICE.toString()).get("time").getAsLong());
+            long aliceActive = store.get(Activity.COLLECTION, ALICE.toString()).get("time").getAsLong();
+            assertTrue(aliceActive >= importStarted, "an old activity time from 2023 counts from the import, so the account is not closed at once");
         } finally {
             store.close();
         }

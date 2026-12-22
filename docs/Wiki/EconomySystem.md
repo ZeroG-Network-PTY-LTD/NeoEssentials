@@ -75,6 +75,9 @@ Notes:
   does not get the starting balance again. The first check runs 5 minutes after start, then every
   hour. Players online on this server count as active, and on servers sharing MySQL a player who
   plays on another server is not closed here.
+- After the first start with this version, imported accounts count as active from the time of the
+  import, so none is closed before `afterDays` have passed. The old version only noted activity when
+  a balance changed, so its dates can be long ago for players who still play.
 - `/neoe reload` reads `bank.json` again. A different main currency needs a restart.
 - A `bank.json` from an older version gets every setting it lacks written in at the next start or
   reload, with the value the server already used without it, so you can see every setting. Your
@@ -222,6 +225,8 @@ Useful commands: `/bank tx <number>`, `/bank statement <player>`, `/bank undo <n
 
 `storage.type` in `config.json` (`main.json` with split configs) decides where the money is kept.
 Set it before the first start: switching later does not move the bank's data between them.
+Switching to `mysql` while the file ledger has transactions and the MySQL bank is empty keeps the
+economy off, with a message that says so, instead of starting everyone again at the starting balance.
 
 | `storage.type` | Ledger | Auction lots |
 |---|---|---|

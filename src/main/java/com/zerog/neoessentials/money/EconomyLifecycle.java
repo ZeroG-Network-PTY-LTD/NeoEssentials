@@ -92,6 +92,12 @@ public final class EconomyLifecycle {
             List<Currency> currencies = settings.currencies().stream().map(BankSettings.CurrencySettings::toCurrency).toList();
             PlayerRules rules = new PlayerRules(settings);
             bank = new Bank(openLedger(type), rules, currencies, Clock.systemDefaultZone());
+            if ("mysql".equals(type) && bank.lastSeq() == 0 && fileLedgerHasTransactions(FOLDER.resolve("ledger"))) {
+                throw new IOException("storage.type is mysql, but the MySQL bank is empty while the file ledger in neoessentials/bank/ledger"
+                    + " has transactions. Switching storage.type does not move the bank, so starting now would give every player the"
+                    + " starting balance again. Set storage.type back to json, or move that ledger folder away if a new, empty bank"
+                    + " in MySQL is really wanted");
+            }
             // Read before the records start, so their first lines (and the day's balance list,
             // written at start) already show names.
             Names names = new Names(saves);
@@ -133,6 +139,17 @@ public final class EconomyLifecycle {
             return;
         }
         ApiEvents.after(NeoForge.EVENT_BUS, new EconomyStateEvent.Started(why));
+    }
+
+    /** True if the folder holds a file ledger with at least one transaction written. */
+    static boolean fileLedgerHasTransactions(Path folder) throws IOException {
+        if (!java.nio.file.Files.isDirectory(folder)) return false;
+        try (var files = java.nio.file.Files.list(folder)) {
+            for (Path f : (Iterable<Path>) files::iterator) {
+                if (f.getFileName().toString().matches("ledger-\\d+\\.jsonl") && java.nio.file.Files.size(f) > 0) return true;
+            }
+        }
+        return false;
     }
 
     private static Ledger openLedger(String storageType) throws IOException {

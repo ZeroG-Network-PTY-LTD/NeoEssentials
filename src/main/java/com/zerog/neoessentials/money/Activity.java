@@ -57,12 +57,17 @@ final class Activity {
         });
     }
 
-    /** Brings in old activity times, keeping any that already exist here. */
-    int importOld(Map<UUID, Long> old) {
+    /**
+     * Brings in old activity times, keeping any that already exist here. No imported time is earlier
+     * than {@code importedAt}: the old economy only noted activity when a balance changed, not on
+     * joining, so its times can be far in the past for players who still play. Counting from the
+     * import gives every imported account the full {@code afterDays} before it can be closed.
+     */
+    int importOld(Map<UUID, Long> old, long importedAt) {
         int added = 0;
         for (Map.Entry<UUID, Long> e : old.entrySet()) {
             if (lastActive.containsKey(e.getKey())) continue;
-            touch(e.getKey(), e.getValue());
+            touch(e.getKey(), Math.max(e.getValue(), importedAt));
             added++;
         }
         return added;

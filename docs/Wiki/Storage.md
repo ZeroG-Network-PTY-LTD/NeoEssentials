@@ -52,6 +52,8 @@ No external driver setup is needed for any backend. The `json` and `yaml` backen
 
 Switching `storage.type` later (for example from `json` to `mysql` for a multi-server setup) re-triggers this same import path for any collection that's empty in the new backend. You can migrate from JSON straight to MySQL in one step, not just from legacy files to JSON first.
 
+The bank is the exception. Its ledger and auction lots are not moved when you switch (see the Economy System page, "Data storage"). If you switch to `mysql` while the file ledger in `neoessentials/bank/ledger` has transactions and the MySQL bank is still empty, the economy stays off and says why, so nobody is put back to the starting balance. Set `storage.type` before the first start with the new version.
+
 ---
 
 ## Collections by System
