@@ -556,7 +556,7 @@ in its own `run/` folder.
       > too, so the shop was made on that block; it now says so. The owner window and linked blocks
       > are built. The tier upgrade knocked the sign off (no break event while the block is
       > swapped); the sign is now put back up.
-- [ ] **Shop owner window.** Agents' live run with bots on 2026-12-22: all buttons worked (see
+- [x] **Shop owner window.** Agents' live run with bots on 2026-12-22: all buttons worked (see
       `build/owner-check/notes.md` in the `NeoEssentials-Rewrite-owner` worktree). With your own
       client:
       1. Right-click your own shop sign (not sneaking). A window "Shop of MrWhiteFlamesYT" opens:
@@ -574,7 +574,10 @@ in its own `run/` folder.
          looking at it: refused.
       7. Click Remove once (it turns into TNT), then again: "Shop removed". Make the shop again
          for the next checks.
-- [ ] **Linked hopper.** Agents' live run on 2026-12-22: an unlinked hopper drained nothing, a
+      > Your hand test 2026-12-22: works. The stranger steps first ran with WhiteyHyena still in the
+      > `admin` group (admins may open any shop storage, by design); redone in `default`: the sign
+      > buys with no window, `/chestshop menu` is refused.
+- [x] **Linked hopper.** Agents' live run on 2026-12-22: an unlinked hopper drained nothing, a
       linked one drained, unlinking stopped it, a hopper above put diamonds in and kept cobblestone
       out, the second account could neither link nor break the linked hopper. With your client:
       1. Put diamonds in your shop's storage. Place a hopper under it yourself, with a chest under
@@ -590,7 +593,9 @@ in its own `run/` folder.
          cobblestone stays.
       6. Optional: a pipe of another mod (if you have one) placed by you against the storage and
          linked pulls items; unlinked it only puts the shop's item in.
-- [ ] **Sophisticated tier upgrade.** Agents' run with Sophisticated Storage 1.5.85 installed
+      > Your hand test 2026-12-22: works. As a `default` player, WhiteyHyena could not open the linked
+      > hopper or place a hopper against the storage or the linked hopper.
+- [x] **Sophisticated tier upgrade.** Agents' run with Sophisticated Storage 1.5.85 installed
       (RCON only, no client): the block swap done in one tick, as the upgrade does it, kept the
       sign, the shop and a linked hopper, from vanilla chest to Sophisticated chest to netherite
       chest, and dropped nothing. The real upgrade item needs your client:
@@ -605,6 +610,8 @@ in its own `run/` folder.
          `basic_tier_upgrade` (vanilla chest to Sophisticated chest).
       6. `run/neoessentials/shops/records/changes/` has a line "Put the sign of ... back up" for
          each upgrade.
+      > Your hand test 2026-12-22: the upgrade kept the sign and the shop, nothing dropped. As a
+      > `default` player, WhiteyHyena was refused at the storage and could not upgrade it.
 - [x] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
       Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
       and take it. You get it once.
