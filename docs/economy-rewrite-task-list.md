@@ -515,7 +515,7 @@ in its own `run/` folder.
       drains it. Set it back to `true` the same way and it stops.
       > Your hand test: `false` drains, `true` stops again (then still with `/chestshop reload`
       > as well). `items.json` is left at `true`, the default.
-- [ ] **Modded chests, with Sophisticated Storage.** The guard was checked live by the agents
+- [x] **Modded chests, with Sophisticated Storage.** The guard was checked live by the agents
       (A9). What is left needs a real client: making the shop by hand, a trade, and the messages.
       Branch `economy-modded-storage` is merged into `experimental/economy-rewrite` since
       2026-12-22, so the test server in this folder runs it. Your first try, on 2026-12-20 before
@@ -551,6 +551,7 @@ in its own `run/` folder.
          guard. See "Shops" in `docs/economy-rewrite.md`.
       Remove the two Sophisticated jars from `run/mods` and `run-clientOwner/mods` after this, so
       the bots can join again.
+      > Your hand test 2026-12-22: shops made on a Sophisticated chest and barrel, nothing drained through hoppers in or out, a second account (WhiteyHyena) bought and sold and was refused at your storage. No refusal message seen for the hopper sign (check: did that sign also touch a storage block?). Wishes: the owner clicking the sign should open a management menu instead of chat info, and the owner needs a safe way to stock the shop with automation. Open: upgrading a Sophisticated block from basic to netherite seemed to break the shop on it (being looked at).
 - [x] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
       Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
       and take it. You get it once.
@@ -587,7 +588,7 @@ in its own `run/` folder.
       its own thread. Use it once; the payment shows in the records. Skip it otherwise.
       > Your hand test with the example add-on: `/examplevault MrWhiteFlamesYT 1` gave deposit 1.00
       > and withdraw 0.50 SUCCESS on `example-vault-thread`, records #77 and #78.
-- [ ] **Real-player feel.** Play for 10 minutes with a second account or a friend: pay, sell,
+- [x] **Real-player feel.** Play for 10 minutes with a second account or a friend: pay, sell,
       buy at a shop, list and buy in `/ah`, open a crate. Do the messages, menus and amounts feel
       right? Write down anything odd.
       > The Mineflayer bots played on 2026-12-22, about 90 minutes (backup of `run/` before:
@@ -615,37 +616,48 @@ in its own `run/` folder.
       > sign shop, its hologram and the balance line look and feel, and a crate opening (the bots
       > did not open crates).
 
+      > Your hand test 2026-12-22 with a second account: pay, sell, shops and /ah all work correctly.
 ## B2. Notepad on the record files
 
-- [ ] **Readable records.** Open `run/neoessentials/bank/records/transactions/` (newest day) in
+- [x] **Readable records.** Open `run/neoessentials/bank/records/transactions/` (newest day) in
       Notepad. Each line has the time, the number, the reason, the amount, who paid whom, who
       acted, and balances before and after. Times are your time zone.
-- [ ] **Statements.** Open `run/neoessentials/bank/records/accounts/player-<your uuid>.log`. Your
+      > Your check 2026-12-22: every file in the record folders looks right.
+- [x] **Statements.** Open `run/neoessentials/bank/records/accounts/player-<your uuid>.log`. Your
       old history is at the top as `#` lines, then the new transactions.
-- [ ] **Balance list.** Open the newest file in `run/neoessentials/bank/records/balances/`. Names
+      > Your check 2026-12-22: every file in the record folders looks right.
+- [x] **Balance list.** Open the newest file in `run/neoessentials/bank/records/balances/`. Names
       are next to the ids.
-- [ ] **Column widths.** Logs from before 2026-12-20 use an 18-character reason column, newer
+      > Your check 2026-12-22: every file in the record folders looks right.
+- [x] **Column widths.** Logs from before 2026-12-20 use an 18-character reason column, newer
       lines 30. A very long account name can still push a line out. Is that fine for you?
-- [ ] **Import reports.** Open `run/neoessentials/bank/records/imports/`. Note: the pay-toggle and
+      > Your check 2026-12-22: every file in the record folders looks right.
+- [x] **Import reports.** Open `run/neoessentials/bank/records/imports/`. Note: the pay-toggle and
       last-activity reports list UUIDs only, the balances report lists names. Is that enough?
 
+      > Your check 2026-12-22: every file in the record folders looks right.
 ## B3. Built-in dashboard in a browser
 
-- [ ] **Economy page.** In game `/dashboard start`, then `/dashboard` and click the link (or open
+- [x] **Economy page.** In game `/dashboard start`, then `/dashboard` and click the link (or open
       `http://127.0.0.1:25690` and log in). On the economy page, give TestSeller `10.25`, take
       `0.75`, set `1234.56`. Each shows the new balance with 2 decimals. `/bank statement
       TestSeller` shows each, `by dashboard:<your login>`.
-- [ ] **Refused change on the page.** Give `0.005`: the page shows "'amount' has more than 2
+      > Your check 2026-12-22: works correctly.
+- [x] **Refused change on the page.** Give `0.005`: the page shows "'amount' has more than 2
       decimals". Take more than they have: it shows "not enough money".
-- [ ] **No account, above the maximum.** Give a name that has never joined (for example
+      > Your check 2026-12-22: works correctly.
+- [x] **No account, above the maximum.** Give a name that has never joined (for example
       `NewTestName`) more than the maximum balance in `bank.json`. It is refused, and
       `/bank statement NewTestName` shows no account.
-- [ ] **Set to 0 and to the same balance.** Set TestSeller to `0`, then set it to `0` again. Both
+      > Your check 2026-12-22: works correctly.
+- [x] **Set to 0 and to the same balance.** Set TestSeller to `0`, then set it to `0` again. Both
       say done; the second makes no new transaction.
-- [ ] **Shop CSV import.** If the page has it: export the shop CSV, change one price, import it.
+      > Your check 2026-12-22: works correctly.
+- [x] **Shop CSV import.** If the page has it: export the shop CSV, change one price, import it.
       It says one updated, the sign changes, and `run/neoessentials/shops/records/changes/`
       names your login. If the page has no button for it, skip this one.
 
+      > Your check 2026-12-22: works correctly.
 ## B4. The Laravel website
 
 - [ ] **Connect to the test server.** Point a local copy of the Laravel app at the test server's
