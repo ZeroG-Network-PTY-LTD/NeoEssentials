@@ -302,13 +302,67 @@ take a fresh copy.
   Sophisticated Storage controller placed against a shop chest handed the chest's items to a hopper
   under the controller, without asking for the chest's item handler.
 - Shops are removed only after other mods (land claims) had their chance to cancel the break.
-- Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
-  player shop's storage block. This covers every block with a block entity, vanilla and modded,
-  and both halves of a double chest. The shop's own trades still reach the items. The old code let
-  anyone drain a shop with a hopper. Owners who feed their shops with hoppers on purpose can set
-  `shop.protectChestsFromAutomation` to `false` in the config (items.json, `shop` section). Run
-  `/neoe reload` (or `/chestshop reload`) to apply it. Tested live both ways on 2026-12-22, when it
-  still took both commands; since then `/neoe reload` alone applies it.
+- Hoppers, hopper minecarts, droppers and other mods' pipes can't take items out of a player
+  shop's storage block. They may put the shop's own item in (anyone's hopper may add stock, which
+  only gives the owner items), but nothing else, so nobody can fill a shop with junk. This covers
+  every block with a block entity, vanilla and modded, and both halves of a double chest. The
+  shop's own trades still reach the items. The old code let anyone drain a shop with a hopper. Until
+  2026-12-22 nothing could go in either; the owner found that in the hand test and asked for a
+  safe way to stock a shop with automation, which is the linked blocks below. Owners who want any
+  automation to reach their shops can set `shop.protectChestsFromAutomation` to `false` in the
+  config (items.json, `shop` section) and run `/neoe reload` (or `/chestshop reload`). Tested live
+  both ways on 2026-12-22.
+- Linked blocks: a block with a block entity (a hopper, a dropper, a pipe or machine of another
+  mod) that the shop's owner places right against the storage block after making the shop is
+  recorded with the shop. The owner can link it: in the owner window (bottom row), with
+  `/chestshop link` while looking at it, or by sneak-right-clicking it with both hands empty (that
+  click does not open the block's own window). A linked block gets the real item handler, so it
+  may take items out too, for example a hopper under the shop that feeds the owner's sorting
+  system. Linking again unlinks; shop admins (`neoessentials.shop.admin.remove`) may unlink.
+  Blocks placed by anyone else, or placed before the shop existed (that can't be proven), can't be
+  linked: the owner is told to break the block and place it again. Breaking or replacing a block
+  drops its record and link, and the record keeps the block id, so a block swapped in some other
+  way (a command, a machine) is not trusted. Others can't break a linked block. Records saved
+  before links existed load with none. Every placement, link and unlink is in
+  `shops/records/changes`.
+- How the guard tells a linked block apart: NeoForge asks for a block's item handler from a side,
+  and hoppers, droppers and pipes ask from the side they touch. The guard gives the real handler
+  only when it is asked from the side of a linked block. Limits: a mod that asks from a side it is
+  not on (a wireless or remote link, an "interface" that reaches several blocks away) is taken for
+  the block on that side; one that asks with no side gets the stock-only view. What a linked block
+  does with the items is up to the owner: a linked hopper passes them on to whatever is under it,
+  so keep the chain inside your own build. A vanilla hopper that finds no room through the item
+  handler would try the vanilla container next; that path has no side and stays closed.
+- The owner window: the owner's right-click on their own shop sign (not sneaking) opens a chest
+  window instead of printing the shop's details. It shows the item with quantity, prices, owner,
+  sales, stock and free room, and has buttons for: info in chat (the old details), opening the
+  storage block (land claims are asked first, as for a click), the hologram, removing the shop
+  (a second click within 5 seconds confirms), the buy and sell price and the quantity (typed into
+  chat; the answer is not shown to anyone and `cancel` keeps things as they are; `none` stops
+  buying or selling, and a shop keeps at least one price), the item (click the button with the new
+  item on the cursor) and the linked blocks. Each button uses the same checks as the command that
+  does the same (`/chestshop setprice` and its permissions, `/chestshop remove`, the hologram
+  commands, the shift-right-click item rule). Changes are logged like the commands'. Others still
+  trade with a right-click. Shop admins with `neoessentials.shop.admin.remove` (or OP 3) open it
+  for any player shop with `/chestshop menu` while looking at the sign; managers of admin shops
+  open it the same way. The owner's left-click still shows the details in chat, as does
+  `/chestshop info`. Sneak-right-click with an item still sets the item. No new permission node.
+- Storage tier upgrades: Sophisticated Storage's tier upgrade (basic to iron to netherite, or a
+  vanilla chest or barrel to a Sophisticated one) takes the storage block out and puts the new
+  block in, moving the contents itself, with no break event. A sign hanging on or standing on that
+  block fell off in between and dropped as an item, so the shop lost its sign; that was the break
+  the owner saw. Now the drop of a shop sign that no player broke is held back, and at the end of
+  the tick the sign is put back with its text. If it can't hang there any more (its support really
+  is gone), it drops after all and the shop is removed, with a line in the records. The shop's
+  record still points at the same block, so nothing else changes. Only the owner and shop admins
+  can right-click a shop's storage block, so nobody else can start an upgrade on it. Tested live
+  with Sophisticated Storage 1.5.85 by swapping the blocks in one tick with commands (vanilla
+  chest to Sophisticated chest to netherite chest); the real upgrade item needs a client, see B1.
+- A sign that hangs on a block that can't stock a shop (a hopper) but also touches a storage
+  block is made into a shop on that storage block, as before, and now says so: "The Hopper this
+  sign hangs on can't stock a shop, so this shop uses the Chest at x, y, z instead." That explains
+  the owner's hopper sign without a refusal. A sign on a hopper alone is refused with
+  `storage_unsupported`, checked live.
 - What the guard can't stop: anything a modded block does inside itself, or that reaches the items
   without asking for the item handler. For Sophisticated Storage that is its own upgrades (hopper,
   feeding, magnet, void, compacting and so on: only the owner can fit them, since only the owner can
@@ -490,6 +544,13 @@ in `neoessentials/languages` keeps its old wording for those until the owner upd
   installed, so the hopper guard, the switch, the open and explosion protections and the sign
   messages were tested live, and trades on modded storage are unit tested only (task list, B1).
   Sophisticated Storage double chests could not be made with commands and are not tested.
+- The owner window, linked blocks and the sign kept on a block swap ran live with Mineflayer bots
+  and RCON on 2026-12-22 (39 checks, notes in `build/owner-check/notes.md` of
+  the `NeoEssentials-Rewrite-owner` worktree), and the swap and link again with Sophisticated Storage installed,
+  over RCON only. Not tested: Sophisticated Storage's real tier upgrade item (needs a real client,
+  task list B1), a linked pipe of another mod (only vanilla hoppers were linked), the "open
+  storage" button on a Sophisticated block, and the owner window with a real client (the bots
+  clicked it with the vanilla protocol).
 - The economy API events in a running game: they are unit tested on a separate event bus, not with
   real players, shops, lots or crates. Only the payment events have run in game (task list,
   Part A14). The new hooks (`AccountOpeningEvent`, the `/bank undo` check, `AuctionEvent.Cancelling`,

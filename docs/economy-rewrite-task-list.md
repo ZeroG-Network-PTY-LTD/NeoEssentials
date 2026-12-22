@@ -552,6 +552,59 @@ in its own `run/` folder.
       Remove the two Sophisticated jars from `run/mods` and `run-clientOwner/mods` after this, so
       the bots can join again.
       > Your hand test 2026-12-22: shops made on a Sophisticated chest and barrel, nothing drained through hoppers in or out, a second account (WhiteyHyena) bought and sold and was refused at your storage. No refusal message seen for the hopper sign (check: did that sign also touch a storage block?). Wishes: the owner clicking the sign should open a management menu instead of chat info, and the owner needs a safe way to stock the shop with automation. Open: upgrading a Sophisticated block from basic to netherite seemed to break the shop on it (being looked at).
+      > Follow-up 2026-12-22, all three in the checks below: the hopper sign touched a storage block
+      > too, so the shop was made on that block; it now says so. The owner window and linked blocks
+      > are built. The tier upgrade knocked the sign off (no break event while the block is
+      > swapped); the sign is now put back up.
+- [ ] **Shop owner window.** Agents' live run with bots on 2026-12-22: all buttons worked (see
+      `build/owner-check/notes.md` in the `NeoEssentials-Rewrite-owner` worktree). With your own
+      client:
+      1. Right-click your own shop sign (not sneaking). A window "Shop of MrWhiteFlamesYT" opens:
+         the item with its stock and free room, Info, Open storage, Hologram, Remove, Buy price,
+         Sell price, Items per trade, Item, and a bottom row of blocks touching the storage.
+      2. Click Buy price, type `12` in chat. The sign shows `B 12`, the window opens again, and the
+         second account did not see `12` in chat. Try `none` on the sell price, then on the buy
+         price: the second is refused ("A shop needs a buy price or a sell price").
+      3. Click Items per trade, type `0`: refused. Type `2`: the sign shows 2.
+      4. Pick up another item (say an emerald) and click Item with it. The sign shows the new item,
+         the emerald stays on your cursor.
+      5. Click Open storage: the chest (or Sophisticated chest) opens. Click Info: the old chat
+         details. Click Hologram twice: on, then off.
+      6. As the second account, right-click your sign: it buys, no window. `/chestshop menu` while
+         looking at it: refused.
+      7. Click Remove once (it turns into TNT), then again: "Shop removed". Make the shop again
+         for the next checks.
+- [ ] **Linked hopper.** Agents' live run on 2026-12-22: an unlinked hopper drained nothing, a
+      linked one drained, unlinking stopped it, a hopper above put diamonds in and kept cobblestone
+      out, the second account could neither link nor break the linked hopper. With your client:
+      1. Put diamonds in your shop's storage. Place a hopper under it yourself, with a chest under
+         the hopper. Nothing moves.
+      2. Sneak-right-click the hopper with both hands empty: "Linked the Hopper". The diamonds now
+         flow into the chest under it. The bottom row of the owner window shows the hopper as
+         linked (glowing).
+      3. `/chestshop link` while looking at it (or click it in the window): "Unlinked", the flow
+         stops.
+      4. As the second account, place a hopper against your shop's storage and try to link it, and
+         try to break your linked hopper: both refused.
+      5. With a hopper above the storage holding diamonds and cobblestone: the diamonds go in, the
+         cobblestone stays.
+      6. Optional: a pipe of another mod (if you have one) placed by you against the storage and
+         linked pulls items; unlinked it only puts the shop's item in.
+- [ ] **Sophisticated tier upgrade.** Agents' run with Sophisticated Storage 1.5.85 installed
+      (RCON only, no client): the block swap done in one tick, as the upgrade does it, kept the
+      sign, the shop and a linked hopper, from vanilla chest to Sophisticated chest to netherite
+      chest, and dropped nothing. The real upgrade item needs your client:
+      1. Make a shop on a basic Sophisticated chest with a sign on it, and put 10 diamonds in.
+      2. Hold a tier upgrade (for example `sophisticatedstorage:basic_to_netherite_tier_upgrade`)
+         and right-click the chest. It becomes a netherite chest. The sign stays (it may flicker
+         for a moment), still shows the shop, and no sign item lies on the ground.
+      3. Open the chest: still 10 diamonds. The second account buys one: it works.
+      4. As the second account, hold a tier upgrade and right-click your shop chest: refused
+         ("This storage block stocks someone else's shop"), nothing changes.
+      5. Do the same with a Sophisticated barrel, and with a vanilla chest and a
+         `basic_tier_upgrade` (vanilla chest to Sophisticated chest).
+      6. `run/neoessentials/shops/records/changes/` has a line "Put the sign of ... back up" for
+         each upgrade.
 - [x] **Auction collection box.** List an item (`/ah sell 10`). Fill your inventory completely.
       Cancel the listing in `/ah`. The item goes to `/ah expired`. Make room, open `/ah expired`
       and take it. You get it once.

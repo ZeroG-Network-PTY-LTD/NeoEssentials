@@ -340,6 +340,45 @@ Every trade is one bank payment. Time and bulk discounts from the pricing settin
 only. With `shop.confirmAbove` set (default 1000), a trade above that price needs a second click
 within 5 seconds.
 
+### The owner window
+
+Right-click your own shop sign (not sneaking) to open its owner window:
+
+| Button | What it does |
+|---|---|
+| The item (top left) | Item, items per trade, prices, owner, trades so far, stock and free room |
+| Info in chat | The shop's details in chat, as before |
+| Open storage | Opens the storage block, as if you clicked it |
+| Hologram | Turns the price hologram on or off |
+| Remove shop | Click, then click again within 5 seconds. The sign and the stock stay |
+| Buy price, Sell price, Items per trade | Click, then type the new value in chat: `10`, `2.5`, `3K`, `FREE`, or `none` to stop selling or buying. A shop keeps at least one price. Type `cancel` to keep it. Nobody else sees what you type |
+| Item | Pick up the new item and click this button with it. The item stays on your cursor |
+| Bottom row | The hoppers, pipes and other blocks touching the storage block, to link or unlink (see [Linked blocks](#linked-blocks)) |
+
+Each button needs the same permission as the command that does the same thing, for example
+`neoessentials.shop.setprice` for prices. Other players still buy with a right-click. Shop admins
+(`neoessentials.shop.admin.remove` or OP 3) open the window of any shop with `/chestshop menu`
+while looking at its sign, and so do managers of admin shops. Left-click your own sign, or use
+`/chestshop info`, for the details in chat.
+
+### Linked blocks
+
+Hoppers and pipes may put the shop's own item into a shop's storage block, but they can't take
+anything out, and they can't put other items in. To let your own automation take items out (for
+example a hopper under the shop that feeds your sorting system):
+
+1. Make the shop first, then place the hopper, dropper or pipe right against the storage block
+   yourself.
+2. Link it: sneak-right-click it with both hands empty, or look at it and type `/chestshop link`,
+   or click it in the bottom row of the owner window. Do the same again to unlink.
+
+Only blocks you placed after making the shop can be linked. A block someone else placed, or one
+that was there before the shop, is refused: break it and place it again. Breaking or replacing a
+linked block unlinks it, and other players can't break it. What a linked block does with the items
+is up to you: a linked hopper passes them on to whatever is under it, so keep the chain inside your
+own build. A mod that reaches a block from far away (a wireless link) is not told apart from the
+block on that side.
+
 ### Admin shops
 
 Write `Admin Shop` on line 1. Creating one needs `neoessentials.shop.create.admin`. Admin shops
@@ -368,9 +407,13 @@ the item's data. Shift+right-click it with the right item.
 - Breaking the block a sign hangs on counts as breaking the sign. Explosions, pistons, the wither
   and the ender dragon leave shop blocks standing. Land-claim mods get their chance to cancel a
   break before the shop is removed.
-- Hoppers, hopper minecarts, droppers and other mods' pipes can't move items into or out of a
-  player shop's storage block. This covers vanilla and modded storage. To allow it, set
-  `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload` (or `/chestshop reload`).
+- Hoppers, hopper minecarts, droppers and other mods' pipes can't take items out of a player
+  shop's storage block, and can only put the shop's own item in. Blocks you link can take items
+  out ([Linked blocks](#linked-blocks)). This covers vanilla and modded storage. To let any
+  automation in and out, set `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload`
+  (or `/chestshop reload`).
+- Upgrading the storage block with a Sophisticated Storage tier upgrade keeps the shop: the sign
+  falls off for a moment while the block is swapped and is put back up at once with its text.
 - Other players can't place another mod's block with a block entity (a pipe, a storage controller)
   right against a shop's storage block, or a chest that would join a shop's chest into a double
   chest. Minecraft's own blocks, such as a neighbour's chest or barrel, are fine.
@@ -390,7 +433,8 @@ the item's data. Shift+right-click it with the right item.
 Hoppers, dispensers, droppers, furnaces, brewing stands and crafters hold items, but they move or
 use them up, so a sign next to only those says it can't stock a shop. Decorated pots are refused
 too, since any arrow breaks one and spills it, and so are jukeboxes. A sign with no storage block
-next to it says "No storage block found next to this sign".
+next to it says "No storage block found next to this sign". A sign that hangs on a hopper but also
+touches a chest or barrel makes a shop on that chest or barrel, and says so.
 
 Server owners can refuse more blocks with the block tag `neoessentials:shop_storage_deny` in a
 data pack. The mod puts Sophisticated Storage's controller, storage link, storage I/O, input and
@@ -410,6 +454,8 @@ the shop if you are the owner or an admin.
 |---|---|---|
 | `/chestshop list [player]` | none (own), `neoessentials.shop.list.others` or OP 3 (other player) | List shops |
 | `/chestshop info` | none | Info about the shop sign you look at |
+| `/chestshop menu` | shop owner, `neoessentials.shop.admin.remove` or OP 3; for admin shops `neoessentials.shop.create.admin` | Open the owner window of the shop sign you look at |
+| `/chestshop link` | shop owner (link), owner or `neoessentials.shop.admin.remove` (unlink) | Link or unlink the block you look at to your shop, see [Linked blocks](#linked-blocks) |
 | `/chestshop convert` | `neoessentials.shop.create` | Make the sign you look at into a shop |
 | `/chestshop setprice <buy\|sell\|both> <price>` | `neoessentials.shop.setprice` (own shops), `neoessentials.shop.admin.setprice` or OP 3 (any shop) | Change the prices of the shop you look at |
 | `/chestshop command add <command>` | shop owner or OP 3 | Add a command that runs each time someone buys from the shop |
@@ -450,7 +496,7 @@ off by default). See [Split Configs](SplitConfigs).
 | `neoessentials.shop.setprice` | Change prices on your own shops |
 | `neoessentials.shop.list.others` | `/chestshop list <player>` |
 | `neoessentials.shop.admin.setprice` | Change prices on any shop |
-| `neoessentials.shop.admin.remove` | Remove any shop and open any shop's chest |
+| `neoessentials.shop.admin.remove` | Remove any shop, open any shop's chest, open any shop's owner window (`/chestshop menu`) and unlink blocks from it |
 | `neoessentials.shop.admin.reload` | `/chestshop reload` |
 | `neoessentials.shop.admin.csv.export` | `/chestshop export` |
 | `neoessentials.shop.admin.csv.import` | `/chestshop import` |
