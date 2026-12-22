@@ -3,6 +3,7 @@ package com.zerog.neoessentials.auctionhouse;
 import com.zerog.neoessentials.api.economy.auction.AuctionEvent;
 import com.zerog.neoessentials.api.economy.auction.AuctionEvent.Sold.ItemState;
 import com.zerog.neoessentials.api.economy.auction.AuctionLotView;
+import com.zerog.neoessentials.api.economy.event.EconomyStateEvent;
 import com.zerog.neoessentials.bank.Currency;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.config.ConfigManager;
@@ -75,11 +76,14 @@ public final class AuctionHouse {
     private volatile AuctionSettings settings;
     private final ScheduledExecutorService timer;
     private final Map<Long, ItemStack> stacks = new ConcurrentHashMap<>();
+    /** The old listings were not imported because the economy was off at the start. */
+    private final boolean importPending;
     private int ticks;
     private boolean settling;
 
-    private AuctionHouse(MinecraftServer server, LotStore store, Market market, AuctionLog log, AuctionSettings settings) {
+    private AuctionHouse(MinecraftServer server, LotStore store, Market market, AuctionLog log, AuctionSettings settings, boolean importPending) {
         this.server = server;
+        this.importPending = importPending;
         this.store = store;
         this.market = market;
         this.log = log;
@@ -124,9 +128,9 @@ public final class AuctionHouse {
         try {
             store = openStore(type);
             log = new AuctionLog(FOLDER.resolve("records"), Clock.systemDefaultZone());
-            importOldData(server, store, log);
+            boolean importPending = !importOldData(server, store, log);
             Market market = new Market(store, Clock.systemUTC());
-            running = new AuctionHouse(server, store, market, log, settings);
+            running = new AuctionHouse(server, store, market, log, settings, importPending);
             offReason = "";
             log.write("started", "Auction house started with " + market.all().size() + " lots, " + ("mysql".equals(type) ? "stored in MySQL" : "stored in files"));
             LOGGER.info("Auction house started: {} lots", market.all().size());
@@ -154,12 +158,15 @@ public final class AuctionHouse {
             c.getMysqlPassword(), c.isMysqlUseSSL(), "ne_");
     }
 
-    /** Brings in the old auction house's records once. Needs the economy for the currency; without it, waits for a start with it. */
-    private static void importOldData(MinecraftServer server, LotStore store, AuctionLog log) throws IOException {
+    /**
+     * Brings in the old auction house's records once. Needs the economy for the currency; without it,
+     * waits for a start with it. False if it had to wait.
+     */
+    private static boolean importOldData(MinecraftServer server, LotStore store, AuctionLog log) throws IOException {
         Economy economy = Economy.get();
         if (economy == null) {
-            LOGGER.warn("The economy is off, so the old auction listings are not imported yet. They will be at a start with the economy on.");
-            return;
+            LOGGER.warn("The economy is off, so the old auction listings are not imported yet. They will be when the economy starts.");
+            return false;
         }
         OldListings.Found found = OldListings.read(StorageManager.getInstance().getStore(), economy.currency(),
             (key, count, nbt) -> Goods.fromOld(key, count, nbt, server.registryAccess()), Instant.now());
@@ -168,6 +175,26 @@ public final class AuctionHouse {
             LOGGER.info("Imported {} lots from the old auction house, {} records could not be read (see neoessentials/auction/records/imports)",
                 found.lots().size(), found.problems().size());
         }
+        return true;
+    }
+
+    /**
+     * The economy started later, through {@code /neoe reload}. Nobody could list while it was off,
+     * so the old listings are imported now, before the first new lot takes an id they may use.
+     * Restarting the auction house runs the import and loads the imported lots.
+     */
+    @SubscribeEvent
+    public static void onEconomyStarted(EconomyStateEvent.Started event) {
+        AuctionHouse house = running;
+        if (house != null && house.importPending) restartForImport(house.server);
+    }
+
+    static synchronized void restartForImport(MinecraftServer server) {
+        AuctionHouse house = running;
+        if (house == null || !house.importPending) return;
+        LOGGER.info("The economy has started: restarting the auction house to import the old listings");
+        stop();
+        start(server);
     }
 
     private static void off(String why) {
