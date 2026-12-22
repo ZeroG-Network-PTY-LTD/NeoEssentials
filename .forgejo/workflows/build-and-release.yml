@@ -172,7 +172,10 @@ jobs:
       - name: Locate built jar
         id: jar
         run: |
-          jar_path=$(ls -t build/libs/*.jar | head -n 1)
+          # The shadowed "-all" jar is the one that ships. Other jars in build/libs (the plain jar)
+          # must never be picked by accident, whatever order Gradle wrote them in.
+          jar_path=$(ls -t build/libs/*-all.jar | head -n 1)
+          if [ -z "$jar_path" ]; then echo "No -all jar in build/libs"; exit 1; fi
           echo "path=${jar_path}" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "${jar_path}")" >> "$GITHUB_OUTPUT"
 

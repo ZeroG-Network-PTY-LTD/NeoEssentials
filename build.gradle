@@ -558,6 +558,8 @@ tasks.withType(JavaCompile).configureEach {
 // shops with another economy), at its own version economy_api_version. The old internal
 // shop.api.ShopEconomyAdapter is deliberately not in it. Publish it locally with ./gradlew publishApiPublicationToMavenLocal.
 // JitPack can't build Minecraft code, so jitpack.yml stays vault-api only.
+// The API jars go to build/libs/api, not build/libs, so the release step never picks one of them
+// up as the mod jar.
 def apiIncludes = ['com/zerog/neoessentials/api/economy/**']
 def economyApiVersion = project.property('economy_api_version')
 
@@ -566,6 +568,7 @@ def apiJar = tasks.register('apiJar', Jar) {
     description = 'The public economy API classes, for other mods to compile against'
     archiveBaseName = 'neoessentials-api'
     archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
     from(sourceSets.main.output.classesDirs) { include apiIncludes }
 }
 
@@ -573,6 +576,7 @@ def apiSourcesJar = tasks.register('apiSourcesJar', Jar) {
     group = 'build'
     archiveBaseName = 'neoessentials-api'
     archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
     archiveClassifier = 'sources'
     from(sourceSets.main.allJava) { include apiIncludes }
 }
@@ -593,6 +597,7 @@ def apiJavadocJar = tasks.register('apiJavadocJar', Jar) {
     group = 'build'
     archiveBaseName = 'neoessentials-api'
     archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
     archiveClassifier = 'javadoc'
     from(apiJavadoc)
 }
