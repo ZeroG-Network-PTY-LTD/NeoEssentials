@@ -41,4 +41,20 @@ class StorageRulesTest {
         assertFalse(StorageRules.lock(true, false, false), "any other block answers as normal");
         assertFalse(StorageRules.lock(false, false, true), "protectChestsFromAutomation false lets hoppers work");
     }
+
+    @Test void othersMayPutVanillaBlocksNextToAShopsStorage() {
+        assertTrue(StorageRules.mayPlaceNextTo(false, false, false, false), "stone or a modded block with no block entity");
+        assertTrue(StorageRules.mayPlaceNextTo(false, true, true, false), "a market row: another player's own chest, barrel or hopper beside it");
+    }
+
+    @Test void othersMayNotJoinAShopsChestOrPlaceModdedBlockEntitiesNextToIt() {
+        assertFalse(StorageRules.mayPlaceNextTo(false, true, true, true), "a chest that would make the shop's chest a double chest");
+        assertFalse(StorageRules.mayPlaceNextTo(false, true, false, false), "a Sophisticated Storage controller or a pipe");
+        assertFalse(StorageRules.mayPlaceNextTo(false, true, false, true), "a modded chest that would pair with the shop's");
+    }
+
+    @Test void theOwnerAndAdminsMayPlaceAnything() {
+        assertTrue(StorageRules.mayPlaceNextTo(true, true, false, false));
+        assertTrue(StorageRules.mayPlaceNextTo(true, true, true, true), "the owner makes their own shop chest a double chest");
+    }
 }

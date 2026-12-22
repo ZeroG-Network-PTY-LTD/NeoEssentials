@@ -9,6 +9,7 @@ import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
@@ -83,23 +84,30 @@ public final class SignEvents {
     }
 
     /**
-     * Others may not place a block with a block entity right against a shop's storage block. Some
+     * Others may not place certain blocks right against a shop's storage block: another mod's block
+     * with a block entity, or a chest that would join the shop's chest into a double chest. Some
      * mods reach a storage block from the block next to it without asking for its item handler,
-     * so the {@link ShopChestGuard} can't stop them: a Sophisticated Storage controller placed
-     * against a shop's chest hands its items to any hopper under the controller. A chest placed
-     * against a shop's chest would also join it into a double chest. Signs are left to
-     * {@link #register}, which tells a player when a chest already stocks someone else's shop.
+     * so the {@link ShopChestGuard} can't stop them. See {@link StorageRules#mayPlaceNextTo}.
+     * Signs are left to {@link #register}, which tells a player when a block already stocks
+     * someone else's shop.
      */
     private static void guardNeighbours(BlockEvent.EntityPlaceEvent event, ServerPlayer player, ServerLevel level) {
-        if (!event.getPlacedBlock().hasBlockEntity()) return;
+        BlockState placed = event.getPlacedBlock();
+        if (!placed.hasBlockEntity()) return;
         Shops shops = Shops.get();
         if (shops == null || shops.signCount() == 0) return;
+        BlockPos pos = event.getPos();
         List<SignShop> next = new ArrayList<>();
         for (Direction d : Direction.values()) {
-            BlockPos at = event.getPos().relative(d);
+            BlockPos at = pos.relative(d);
             if (level.isLoaded(at)) next.addAll(ShopBlocks.shopsAtChest(shops, level, at));
         }
-        if (next.isEmpty() || mayManage(player, next)) return;
+        if (next.isEmpty()) return;
+        BlockPos other = ShopBlocks.otherHalf(placed, pos);
+        boolean joins = other != null && level.isLoaded(other) && level.getBlockState(other).is(placed.getBlock())
+            && !ShopBlocks.shopsAtChest(shops, level, other).isEmpty();
+        boolean vanilla = "minecraft".equals(BuiltInRegistries.BLOCK.getKey(placed.getBlock()).getNamespace());
+        if (StorageRules.mayPlaceNextTo(mayManage(player, next), true, vanilla, joins)) return;
         event.setCanceled(true);
         tell(player, SHOP + "storage_neighbour_protected");
     }
@@ -233,21 +241,22 @@ public final class SignEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
         Shops shops = Shops.get();
         if (shops == null) return;
         ServerLevel level = LevelCompat.of(player);
+        boolean mainHand = event.getHand() == InteractionHand.MAIN_HAND;
         Optional<SignShop> shop = shops.sign(ShopBlocks.place(level, event.getPos()));
         if (shop.isPresent()) {
             event.setCanceled(true);
-            if (clickAllowed(player)) use(player, shop.get(), true, "sign");
+            if (mainHand && clickAllowed(player)) use(player, shop.get(), true, "sign");
             return;
         }
-        // A shop's storage block opens only for its owner and for admins.
+        // A shop's storage block opens only for its owner and for admins, with either hand.
         List<SignShop> users = ShopBlocks.shopsAtChest(shops, level, event.getPos());
         if (!users.isEmpty() && !mayManage(player, users)) {
             event.setCanceled(true);
-            tell(player, SHOP + "chest_protected");
+            if (mainHand) tell(player, SHOP + "chest_protected");
         }
     }
 

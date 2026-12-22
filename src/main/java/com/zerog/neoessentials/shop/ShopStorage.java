@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -71,11 +72,12 @@ final class ShopStorage {
     }
 
     /**
-     * Hoppers pass their items on by themselves, and furnaces, brewing stands and crafters use them
-     * up. None of that goes through the item handler, so the guard can't stop it.
+     * Hoppers pass their items on by themselves, dispensers and droppers throw them out when anyone
+     * powers them with redstone, and furnaces, brewing stands and crafters use them up. None of that
+     * goes through the item handler, so the guard can't stop it. Droppers are dispensers too.
      */
     private static boolean movesOrUsesItems(BlockEntity be) {
-        return be instanceof HopperBlockEntity || be instanceof AbstractFurnaceBlockEntity
+        return be instanceof HopperBlockEntity || be instanceof DispenserBlockEntity || be instanceof AbstractFurnaceBlockEntity
             || be instanceof BrewingStandBlockEntity || be instanceof CrafterBlockEntity;
     }
 
