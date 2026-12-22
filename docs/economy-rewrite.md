@@ -1,6 +1,6 @@
 # Economy rewrite: owner notes
 
-Branch `experimental/economy-rewrite`. The economy, `/pay`, `/sell`, worth, Vault, sign, chest and NPC
+Pull request branch `feat/economy-rewrite-1.21.x` (the work was done on `experimental/economy-rewrite`). The economy, `/pay`, `/sell`, worth, Vault, sign, chest and NPC
 shops, the auction house and crates are rebuilt on one new bank. Commands, permission nodes,
 translation keys, placeholders and dashboard routes stay the same, apart from the differences listed
 below.
@@ -189,15 +189,15 @@ collections `bank_*`, `shop_signs`, `shop_npcs`, `shop_imports`, `crate_imports`
 
 ## Testing it by hand
 
-`run/` in this worktree is a fresh copy of the dev server's `run/` (world, config, data) taken on
-2026-12-17. It has been started many times since (see the task list), so the first-start
-import has already run there. To see the import again, take a fresh copy of the dev server's `run/`.
+Use a copy of a server's data, never the live folder. Put the mod jar (or `./gradlew runServer`) on
+the copy, with `online-mode` off for test clients. The first start runs the import; to see it again,
+take a fresh copy.
 
-- Start: `./gradlew runServer` in the worktree.
-- Join: `localhost:25667`. `online-mode` is off.
-- RCON: port 25675, password in `run/rcon_password.txt`.
-- Dashboard: ports 25690/25691 on 127.0.0.1, start it with `/dashboard start`.
-- Passwords, tokens and webhooks were blanked in the copy, and votifier is off.
+- The import reports are in `neoessentials/bank/records/imports`, `neoessentials/shops/records/imports`,
+  `neoessentials/auction/records/imports` and `neoessentials/crates/imports`.
+- `/bank tx 1` shows the import transaction with every imported balance.
+- `testing/` has start files and the Mineflayer bots; `docs/economy-rewrite-test-checklist.md` and
+  Part B of the task list say what to check by hand.
 
 ## Deliberate differences
 
@@ -476,9 +476,12 @@ in `neoessentials/languages` keeps its old wording for those until the owner upd
 - Importing real balances, worth prices and pay toggles. The dev copy in `run/` had none
   (`economy_balances` was empty). On 2026-12-20 the import ran on seeded old data instead (7
   balances with decimals, 5 prices, 3 pay toggles) and every balance matched the report; a corrupt
-  balances file and a corrupt worth file both kept that part off as planned. Real data from the
-  live server has still never been imported. Before merging, run the import once on a copy of the
-  live server's data and compare balances with the import report.
+  balances file and a corrupt worth file both kept that part off as planned. On 2026-12-22 the
+  merged pull request branch ran the import again on a copy of the dev server's data with seeded old
+  balances, worth prices, pay toggles and auction listings: every balance, shop, lot and crate key
+  came over, the old files were unchanged byte for byte, and no imported account was closed as
+  inactive. Real data from the live server has still never been imported. Before merging, run the
+  import once on a copy of the live server's data and compare balances with the import report.
 - Saving a chest's chunk after a trade on Minecraft versions other than 1.21.1.
 - Settling a reserved auction lot after a real crash between reserving and paying (unit tests only).
 - Modded items in shops, auctions and crates; shift-click, drag and number keys in the menus with a
@@ -499,12 +502,12 @@ in `neoessentials/languages` keeps its old wording for those until the owner upd
 
 ## Left before merge
 
-- The branch `experimental/economy-rewrite` exists only on this computer. It has not been pushed and
-  has no pull request yet.
-- It is built for 1.21.x only. Porting to 26.1.x and 26.2.x is not planned yet. The rewrite touches
-  many files, so a port is best done once 1.21.x is merged and settled, one branch at a time, with
-  the same task list.
-- The three changelogs (GitHub, CurseForge, Modrinth) on each branch still need an entry. Draft them
-  at merge time, from the Deliberate differences above.
+- The pull request from `feat/economy-rewrite-1.21.x` into `1.21.x` is a draft until the hand checks
+  pass.
+- It is built for 1.21.x only. The ports to 26.1.x, 26.2.x and 26.3.x follow as separate pull
+  requests once 1.21.x is merged and settled, one branch at a time, with the same task list.
+- The changelog entries are in the pull request. The 26.x ports add theirs to the CurseForge and
+  Modrinth files of each branch.
 - The open items in Part B of [economy-rewrite-task-list.md](economy-rewrite-task-list.md),
-  including the real-data import.
+  including the import on a copy of the live server's real data and an old crate key item made by
+  the old build.
