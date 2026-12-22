@@ -84,6 +84,28 @@ class ShopChestsTest {
         }
     }
 
+    @Test void neighbourBlocksAreFoundByPlaceAndForgottenWithTheShop() {
+        Shops shops = new Shops(new JsonFileDataStore(dir.toFile()), new Shops.Loaded(Map.of(), Map.of(), List.of()));
+        try {
+            Place hopper = new Place("minecraft:overworld", -1, 152, 7);
+            SignShop shop = ShopDataTest.playerShop();
+            shops.put(shop);
+            assertTrue(shops.atNeighbour(hopper).isEmpty());
+            shops.put(shop.withNeighbours(List.of(new SignShop.Neighbour(hopper, "minecraft:hopper", true))));
+            assertEquals(1, shops.atNeighbour(hopper).size());
+            shops.put(shops.sign(shop.key()).orElseThrow().withNeighbours(List.of()));
+            assertTrue(shops.atNeighbour(hopper).isEmpty(), "an unlinked, forgotten block is no longer found");
+            shops.put(shop.withNeighbours(List.of(new SignShop.Neighbour(hopper, "minecraft:hopper", true))));
+            shops.remove(shop.key());
+            assertTrue(shops.atNeighbour(hopper).isEmpty(), "removing the shop forgets its blocks");
+            shops.use(new Shops.Loaded(Map.of(shop.key(), shop.withNeighbours(List.of(new SignShop.Neighbour(hopper, "minecraft:hopper", false)))),
+                Map.of(), List.of()));
+            assertEquals(1, shops.atNeighbour(hopper).size(), "a reload indexes them again");
+        } finally {
+            shops.close();
+        }
+    }
+
     @Test void nearbyAndNegativeCoordinatesDoNotShareASpot() {
         Set<Long> spots = new java.util.HashSet<>();
         for (int x = -2; x <= 2; x++) for (int y = -64; y <= -62; y++) for (int z = -2; z <= 2; z++) spots.add(Shops.spot(x, y, z));

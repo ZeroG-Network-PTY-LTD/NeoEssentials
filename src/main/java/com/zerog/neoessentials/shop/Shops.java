@@ -42,6 +42,8 @@ public final class Shops implements AutoCloseable {
     private final Map<String, SignShop> signs = new ConcurrentHashMap<>();
     /** Chest key to the keys of the signs that sell from it. Several signs may share a chest. */
     private final Map<String, Set<String>> byChest = new ConcurrentHashMap<>();
+    /** Place key of a recorded neighbour block to the keys of the signs that recorded it. */
+    private final Map<String, Set<String>> byNeighbour = new ConcurrentHashMap<>();
     /**
      * The coordinates of every shop chest, in any dimension, packed into one number, with how many
      * chests share them. A quick first check for the hopper guard, which is asked about every
@@ -127,6 +129,7 @@ public final class Shops implements AutoCloseable {
         Set<Place> before = chests();
         signs.clear();
         byChest.clear();
+        byNeighbour.clear();
         chestSpots.clear();
         npcs.clear();
         npcByEntity.clear();
@@ -147,6 +150,18 @@ public final class Shops implements AutoCloseable {
     /** The signs that trade from the chest at this place. */
     public List<SignShop> atChest(Place chest) {
         Set<String> keys = byChest.get(chest.key());
+        if (keys == null) return List.of();
+        List<SignShop> found = new ArrayList<>();
+        for (String key : keys) {
+            SignShop s = signs.get(key);
+            if (s != null) found.add(s);
+        }
+        return found;
+    }
+
+    /** The signs that recorded a neighbour block at this place (see {@link SignShop#neighbours}). */
+    public List<SignShop> atNeighbour(Place pos) {
+        Set<String> keys = byNeighbour.get(pos.key());
         if (keys == null) return List.of();
         List<SignShop> found = new ArrayList<>();
         for (String key : keys) {
@@ -198,7 +213,10 @@ public final class Shops implements AutoCloseable {
 
     public void put(SignShop shop) {
         SignShop old = signs.get(shop.key());
-        if (old != null) unindexChest(old);
+        if (old != null) {
+            unindexChest(old);
+            unindexNeighbours(old);
+        }
         index(shop);
         publishSpots();
         version.incrementAndGet();
@@ -214,6 +232,7 @@ public final class Shops implements AutoCloseable {
         SignShop old = signs.remove(key);
         if (old == null) return Optional.empty();
         unindexChest(old);
+        unindexNeighbours(old);
         publishSpots();
         version.incrementAndGet();
         if (old.chest() != null) tellChest(old.chest());
@@ -240,6 +259,7 @@ public final class Shops implements AutoCloseable {
 
     private void index(SignShop shop) {
         signs.put(shop.key(), shop);
+        for (SignShop.Neighbour n : shop.neighbours()) byNeighbour.computeIfAbsent(n.pos().key(), k -> ConcurrentHashMap.newKeySet()).add(shop.key());
         if (shop.chest() == null) return;
         Set<String> keys = byChest.computeIfAbsent(shop.chest().key(), k -> {
             chestSpots.merge(spot(shop.chest()), 1, Integer::sum);
@@ -255,6 +275,15 @@ public final class Shops implements AutoCloseable {
         keys.remove(shop.key());
         if (keys.isEmpty() && byChest.remove(shop.chest().key()) != null) {
             chestSpots.computeIfPresent(spot(shop.chest()), (k, n) -> n > 1 ? n - 1 : null);
+        }
+    }
+
+    private void unindexNeighbours(SignShop shop) {
+        for (SignShop.Neighbour n : shop.neighbours()) {
+            byNeighbour.computeIfPresent(n.pos().key(), (k, keys) -> {
+                keys.remove(shop.key());
+                return keys.isEmpty() ? null : keys;
+            });
         }
     }
 

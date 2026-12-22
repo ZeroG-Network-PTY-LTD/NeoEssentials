@@ -45,7 +45,37 @@ final class ShopJson {
         o.add("hologram", h);
         o.add("sales", sales(s.sales()));
         o.addProperty("lowStockAt", s.lowStockAt());
+        if (!s.neighbours().isEmpty()) {
+            JsonArray neighbours = new JsonArray();
+            for (SignShop.Neighbour n : s.neighbours()) {
+                JsonObject no = new JsonObject();
+                no.addProperty("pos", n.pos().key());
+                no.addProperty("block", n.block());
+                no.addProperty("linked", n.linked());
+                neighbours.add(no);
+            }
+            o.add("neighbours", neighbours);
+        }
         return o;
+    }
+
+    /**
+     * The blocks the owner placed against the storage block. Records saved before links existed
+     * have none. One that can't be read is left out, not the whole shop: it only costs a link.
+     */
+    private static List<SignShop.Neighbour> readNeighbours(JsonObject o) {
+        List<SignShop.Neighbour> list = new ArrayList<>();
+        JsonElement e = o.get("neighbours");
+        if (e == null || !e.isJsonArray()) return list;
+        for (JsonElement item : e.getAsJsonArray()) {
+            try {
+                JsonObject no = item.getAsJsonObject();
+                list.add(new SignShop.Neighbour(place(text(no, "pos")), text(no, "block"), no.has("linked") && no.get("linked").getAsBoolean()));
+            } catch (RuntimeException unreadable) {
+                // Skipped: the owner links the block again.
+            }
+        }
+        return list;
     }
 
     static SignShop readSign(JsonObject o) {
@@ -63,7 +93,7 @@ final class ShopJson {
             optAmount(o, "buy"), optAmount(o, "sell"), optText(o, "item"), optText(o, "components"),
             chestKey == null ? null : place(chestKey), commands,
             new SignShop.Hologram(h.get("enabled").getAsBoolean(), h.get("x").getAsDouble(), h.get("y").getAsDouble(), h.get("z").getAsDouble()),
-            readSales(o.getAsJsonObject("sales")), o.get("lowStockAt").getAsInt());
+            readSales(o.getAsJsonObject("sales")), o.get("lowStockAt").getAsInt(), readNeighbours(o));
     }
 
     static JsonObject write(NpcShop n) {

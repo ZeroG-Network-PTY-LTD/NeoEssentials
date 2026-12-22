@@ -24,12 +24,38 @@ import java.util.UUID;
  * @param chest      the stock chest of a player shop, null for admin shops
  * @param commands   set for command shops only
  * @param lowStockAt tell the owner when stock drops to this; 0 means the server default
+ * @param neighbours blocks with a block entity the owner placed right against the storage block
+ *                   after the shop was made, and whether each is linked (may take items out);
+ *                   empty for admin shops and for records saved before links existed
  */
 public record SignShop(Place sign, UUID owner, String ownerName, int quantity, BigDecimal buy, BigDecimal sell,
                        String item, String components, Place chest, CommandSale commands, Hologram hologram,
-                       Sales sales, int lowStockAt) {
+                       Sales sales, int lowStockAt, List<Neighbour> neighbours) {
 
     public static final String ADMIN_NAME = "Admin Shop";
+
+    public SignShop {
+        neighbours = neighbours == null ? List.of() : List.copyOf(neighbours);
+    }
+
+    /** A shop with no neighbour blocks recorded, as every shop was before links existed. */
+    public SignShop(Place sign, UUID owner, String ownerName, int quantity, BigDecimal buy, BigDecimal sell,
+                    String item, String components, Place chest, CommandSale commands, Hologram hologram,
+                    Sales sales, int lowStockAt) {
+        this(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, hologram, sales, lowStockAt, List.of());
+    }
+
+    /**
+     * A block the owner placed against the shop's storage block.
+     *
+     * @param pos    where it is
+     * @param block  its block id when it was placed, so a block swapped in some other way is not trusted
+     * @param linked the owner linked it: it may take items out of the storage, through the item
+     *               handler, from its own side
+     */
+    public record Neighbour(Place pos, String block, boolean linked) {
+        public Neighbour withLinked(boolean now) { return new Neighbour(pos, block, now); }
+    }
 
     /** What a {@code [Command]} sign runs. {@code label} is what is bought, from line 4. */
     public record CommandSale(List<String> commands, boolean runAsPlayer, String permission, String label) {
@@ -59,22 +85,39 @@ public record SignShop(Place sign, UUID owner, String ownerName, int quantity, B
     public String key() { return sign.key(); }
 
     public SignShop withPrices(BigDecimal newBuy, BigDecimal newSell) {
-        return new SignShop(sign, owner, ownerName, quantity, newBuy, newSell, item, components, chest, commands, hologram, sales, lowStockAt);
+        return new SignShop(sign, owner, ownerName, quantity, newBuy, newSell, item, components, chest, commands, hologram, sales, lowStockAt, neighbours);
+    }
+
+    public SignShop withQuantity(int newQuantity) {
+        return new SignShop(sign, owner, ownerName, newQuantity, buy, sell, item, components, chest, commands, hologram, sales, lowStockAt, neighbours);
     }
 
     public SignShop withItem(String newItem, String newComponents) {
-        return new SignShop(sign, owner, ownerName, quantity, buy, sell, newItem, newComponents, chest, commands, hologram, sales, lowStockAt);
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, newItem, newComponents, chest, commands, hologram, sales, lowStockAt, neighbours);
     }
 
     public SignShop withCommands(CommandSale newCommands) {
-        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, newCommands, hologram, sales, lowStockAt);
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, newCommands, hologram, sales, lowStockAt, neighbours);
     }
 
     public SignShop withHologram(Hologram newHologram) {
-        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, newHologram, sales, lowStockAt);
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, newHologram, sales, lowStockAt, neighbours);
     }
 
     public SignShop withSales(Sales newSales) {
-        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, hologram, newSales, lowStockAt);
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, hologram, newSales, lowStockAt, neighbours);
+    }
+
+    public SignShop withChest(Place newChest) {
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, newChest, commands, hologram, sales, lowStockAt, neighbours);
+    }
+
+    public SignShop withNeighbours(List<Neighbour> newNeighbours) {
+        return new SignShop(sign, owner, ownerName, quantity, buy, sell, item, components, chest, commands, hologram, sales, lowStockAt, newNeighbours);
+    }
+
+    /** The recorded neighbour at this place, if any. */
+    public java.util.Optional<Neighbour> neighbourAt(Place pos) {
+        return neighbours.stream().filter(n -> n.pos().equals(pos)).findFirst();
     }
 }

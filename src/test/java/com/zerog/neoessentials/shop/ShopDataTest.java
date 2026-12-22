@@ -47,6 +47,36 @@ class ShopDataTest {
         assertEquals(shop.withItem(null, null), ShopJson.readSign(ShopJson.write(shop.withItem(null, null))));
     }
 
+    @Test void linkedNeighboursSurviveTheStore() {
+        Place hopper = new Place("minecraft:overworld", -1, 152, 7);
+        Place pipe = new Place("minecraft:overworld", 0, 153, 7);
+        SignShop shop = playerShop().withNeighbours(List.of(new SignShop.Neighbour(hopper, "minecraft:hopper", true),
+            new SignShop.Neighbour(pipe, "pipez:item_pipe", false)));
+        assertEquals(shop, ShopJson.readSign(ShopJson.write(shop)));
+        assertTrue(shop.neighbourAt(hopper).orElseThrow().linked());
+        assertTrue(ShopJson.readSign(ShopJson.write(shop)).withPrices(null, BigDecimal.ONE).neighbourAt(pipe).isPresent(),
+            "changes to a shop keep its neighbours");
+        assertFalse(ShopJson.write(playerShop()).has("neighbours"), "shops without any write nothing new");
+    }
+
+    @Test void recordsFromBeforeLinksLoadWithNone() {
+        JsonObject old = ShopJson.write(playerShop());
+        old.remove("neighbours");
+        assertEquals(List.of(), ShopJson.readSign(old).neighbours());
+        assertEquals(playerShop(), ShopJson.readSign(old));
+    }
+
+    @Test void anUnreadableNeighbourCostsOnlyThatLink() {
+        JsonObject record = ShopJson.write(playerShop().withNeighbours(List.of(
+            new SignShop.Neighbour(new Place("minecraft:overworld", -1, 152, 7), "minecraft:hopper", true))));
+        JsonObject broken = new JsonObject();
+        broken.addProperty("pos", "nonsense");
+        record.getAsJsonArray("neighbours").add(broken);
+        SignShop read = ShopJson.readSign(record);
+        assertEquals(1, read.neighbours().size());
+        assertEquals("minecraft:hopper", read.neighbours().get(0).block());
+    }
+
     @Test void npcShopsSurviveTheStore() {
         NpcShop shop = new NpcShop(UUID.randomUUID(), UUID.randomUUID(), "Smith", ALICE, new NpcShop.Spot("minecraft:overworld", 1.5, 64, -2.25),
             "minecraft:villager", true, List.of(
