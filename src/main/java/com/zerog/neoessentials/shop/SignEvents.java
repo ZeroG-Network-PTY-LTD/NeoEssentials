@@ -12,13 +12,18 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
@@ -40,9 +45,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -459,14 +466,47 @@ public final class SignEvents {
         if (hit.isEmpty()) {
             if (ShopLinks.linkedToOthers(level, event.getPos(), event.getPlayer() instanceof ServerPlayer p ? p : null)) {
                 event.setCanceled(true);
-                if (event.getPlayer() instanceof ServerPlayer p) tell(p, SHOP + "link_protected");
+                if (event.getPlayer() instanceof ServerPlayer p) {
+                    tell(p, SHOP + "link_protected");
+                    putBack(p, level, event.getPos(), hit);
+                }
             }
             return;
         }
         if (!(event.getPlayer() instanceof ServerPlayer player) || !mayManage(player, hit)) {
             event.setCanceled(true);
-            if (event.getPlayer() instanceof ServerPlayer player) tell(player, SHOP + "cannot_break_other");
+            if (event.getPlayer() instanceof ServerPlayer player) {
+                tell(player, SHOP + "cannot_break_other");
+                putBack(player, level, event.getPos(), hit);
+            }
         }
+    }
+
+    /**
+     * Sends the player the blocks of a refused break as the server has them, block entities
+     * included: the broken block, and each affected shop's sign and storage block. On 26.1 a break
+     * cancelled on the server sends back only the block itself, without its block entity, so a
+     * shop sign could come back blank until the chunk is loaded again (1.21.1 also sent the block
+     * entity). Sent after the game's own answer to the break, which comes later in this tick.
+     */
+    private static void putBack(ServerPlayer player, ServerLevel level, BlockPos pos, List<SignShop> hit) {
+        Set<BlockPos> blocks = new LinkedHashSet<>();
+        blocks.add(pos.immutable());
+        for (SignShop shop : hit) {
+            blocks.add(ShopBlocks.pos(shop.sign()));
+            if (shop.chest() != null) blocks.addAll(ShopBlocks.chestHalves(level, ShopBlocks.pos(shop.chest())));
+        }
+        MinecraftServer server = level.getServer();
+        server.schedule(new TickTask(server.getTickCount(), () -> {
+            if (player.hasDisconnected() || player.level() != level) return;
+            for (BlockPos at : blocks) {
+                if (!level.isLoaded(at)) continue;
+                player.connection.send(new ClientboundBlockUpdatePacket(level, at));
+                BlockEntity blockEntity = level.getBlockEntity(at);
+                Packet<ClientGamePacketListener> data = blockEntity == null ? null : blockEntity.getUpdatePacket();
+                if (data != null) player.connection.send(data);
+            }
+        }));
     }
 
     /** Last, so a break that another mod cancels (a land claim) leaves the shop alone. */
