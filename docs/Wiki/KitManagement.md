@@ -124,7 +124,7 @@ via `/createkit`/`/delkit` rather than hand-editing storage files):
 | `newPlayerKit.kitName` | string | `""` (none) | Kit name to auto-give on first join when `newPlayerKit.enabled` is `true` (nested under `kits.newPlayerKit`, not a flat key) |
 | `logKitUsage` | boolean | `true` | Log kit claims to console |
 | `pastebinCreatekit` | boolean | `false` | When `true`, `/createkit` returns a simulated pastebin link instead of saving the kit. This is a placeholder: no real upload happens and the kit is not stored. Leave it `false` for normal use. |
-| `commandCosts.<command>` | number | `0` | Economy cost to run a given kit command. Valid keys: `kit`, `createkit`, `delkit`, `listkits`. `/kit <name> <player>` charges the sender. If the claim fails after payment, the sender is refunded. |
+| `commandCosts.<command>` | number | `0` | Economy cost to run a given kit command. Valid keys: `kit`, `createkit`, `delkit`, `listkits`. `/kit <name> <player>` charges the sender. If the claim fails after payment, the sender is refunded. `/listkits` charges only when it shows a page: a page number that does not exist, or an empty list, costs nothing. |
 
 `/showkit` has no dedicated config toggle. It's always available to anyone with `neoessentials.showkit`.
 

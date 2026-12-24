@@ -138,8 +138,10 @@ database (MySQL) does not confirm the payment, the items stay taken and an admin
 transaction and the items, because the payment may have been saved. A sale worth more than one
 payment can hold is refused with a message.
 
-`/payconfirmtoggle` (permission `neoessentials.payconfirmtoggle`) belongs to the item and misc
-commands, not to the economy module.
+`/payconfirmtoggle` (permission `neoessentials.payconfirmtoggle`) turns payment confirmation on or
+off for yourself. With it on, `/pay` first asks, and the same `/pay` again (same player, same
+amount) within 30 seconds pays; you can also click the question. It is off until you turn it on,
+and the setting is kept over restarts. The command has its own toggle in the `commands` section.
 
 ### Admin commands
 
@@ -149,7 +151,7 @@ commands, not to the economy module.
 | `/eco take` | `/eco take <player> <amount>` | same | Take money (to the server account). |
 | `/eco set` | `/eco set <player> <amount>` | same | Set a balance. |
 | `/eco reset` | `/eco reset <player>` | same | Set a balance back to the starting balance. |
-| `/eco history` | `/eco history [player]` | same; `[player]` also needs OP 2 | The newest 20 bank transactions, then the history kept from the old economy. |
+| `/eco history` | `/eco history [player]` | same; `[player]` also needs OP 2 | The newest 20 bank transactions, then the history kept from the old economy. A selector shows each matched player's history. |
 | `/economy` | alias | same | Alias of `/eco`. |
 | `/bank tx` | `/bank tx <number>` | `neoessentials.economy.bank.lookup` or OP 2 | Show one transaction with every balance change. |
 | `/bank statement` | `/bank statement <player> [count]` | same | A player's newest transactions (10 by default, up to 100). `server` and `tax` name the server's own accounts; `"system:<name>"` in quotes any other. |
@@ -158,10 +160,17 @@ commands, not to the economy module.
 
 Notes:
 
-- `<player>` is a player name, online or offline. Target selectors (`@p`) and UUIDs are not
-  accepted.
-- `/eco` opens an account for a player who has none, then makes the change. Each change is one
-  payment to or from the server account, so it is in the records with the admin who did it.
+- `<player>` is a player name, online or offline, or a target selector such as `@p`, `@a`, `@s`,
+  `@r` or `@a[distance=..10]` (`@e` only with `type=player`). Selectors follow the game's own
+  rules: command blocks, the console, RCON and OP level 2 may use them. UUIDs are not accepted.
+- A selector changes every player it matches, with one payment each. The reply sums up, for
+  example `Gave $5.00 each to 3 players, $15.00 in total.`; a player whose change is refused is
+  named with the reason, and the others still get theirs. A selector that matches nobody says so
+  and changes nothing. A command block's output signal is the number of players changed.
+- A player without an account gets one as part of the payment, with the starting balance. A
+  refused change (above the maximum balance, not enough to take, cancelled by a mod) opens
+  nothing. Each change is one payment to or from the server account, so it is in the records with
+  the admin (or `@` for a command block) who did it.
 - `/eco give`, `take` and `set` refuse amounts with more decimals than the currency has.
 - `/bank undo` and history lookups read the ledger off the server thread when a player runs them.
   From the console and RCON they read right away, so the answer can be shown.
@@ -246,6 +255,7 @@ Other economy data is kept in [storage backend](Storage) collections:
 | Collection | Contents |
 |---|---|
 | `bank_pay_toggles` | Players who changed `/paytoggle` |
+| `bank_pay_confirm` | Players who changed `/payconfirmtoggle` |
 | `bank_item_prices` | Item prices set with `/setworth` |
 | `bank_last_active` | When each player was last seen, for inactive accounts |
 | `bank_names` | Player names for the records |
@@ -296,8 +306,8 @@ done-marker and runs again at the next start:
 - **Old history, last activity, pay toggles, worth prices:** the economy starts without that part.
   The admin log says `Economy import of ... FAILED and runs again at the next start`.
 - **Shops, crates, auction house:** that module stays off until the next start.
-- The economy also stays off if its own collections (`bank_pay_toggles`, `bank_item_prices`,
-  `bank_last_active`) can't be read.
+- The economy also stays off if its own collections (`bank_pay_toggles`, `bank_pay_confirm`,
+  `bank_item_prices`, `bank_last_active`) can't be read.
 
 A store file that can't be read is copied aside as `<name>.corrupt-<time>`. Fix or replace it, then
 restart.
@@ -604,7 +614,8 @@ from an older version gets the settings it lacks written in, with the values alr
   Money the bank refuses is owed and paid at the next join. See [Crates](neoecrates).
 - **Kit costs** (`/kit`, `/createkit`, `/delkit`, `/listkits`) are charged through the bank,
   decimals included. `/createkit` and `/delkit` charge only after their checks pass and give the
-  cost back if the kit can't be saved or deleted. See [Kit Management](KitManagement).
+  cost back if the kit can't be saved or deleted. `/listkits` checks the page number first, so a
+  page that does not exist costs nothing. See [Kit Management](KitManagement).
 
 ---
 
