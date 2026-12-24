@@ -678,6 +678,15 @@ in its own `run/` folder.
       > did not open crates).
 
       > Your hand test 2026-12-22 with a second account: pay, sell, shops and /ah all work correctly.
+- [ ] **`/pay` confirmation.** In `bank.json`, set `pay.confirm.byDefault` to `true` and
+      `fromAmount` to `50`, then `/neoessentials reload`. As WhiteyHyena:
+      - `/pay <you> 10` pays at once (below 50).
+      - `/pay <you> 60` only asks: the amount, the fee and what you get, with **[Confirm]** and
+        **[Cancel]**. Click Confirm: paid once. Click Confirm again: "no payment waiting".
+      - `/pay <you> 60`, click Cancel: nothing paid.
+      - `/pay <you> 60`, wait longer than `seconds` (30), click Confirm: nothing paid.
+      - `/payconfirmtoggle` (turns it off for that player only), `/pay <you> 60`: pays at once.
+      Set `byDefault` back to `false` afterwards.
 ## B2. Notepad on the record files
 
 - [x] **Readable records.** Open `run/neoessentials/bank/records/transactions/` (newest day) in
@@ -770,6 +779,10 @@ The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in 
 
 ## B6. A real copy of the live server's data
 
+Not needed for more testing or for review. It is needed once, before this build first starts on
+the live server, because the import runs only on the first start and reads the real old files.
+The tests cover the old file formats with made-up data only.
+
 - [ ] **Real import.** Copy the live server's `world`, `config` and `neoessentials` folders (with
       the server stopped, or from a backup) into a fresh folder, and start this build there once
       with online-mode on or off as the live server uses. Then:
@@ -824,6 +837,12 @@ The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in 
         each later refusal from about 3.1 s to about 50 ms. See `build/open-items/`.
       - A mistyped name in the dashboard or `/eco give` on an offline server opens an account for
         that name, as `/eco` always did.
+- [x] **`/pay` confirmation default.** `/payconfirmtoggle` now works, but should players be asked
+      before they have chosen?
+      > Your decision (2026-12-24): make it a setting in the economy config. Done: `bank.json` →
+      > `pay.confirm` with `byDefault` (off), `fromAmount` (0, every payment) and `seconds` (30).
+      > The question now shows the fee and what the other player gets, with Confirm and Cancel
+      > buttons (`/pay confirm`, `/pay cancel`). A player's own `/payconfirmtoggle` wins.
 - [x] **Kit command costs.** Your decision (2026-12-20): `kits.commandCosts` (`kit`, `createkit`,
       `delkit`, `listkits`) stay as they are: optional, 0 by default, for owners who build rank
       or permission setups. `docs/Wiki/KitManagement.md` now says `/createkit` charges after its
