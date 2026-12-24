@@ -50,11 +50,11 @@
 | `/baltop` | `/baltop [page]` | `neoessentials.economy.baltop` | ✅ | View top player balances |
 | `/balancetop` | alias for `/baltop` | same | ✅ | Alias |
 | `/btop` | alias for `/baltop` | same | ✅ | Alias |
-| `/eco` | `/eco give\|take\|set <player> <amount>`, `/eco reset <player>`, `/eco history [player]` | `neoessentials.economy.eco` | 🔒 | Admin economy management |
+| `/eco` | `/eco give\|take\|set <player> <amount>`, `/eco reset <player>`, `/eco history [player]` | `neoessentials.economy.eco` | 🔒 | Admin economy management. `<player>` is a name (online or offline) or a selector such as `@p` or `@a` (OP 2, command blocks, console) |
 | `/economy` | alias for `/eco` | same | 🔒 | Alias |
 | `/bank` | `/bank tx <number>`, `/bank statement <player> [count]` | `neoessentials.economy.bank.lookup` | 🔒 | Look up bank transactions and statements |
 | `/bank undo` | `/bank undo <number>` | `neoessentials.economy.bank.lookup` + `neoessentials.economy.bank.undo` | 🔒 | Pay a transaction back |
-| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment |
+| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment: with it on, repeat the same `/pay` within 30 seconds to send it. Off by default, kept over restarts |
 
 > Sign shops (`/chestshop`), NPC shops (`/npcshop`), the auction house (`/ah`) and `/vault` are
 > listed with their permissions on the [Economy System](EconomySystem) page.

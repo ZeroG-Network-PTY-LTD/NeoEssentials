@@ -38,7 +38,7 @@ permission, `bank.json` and `auction.json` setting, record file and import step.
 
 Crate keys, rewards and crate blocks are always in the local journal `neoessentials/crates/journal/`,
 also with MySQL. Prices, pay toggles, last activity and shops are DataStore collections
-(`bank_item_prices`, `bank_pay_toggles`, `bank_last_active`, `shop_signs`, `shop_npcs`).
+(`bank_item_prices`, `bank_pay_toggles`, `bank_pay_confirm`, `bank_last_active`, `shop_signs`, `shop_npcs`).
 
 ### If the database stops
 
@@ -159,8 +159,8 @@ parsed. Then that part writes no done-marker and runs again at the next start:
 - Shops: the shop module stays off until the next start.
 - Crates: the crate module stays off until the next start.
 - Auction house: it stays off until the next start.
-- The economy also stays off if its own settings (`bank_pay_toggles`, `bank_item_prices`,
-  `bank_last_active`) can't be read. Player names are only for display: they are skipped with an error.
+- The economy also stays off if its own settings (`bank_pay_toggles`, `bank_pay_confirm`,
+  `bank_item_prices`, `bank_last_active`) can't be read. Player names are only for display: they are skipped with an error.
 
 Only when a store collection was read and really is empty does the import fall back to the older
 single files. A done-marker is written only after the part's data is saved to disk or the database.
@@ -203,8 +203,8 @@ take a fresh copy.
 
 ### Economy and /pay
 
-- Reading a balance never opens an account. Accounts open at first join or through `/eco` and
-  `ensureAccount`. `/pay` to someone without an account is refused, and `EconomyAPI.getBalance` gives
+- Reading a balance never opens an account. Accounts open at first join, through `/eco` (as part
+  of its payment, so a refused `/eco` opens nothing) and `ensureAccount`. `/pay` to someone without an account is refused, and `EconomyAPI.getBalance` gives
   0 for them.
 - Money paid to a player without an account (Vault, `EconomyService`, `EconomyAPI`, the dashboard's
   give, take and set, crate money, shop and auction sales) opens the account as part of the payment.
@@ -214,7 +214,8 @@ take a fresh copy.
   and names it, so `/bank undo` can't pay it back a second time. A refund the bank refuses (the money
   was spent since) is written to `bank/records/admin/` as money owed.
 - Kit costs (`/kit`, `/createkit`, `/delkit`, `/listkits`) are charged exactly, decimals included.
-  Before, 2.99 charged 2 and 0.5 was free. A price that is not a number or too large is refused,
+  Before, 2.99 charged 2 and 0.5 was free. `/listkits` checks the page number first: a page that
+  does not exist, or an empty list, costs nothing. A price that is not a number or too large is refused,
   not charged. `/createkit` and `/delkit` now charge only after the name, the items and the kit are
   checked, and give the cost back if the kit can't be saved or deleted.
 - Inactive accounts are paid back to the server and left at 0. Before, the account was deleted, so a
@@ -250,9 +251,24 @@ take a fresh copy.
   9 were the `commands.neoessentials.transaction.*` keys; only `pay_description` is still used.
 - `/bank` has its own toggle, `"bank"`, in the `commands` section of the shipped config. A
   config without it keeps `/bank` on, like any missing toggle.
-- `/eco` takes a player name, online or offline. Target selectors such as `@p` are not accepted.
+- `/eco` takes a player name, online or offline, or a vanilla target selector (`@p`, `@a`, `@s`,
+  `@r`, `@e[type=player,...]` with any arguments), so command blocks and quest mods can pay players.
+  The selector is the game's own, so only sources with OP level 2 (command blocks, the console,
+  RCON, operators) may use one. A selector changes every player it matches, one payment each, and
+  the reply gives the count and the total; one that matches nobody says so and changes nothing.
   The old code had code for selectors, but its `word` argument could not read `@`, so they never
-  worked there either.
+  worked before.
+- `/eco give`, `take`, `set` and `reset` open a missing account as part of the payment. Before, the
+  account was opened first, so a refused change (too much, cancelled by a mod) left an empty
+  account behind.
+- `/payconfirmtoggle` works now. Before, it changed a flag nothing read. A player who turns it on is
+  asked before each `/pay` and confirms by sending the same `/pay` again within 30 seconds (or by
+  clicking the question). It is off until a player turns it on, and it is saved as
+  `bank_pay_confirm`.
+- The `neoessentials.economy.admin`, `.admin.give`, `.admin.take` and `.admin.set` nodes are gone.
+  Nothing ever checked them, in the old code or the new; `/eco` checks `neoessentials.economy.eco`.
+  Removing them keeps every server's access as it was; checking them now would have given `/eco` to
+  every group that lists them, such as the shipped `mod` group.
 
 ### Shops
 
