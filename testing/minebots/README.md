@@ -1,11 +1,12 @@
 # Minebots
 
 Bots that play Minecraft on the test server like real players, then trade with each other using
-NeoEssentials money. They use Mineflayer (offline accounts, Minecraft 1.21.1).
+NeoEssentials money. They use Mineflayer (offline accounts, Minecraft 26.1.x; Mineflayer calls it `26.1`).
 
 ## Start
 
-1. Start the test server: `testing/start-server.bat` (game port 25667).
+1. Start the test server: `testing/start-server.bat`. On 26.1.x it runs in `run-26.1-port`; set
+   `server-port=25667` in its `server.properties`, or start the bots with `--port` and the port it has.
 2. Start the bots: `testing/start-minebots.bat`. The first time it runs `npm install`.
 3. The bots join vanished (moderation.json has vanishOnJoin true). Make them visible with
    `unvanish TestBuyer` (and the others) in the server console or over RCON.
@@ -14,7 +15,7 @@ Other names or settings:
 
 ```
 start-minebots.bat Alice Bob Carol --trade-after 30 --diamond-minutes 20
-node bot.js --host localhost --port 25667 --version 1.21.1
+node bot.js --host localhost --port 25667 --version 26.1
 ```
 
 - `--trade-after N`: start the trade round after N minutes even if not every bot is ready (default 75).

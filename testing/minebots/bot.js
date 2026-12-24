@@ -2,7 +2,7 @@
 // Starts real-player bots (Mineflayer) that play survival on the test server and trade with each
 // other using NeoEssentials money. See README.md.
 //
-//   node bot.js [NAME ...] [--host localhost] [--port 25667] [--version 1.21.1]
+//   node bot.js [NAME ...] [--host localhost] [--port 25667] [--version 26.1]
 //               [--trade-after 75] [--diamond-minutes 30]
 const fs = require('fs')
 const path = require('path')
@@ -11,7 +11,7 @@ const { Team } = require('./lib/team')
 const { LOGS, sleep } = require('./lib/util')
 
 function parseArgs (argv) {
-  const opts = { host: 'localhost', port: 25667, version: '1.21.1', tradeAfter: 75, diamondMinutes: 30, names: [] }
+  const opts = { host: 'localhost', port: 25667, version: '26.1', tradeAfter: 75, diamondMinutes: 30, names: [] }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => argv[++i]
