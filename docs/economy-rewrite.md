@@ -562,6 +562,13 @@ the platform forced:
   for the item handler and gets the guard. The result is the same as on 1.21.x. Checked live: a
   hopper under a shop chest took nothing, a hopper above it put in the shop's item and kept the
   dirt.
+- Copper golems (new in 26.1) carry items from copper chests to chests. They move items straight
+  in and out of the vanilla container, past both the hopper look-up and the item handler, so a
+  shop stocked from a copper chest could be emptied by anyone's golem. `CopperGolemTargetGuard`
+  makes a protected shop's storage no target for a golem, to take from or to put into, and
+  `CopperGolemTransportGuard` makes a golem drop a target that became a shop's storage after it
+  picked it. Copper chests still work as shop storage. With
+  `shop.protectChestsFromAutomation` set to false, golems reach shops like any other chest.
 - Breaking blocks: `BlockEvent.BreakEvent` is `BreakBlockEvent` on 26.1. Same meaning; it now
   also fires on the client, and the shop handlers only act on the server.
 - Smaller renames with no change in behaviour: `ResourceLocation` is `Identifier`, click types

@@ -44,6 +44,8 @@ import java.util.function.Supplier;
  * <p>On Minecraft 26.1 a vanilla hopper tries the block's vanilla container first and asks for the
  * item handler only when there is none. {@code HopperContainerGuard} makes the hopper find no
  * vanilla container at a shop's storage, so it asks for the item handler, and gets this guard.
+ * Copper golems (new in 26.1) move items straight in and out of the vanilla container; the
+ * {@code CopperGolem*Guard} mixins make a shop's storage no target for them.
  *
  * <p>26.1 port note: NeoForge 26.1 replaced the item handler ({@code IItemHandler}) with the
  * transfer API, {@code ResourceHandler<ItemResource>} under {@code Capabilities.Item.BLOCK}. The
@@ -101,7 +103,9 @@ public final class ShopChestGuard {
      * Whether automation must be kept away from the vanilla container of the block at {@code pos}:
      * the guard is on, shop code is not the one asking, and the block (or the other half of its
      * double chest) stocks a shop. Asked by {@code HopperContainerGuard} before a hopper uses a
-     * vanilla container, which has no sides: linked blocks use the item handler instead.
+     * vanilla container, which has no sides: linked blocks use the item handler instead. Asked by
+     * {@code CopperGolemTargetGuard} and {@code CopperGolemTransportGuard} too, so copper golems
+     * neither take from nor put into a shop's storage.
      */
     public static boolean locked(Level level, BlockPos pos, BlockState state) {
         // Asked for every block entity many times a second: the cheap checks first, and which
