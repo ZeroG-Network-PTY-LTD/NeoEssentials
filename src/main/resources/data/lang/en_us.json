@@ -34,6 +34,7 @@
     "commands.neoessentials.pay.received_fee":  "§aReceived §f{0}{3}§a from §f{1}§a. (Fee: §f{2}{3}§a)",
     "commands.neoessentials.pay.success_fee":  "§aPaid §f{0}{4}§a to §f{1}§a. (Fee: §f{2}{4}§a, Net: §f{3}{4}§a)",
     "commands.neoessentials.pay.toggled_off":  "§cThat player is not accepting payments.",
+    "commands.neoessentials.pay.confirm":  "§eTo pay §f{0}§e to §f{1}§e, type §f{2}§e again within {3} seconds, or click here. §7(Turn this off with /payconfirmtoggle.)",
     "commands.neoessentials.paytoggle.disabled":  "§cYou are no longer accepting payments.",
     "commands.neoessentials.paytoggle.enabled":  "§aYou are now accepting payments.",
     "commands.neoessentials.transaction.pay_description":  "Player pay command (Fee: {0})",
