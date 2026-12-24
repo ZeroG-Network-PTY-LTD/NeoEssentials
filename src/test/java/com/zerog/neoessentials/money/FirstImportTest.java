@@ -181,6 +181,9 @@ class FirstImportTest {
         assertEquals("MySQL is down", FirstImport.midSentence("MySQL is down"), "a name in capitals stays");
         assertEquals("test: reading x failed", FirstImport.midSentence("test: reading x failed"));
         assertEquals("of an unknown error", FirstImport.midSentence(null));
+        assertEquals("a file is missing", FirstImport.midSentence("A file is missing"), "a one-letter first word is lowered too");
+        assertEquals("I could not read it", FirstImport.midSentence("I could not read it"));
+        assertEquals("x", FirstImport.midSentence("X"));
     }
 
     @Test void aCorruptOldFileIsNotNoData() throws IOException {

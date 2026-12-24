@@ -21,6 +21,7 @@ import com.zerog.neoessentials.money.api.Convert;
 import com.zerog.neoessentials.money.api.PaymentGate;
 import com.zerog.neoessentials.money.command.EcoCommand.Action;
 import com.zerog.neoessentials.money.command.EcoCommand.Tally;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.neoforged.bus.api.BusBuilder;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -193,6 +196,42 @@ class EcoCommandTest {
     @Test void aSourceWithoutOpCannotUseASelector() {
         ParseResults<Source> parsed = eco().parse("eco give @a 5", new Source());
         assertTrue(parsed.getReader().canRead() || !parsed.getExceptions().isEmpty(), "@a does not parse for this source");
+    }
+
+    /** A source like the console or a command block, as the selector parser sees it: only its permission level counts. */
+    static SharedSuggestionProvider withLevel(int level) {
+        return (SharedSuggestionProvider) Proxy.newProxyInstance(EcoCommandTest.class.getClassLoader(),
+            new Class<?>[]{SharedSuggestionProvider.class}, (proxy, method, args) -> {
+                if (method.getName().equals("hasPermission")) return (Integer) args[0] <= level;
+                if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
+                throw new UnsupportedOperationException(method.getName());
+            });
+    }
+
+    static <S> CommandDispatcher<S> ecoFor() {
+        CommandDispatcher<S> d = new CommandDispatcher<>();
+        d.register(LiteralArgumentBuilder.<S>literal("eco").then(LiteralArgumentBuilder.<S>literal("give")
+            .then(RequiredArgumentBuilder.<S, EntitySelector>argument(EcoCommand.PLAYER, EntityArgument.players())
+                .then(RequiredArgumentBuilder.<S, Integer>argument("amount", IntegerArgumentType.integer(1)).executes(c -> 1)))));
+        return d;
+    }
+
+    /**
+     * The other side of the game's rule: OP level 2 (command blocks, the console, RCON, operators) may
+     * use a selector, level 0 may not. {@code @s} stands in for the others, which need the game's entity
+     * types to parse and so can't be read without the game.
+     */
+    @Test void aSourceWithOpLevelTwoCanUseASelector() {
+        String input = "eco give @s 5";
+        ParseResults<SharedSuggestionProvider> op = EcoCommandTest.<SharedSuggestionProvider>ecoFor().parse(input, withLevel(2));
+        assertTrue(op.getExceptions().isEmpty(), op.getExceptions().toString());
+        assertFalse(op.getReader().canRead(), "the whole command parsed");
+        CommandContext<SharedSuggestionProvider> ctx = op.getContext().build(input);
+        assertTrue(ctx.getArgument(EcoCommand.PLAYER, EntitySelector.class).usesSelector());
+        assertEquals("@s", EcoCommand.typed(ctx, EcoCommand.PLAYER));
+
+        ParseResults<SharedSuggestionProvider> player = EcoCommandTest.<SharedSuggestionProvider>ecoFor().parse(input, withLevel(0));
+        assertTrue(player.getReader().canRead() || !player.getExceptions().isEmpty(), "level 0 can't use @s");
     }
 
     @Test void aNameTooLongForMinecraftIsRefusedByTheParser() {
