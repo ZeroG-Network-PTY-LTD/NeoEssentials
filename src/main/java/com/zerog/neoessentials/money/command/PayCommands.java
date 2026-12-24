@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
 import com.zerog.neoessentials.bank.AccountId;
+import com.zerog.neoessentials.bank.BankSettings;
 import com.zerog.neoessentials.bank.Payment;
 import com.zerog.neoessentials.bank.PaymentResult;
 import com.zerog.neoessentials.chat.IgnoreManager;
@@ -13,22 +14,28 @@ import com.zerog.neoessentials.money.Amounts;
 import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.util.MessageUtil;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.OptionalLong;
+import java.util.UUID;
 
 /**
- * {@code /pay} ({@code /p}) and {@code /paytoggle}. {@code /pt} belongs to {@code /powertool}: both
+ * {@code /pay} ({@code /p}), {@code /pay confirm}, {@code /pay cancel} and {@code /paytoggle}. {@code /pt} belongs to {@code /powertool}: both
  * used to claim it, which left it running the powertool with the paytoggle permission check.
  */
 @SuppressWarnings("deprecation") // EconomyTransactionEvent still fires for old listeners
 final class PayCommands {
-    /** For players who turned on {@code /payconfirmtoggle}. */
+    /** For players who get asked before paying: {@code /payconfirmtoggle}, or bank.json's {@code pay.confirm}. */
     private static final PayConfirmations CONFIRMATIONS = new PayConfirmations(Clock.systemUTC());
 
     private PayCommands() {}
@@ -38,6 +45,15 @@ final class PayCommands {
             dispatcher.register(Commands.literal(name)
                 .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2)
                     || (src.getPlayer() != null && PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.pay")))
+                // A player really called "confirm" or "cancel" can still be paid: with an amount it is a /pay.
+                .then(Commands.literal("confirm")
+                    .executes(ctx -> confirm(ctx.getSource()))
+                    .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
+                        .executes(ctx -> pay(ctx.getSource(), "confirm", DoubleArgumentType.getDouble(ctx, "amount")))))
+                .then(Commands.literal("cancel")
+                    .executes(ctx -> cancel(ctx.getSource()))
+                    .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
+                        .executes(ctx -> pay(ctx.getSource(), "cancel", DoubleArgumentType.getDouble(ctx, "amount")))))
                 .then(Commands.argument("player", StringArgumentType.word())
                     .suggests(Talk.ONLINE_PLAYERS)
                     .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.01))
@@ -68,8 +84,15 @@ final class PayCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.economy.bad_amount", economy.currency().decimals()));
             return 0;
         }
-        long units = amount.getAsLong();
+        return pay(source, sender, economy, typed, amount.getAsLong(), null);
+    }
 
+    /**
+     * Pays, after every check. {@code confirmedTo} is the player from the question the sender just
+     * confirmed ({@code /pay confirm}), null for a typed {@code /pay}. All checks run again either
+     * way: the balance, the limit or the recipient's paytoggle may have changed since the question.
+     */
+    private static int pay(CommandSourceStack source, ServerPlayer sender, Economy economy, String typed, long units, UUID confirmedTo) {
         ServerPlayer onlineRecipient = source.getServer().getPlayerList().getPlayerByName(typed);
         if (onlineRecipient == null && !PermissionAPI.hasPermission(sender.getUUID(), "neoessentials.economy.pay.offline")) {
             source.sendFailure(MessageUtil.error("commands.neoessentials.pay.offline_not_allowed"));
@@ -99,12 +122,17 @@ final class PayCommands {
             source.sendFailure(MessageUtil.error("commands.neoessentials.economy.bad_amount", economy.currency().decimals()));
             return 0;
         }
-        // A player who turned on /payconfirmtoggle repeats the same /pay to confirm it.
-        if (!CONFIRMATIONS.mayPay(economy.payToggles().confirms(sender.getUUID()), sender.getUUID(), recipient.uuid(), units)) {
-            String again = "/pay " + recipient.name() + " " + economy.amount(units).toPlainString();
-            String asked = Talk.money(economy, units);
-            source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.pay.confirm", asked, recipient.name(), again,
-                PayConfirmations.WINDOW.toSeconds()).copy().withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand(again))), false);
+        if (confirmedTo != null && !confirmedTo.equals(recipient.uuid())) {
+            // The name now belongs to someone else (a name change in between): never pay them unasked.
+            source.sendFailure(MessageUtil.error("commands.neoessentials.pay.confirm_nothing"));
+            return 0;
+        }
+        BankSettings.PayConfirm confirm = economy.settings().pay().confirm();
+        boolean ask = confirmedTo == null && economy.payToggles().confirms(sender.getUUID()) && reaches(economy, units, confirm);
+        if (!CONFIRMATIONS.mayPay(ask, sender.getUUID(), recipient.uuid(), typed, units, Duration.ofSeconds(confirm.seconds()))) {
+            String asked = Talk.money(economy, units), feeText = Talk.money(economy, fee), netText = Talk.money(economy, net);
+            int seconds = confirm.seconds();
+            source.sendSuccess(() -> question(asked, recipient.name(), feeText, netText, seconds), false);
             return 0;
         }
 
@@ -128,6 +156,60 @@ final class PayCommands {
         // After the fact: a listener that throws is logged, the payment stands.
         ApiEvents.after(NeoForge.EVENT_BUS, new EconomyTransactionEvent(EconomyTransactionEvent.Type.PAY, sender.getUUID(), recipient.uuid(),
             economy.amount(net), MessageUtil.localize("commands.neoessentials.transaction.pay_description", feeText)));
+        return 1;
+    }
+
+    /** Whether the payment is big enough to ask about. A {@code fromAmount} too big for the currency never asks. */
+    private static boolean reaches(Economy economy, long units, BankSettings.PayConfirm confirm) {
+        try {
+            return units >= economy.currency().toUnitsRounded(confirm.fromAmount());
+        } catch (ArithmeticException tooBig) {
+            return false;
+        }
+    }
+
+    /** The question with its two buttons. Repeating the same /pay also confirms, as before. */
+    private static Component question(String amount, String to, String fee, String net, int seconds) {
+        MutableComponent line = MessageUtil.info("commands.neoessentials.pay.confirm", amount, to, fee, net, seconds).copy();
+        return line.append(" ")
+            .append(button("commands.neoessentials.pay.confirm_button", "/pay confirm", ChatFormatting.GREEN))
+            .append(" ")
+            .append(button("commands.neoessentials.pay.cancel_button", "/pay cancel", ChatFormatting.RED));
+    }
+
+    private static Component button(String key, String command, ChatFormatting colour) {
+        return Component.literal("[" + MessageUtil.localize(key) + "]").withStyle(style -> style.withColor(colour).withBold(true)
+            .withClickEvent(new ClickEvent.RunCommand(command))
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal(command))));
+    }
+
+    private static int confirm(CommandSourceStack source) {
+        ServerPlayer sender = source.getPlayer();
+        if (sender == null) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.general.player_only"));
+            return 0;
+        }
+        Economy economy = Talk.economy(source);
+        if (economy == null) return 0;
+        var asked = CONFIRMATIONS.take(sender.getUUID());
+        if (asked.isEmpty()) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.pay.confirm_nothing"));
+            return 0;
+        }
+        return pay(source, sender, economy, asked.get().name(), asked.get().units(), asked.get().to());
+    }
+
+    private static int cancel(CommandSourceStack source) {
+        ServerPlayer sender = source.getPlayer();
+        if (sender == null) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.general.player_only"));
+            return 0;
+        }
+        if (!CONFIRMATIONS.cancel(sender.getUUID())) {
+            source.sendFailure(MessageUtil.error("commands.neoessentials.pay.confirm_nothing"));
+            return 0;
+        }
+        source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.pay.cancelled"), false);
         return 1;
     }
 
