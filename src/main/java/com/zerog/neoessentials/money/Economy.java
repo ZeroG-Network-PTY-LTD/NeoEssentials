@@ -326,6 +326,7 @@ public final class Economy implements EconomyAccess {
         settings = newSettings;
         rules.use(newSettings);
         toggles.defaultTo(newSettings.pay().acceptByDefault());
+        toggles.confirmDefaultTo(newSettings.pay().confirm().byDefault());
     }
 
     // Reading the ledger. These read storage: call them through read(), off the server thread.

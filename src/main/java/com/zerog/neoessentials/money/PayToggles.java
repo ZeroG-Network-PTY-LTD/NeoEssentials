@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Who accepts payments from other players ({@code /paytoggle}), stored as {@code bank_pay_toggles},
  * and who wants {@code /pay} to ask before it pays ({@code /payconfirmtoggle}), stored as
- * {@code bank_pay_confirm}. Confirmation is off until a player turns it on, so {@code /pay} pays at
+ * {@code bank_pay_confirm}. A player who never chose gets {@code bank.json}'s
+ * {@code pay.confirm.byDefault}, which is off unless the owner turns it on, so {@code /pay} pays at
  * once as it always did.
  */
 public final class PayToggles {
@@ -24,11 +25,13 @@ public final class PayToggles {
     private final Map<UUID, Boolean> confirms = new ConcurrentHashMap<>();
     private final Saves saves;
     private volatile boolean byDefault;
+    private volatile boolean confirmByDefault;
 
     /** @throws StoreReadException if the stored toggles could not be read; the economy must not run on guesses */
-    PayToggles(Saves saves, boolean byDefault) throws StoreReadException {
+    PayToggles(Saves saves, boolean byDefault, boolean confirmByDefault) throws StoreReadException {
         this.saves = saves;
         this.byDefault = byDefault;
+        this.confirmByDefault = confirmByDefault;
         saves.store().readAll(COLLECTION).forEach((id, record) -> {
             try {
                 accepts.put(UUID.fromString(id), record.get("accepts").getAsBoolean());
@@ -40,7 +43,7 @@ public final class PayToggles {
             try {
                 confirms.put(UUID.fromString(id), record.get("confirm").getAsBoolean());
             } catch (RuntimeException e) {
-                LOGGER.error("Unreadable pay confirmation setting {}: {}. That player gets no confirmation.", id, record);
+                LOGGER.error("Unreadable pay confirmation setting {}: {}. That player gets the default.", id, record);
             }
         });
     }
@@ -56,8 +59,10 @@ public final class PayToggles {
 
     void defaultTo(boolean accept) { byDefault = accept; }
 
-    /** Whether {@code /pay} asks this player to confirm before it pays. Off until they turn it on. */
-    public boolean confirms(UUID player) { return confirms.getOrDefault(player, false); }
+    /** Whether {@code /pay} asks this player to confirm before it pays: their own choice, else the server's default. */
+    public boolean confirms(UUID player) { return confirms.getOrDefault(player, confirmByDefault); }
+
+    void confirmDefaultTo(boolean confirm) { confirmByDefault = confirm; }
 
     public void setConfirms(UUID player, boolean confirm) {
         confirms.put(player, confirm);

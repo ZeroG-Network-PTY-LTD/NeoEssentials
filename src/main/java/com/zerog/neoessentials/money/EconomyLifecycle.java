@@ -103,7 +103,7 @@ public final class EconomyLifecycle {
             Names names = new Names(saves);
             records = new Records(FOLDER.resolve("records"), bank, account -> Economy.knownName(names, server, account),
                 Clock.systemDefaultZone());
-            PayToggles toggles = new PayToggles(saves, settings.pay().acceptByDefault());
+            PayToggles toggles = new PayToggles(saves, settings.pay().acceptByDefault(), settings.pay().confirm().byDefault());
             Prices prices = new Prices(saves);
             Activity activity = new Activity(saves);
             OldData.LegacyFiles legacy = OldData.LegacyFiles.in(ResourceUtil.getDataPath(""), ResourceUtil.getConfigPath(""));

@@ -66,7 +66,7 @@ class FirstImportTest {
         Records records = new Records(data().resolve("bank/records"), bank, a -> null, CLOCK);
         try {
             OldData.LegacyFiles legacy = OldData.LegacyFiles.in(data(), config());
-            FirstImport.run(bank, COINS, records, saves, new PayToggles(saves, true), new Prices(saves), new Activity(saves), legacy);
+            FirstImport.run(bank, COINS, records, saves, new PayToggles(saves, true, false), new Prices(saves), new Activity(saves), legacy);
             return bank.balances(COINS);
         } finally {
             records.close();
@@ -220,7 +220,7 @@ class FirstImportTest {
         FailingStore store = new FailingStore(inner, PayToggles.COLLECTION, Prices.COLLECTION, Activity.COLLECTION);
         Saves saves = new Saves(store);
         try {
-            assertThrows(IOException.class, () -> new PayToggles(saves, true));
+            assertThrows(IOException.class, () -> new PayToggles(saves, true, false));
             assertThrows(IOException.class, () -> new Prices(saves));
             assertThrows(IOException.class, () -> new Activity(saves));
         } finally {

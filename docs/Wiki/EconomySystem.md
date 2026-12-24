@@ -46,7 +46,10 @@ first start from the old `economy.json`, which is left as it was.
       "allowNegative": false
     }
   ],
-  "pay": { "taxPercent": 0.0, "maximumAmount": 10000, "acceptByDefault": true },
+  "pay": {
+    "taxPercent": 0.0, "maximumAmount": 10000, "acceptByDefault": true,
+    "confirm": { "byDefault": false, "fromAmount": 0, "seconds": 30 }
+  },
   "inactiveAccounts": { "remove": true, "afterDays": 30 },
   "notices": { "balanceChanges": true }
 }
@@ -65,6 +68,9 @@ first start from the old `economy.json`, which is left as it was.
 | `pay.taxPercent` | The part of a `/pay` that goes to the tax account, in percent (`5` = 5%). Rounded half up to the smallest unit. |
 | `pay.maximumAmount` | The most one `/pay` may send. |
 | `pay.acceptByDefault` | Whether players accept payments before they use `/paytoggle`. |
+| `pay.confirm.byDefault` | Whether `/pay` asks before it pays, for players who never used `/payconfirmtoggle`. Off by default. A player's own `/payconfirmtoggle` choice always wins. |
+| `pay.confirm.fromAmount` | Only payments of at least this much ask. 0 (the default) means every payment. |
+| `pay.confirm.seconds` | How long the question stays open. Default 30. |
 | `inactiveAccounts.remove` | Close accounts of players who have not joined for `afterDays` days. |
 | `inactiveAccounts.afterDays` | How long a player must be away before the account is closed. |
 | `notices.balanceChanges` | Players see a line above the hotbar whenever their balance changes, such as `+$10.00 shop sale · Balance $110.00`. Set it to `false` to turn the line off. |
@@ -138,10 +144,16 @@ database (MySQL) does not confirm the payment, the items stay taken and an admin
 transaction and the items, because the payment may have been saved. A sale worth more than one
 payment can hold is refused with a message.
 
+With payment confirmation on, `/pay` first shows the amount, the fee and what the other player
+gets, with a **[Confirm]** and a **[Cancel]** button. Confirm (or `/pay confirm`) pays; Cancel (or
+`/pay cancel`) drops it. Sending the same `/pay` again also pays. The question stays open for
+`pay.confirm.seconds`. Every check (balance, limit, the other player's paytoggle) runs again when
+you confirm. Whether players are asked by default, and from which amount, is set in `bank.json`
+under `pay.confirm`.
+
 `/payconfirmtoggle` (permission `neoessentials.payconfirmtoggle`) turns payment confirmation on or
-off for yourself. With it on, `/pay` first asks, and the same `/pay` again (same player, same
-amount) within 30 seconds pays; you can also click the question. It is off until you turn it on,
-and the setting is kept over restarts. The command has its own toggle in the `commands` section.
+off for yourself, over the server's default. The setting is kept over restarts. The command has
+its own toggle in the `commands` section.
 
 ### Admin commands
 

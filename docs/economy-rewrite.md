@@ -94,6 +94,9 @@ Made at the first start from the old `economy.json`, which is left as it was.
 - `pay.taxPercent`: the part of a `/pay` that goes to the tax account.
 - `pay.maximumAmount`: the most one `/pay` may send.
 - `pay.acceptByDefault`: whether players accept payments before using `/paytoggle`.
+- `pay.confirm`: whether `/pay` asks before it pays. `byDefault` (off) is for players who never used
+  `/payconfirmtoggle`, `fromAmount` (0, every payment) is the smallest payment that asks, and
+  `seconds` (30) is how long the question stays open. Older files get this section written in.
 - `inactiveAccounts.remove` and `afterDays`: close accounts of players who have not joined for that
   long. The money goes back to the server account. First check 5 minutes after start, then hourly.
   Each check first reads `bank_last_active` again and counts players online on this server as active,
@@ -261,10 +264,11 @@ take a fresh copy.
 - `/eco give`, `take`, `set` and `reset` open a missing account as part of the payment. Before, the
   account was opened first, so a refused change (too much, cancelled by a mod) left an empty
   account behind.
-- `/payconfirmtoggle` works now. Before, it changed a flag nothing read. A player who turns it on is
-  asked before each `/pay` and confirms by sending the same `/pay` again within 30 seconds (or by
-  clicking the question). It is off until a player turns it on, and it is saved as
-  `bank_pay_confirm`.
+- `/payconfirmtoggle` works now. Before, it changed a flag nothing read. A player who gets asked
+  sees the amount, the fee and what the other player gets, with Confirm and Cancel buttons
+  (`/pay confirm`, `/pay cancel`); the same `/pay` again also confirms. The server's default, the
+  smallest amount that asks and the time limit are in `bank.json` under `pay.confirm`. A player's
+  own choice is saved as `bank_pay_confirm` and wins over the default.
 - The `neoessentials.economy.admin`, `.admin.give`, `.admin.take` and `.admin.set` nodes are gone.
   Nothing ever checked them, in the old code or the new; `/eco` checks `neoessentials.economy.eco`.
   Removing them keeps every server's access as it was; checking them now would have given `/eco` to

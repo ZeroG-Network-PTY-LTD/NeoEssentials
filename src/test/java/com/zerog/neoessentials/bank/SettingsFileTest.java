@@ -64,6 +64,19 @@ class SettingsFileTest {
         assertTrue(settings.showBalanceChanges());
         JsonObject after = json(file);
         assertTrue(after.getAsJsonObject("notices").get("balanceChanges").getAsBoolean());
+        assertEquals(BankSettings.PayConfirm.OFF, settings.pay().confirm(), "/pay keeps paying at once");
+        JsonObject confirm = after.getAsJsonObject("pay").getAsJsonObject("confirm");
+        assertFalse(confirm.get("byDefault").getAsBoolean());
+        assertEquals(0, confirm.get("fromAmount").getAsBigDecimal().signum());
+        assertEquals(30, confirm.get("seconds").getAsInt());
+    }
+
+    @Test void aHalfFilledConfirmSectionGetsTheRestFilledIn() throws IOException {
+        Path file = write("bank.json", OLD_BANK_JSON.replace("\"acceptByDefault\": false",
+            "\"acceptByDefault\": false, \"confirm\": { \"byDefault\": true, \"fromAmount\": 100 }"));
+        BankSettings settings = BankSettings.loadOrCreate(file, dir.resolve("economy.json"));
+        assertEquals(new BankSettings.PayConfirm(true, new BigDecimal("100"), 30), settings.pay().confirm());
+        assertEquals(30, json(file).getAsJsonObject("pay").getAsJsonObject("confirm").get("seconds").getAsInt());
     }
 
     @Test void everyValueTheOwnerSetAndUnknownKeysStay() throws IOException {
@@ -72,7 +85,8 @@ class SettingsFileTest {
         BankSettings.loadOrCreate(file, dir.resolve("economy.json"));
         JsonObject after = json(file);
         after.remove("notices");
-        assertEquals(before, after, "only the missing section was added");
+        after.getAsJsonObject("pay").remove("confirm");
+        assertEquals(before, after, "only the missing settings were added");
         assertEquals("kept as it is", after.get("ownerNote").getAsString());
         assertEquals(new BigDecimal("250.50"), after.getAsJsonArray("currencies").get(0).getAsJsonObject().get("startingBalance").getAsBigDecimal());
         assertFalse(after.getAsJsonObject("pay").get("acceptByDefault").getAsBoolean());
