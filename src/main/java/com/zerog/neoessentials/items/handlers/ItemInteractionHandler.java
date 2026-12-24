@@ -52,6 +52,12 @@ public class ItemInteractionHandler {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        // The bound item is the main hand's, so only the main hand's click counts. A real click
+        // fires the main hand first; the shops also ask "may this player open that block?" with an
+        // off-hand click, which must not run a command.
+        if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) {
+            return;
+        }
 
         try {
             UUID playerUUID = player.getUUID();

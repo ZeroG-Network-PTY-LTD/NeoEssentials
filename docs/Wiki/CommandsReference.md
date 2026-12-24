@@ -42,21 +42,28 @@
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/balance` | `/balance [player]` | none — open to everyone | ✅ | Check own or another player's balance |
-| `/bal` | alias for `/balance` | same | ✅ | Alias |
-| `/pay` | `/pay <player> <amount>` | `neoessentials.economy.pay` | ✅ | Send money to an online player |
-| `/paytoggle` | `/paytoggle` | `neoessentials.economy.paytoggle` | ✅ | Toggle receiving payments |
-| `/pt` | alias for `/paytoggle` **or** `/powertool` — see the [ambiguity note](#items) in Items | `neoessentials.economy.paytoggle` (when resolved to paytoggle) | ✅ | Alias |
+| `/balance` | `/balance [player]` | `neoessentials.economy.balance` (own), `neoessentials.economy.balance.others` (others) | ✅ | Check own or another player's balance |
+| `/bal`, `/money` | `/bal` | `neoessentials.economy.balance` | ✅ | Own balance only |
+| `/pay` | `/pay <player> <amount>` | `neoessentials.economy.pay` | ✅ | Send money (offline players need `neoessentials.economy.pay.offline`) |
+| `/p` | alias for `/pay` | same | ✅ | Alias |
+| `/paytoggle` | `/paytoggle` | `neoessentials.economy.pay.toggle` or `neoessentials.economy.paytoggle` | ✅ | Toggle receiving payments |
 | `/baltop` | `/baltop [page]` | `neoessentials.economy.baltop` | ✅ | View top player balances |
 | `/balancetop` | alias for `/baltop` | same | ✅ | Alias |
-| `/eco` | `/eco give\|take\|set\|reset <player> <amount>` | `neoessentials.economy.eco` | 🔒 | Admin economy management |
-| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment (was missing from this table) |
+| `/btop` | alias for `/baltop` | same | ✅ | Alias |
+| `/eco` | `/eco give\|take\|set <player> <amount>`, `/eco reset <player>`, `/eco history [player]` | `neoessentials.economy.eco` | 🔒 | Admin economy management. `<player>` is a name (online or offline) or a selector such as `@p` or `@a` (OP 2, command blocks, console) |
+| `/economy` | alias for `/eco` | same | 🔒 | Alias |
+| `/bank` | `/bank tx <number>`, `/bank statement <player> [count]` | `neoessentials.economy.bank.lookup` | 🔒 | Look up bank transactions and statements |
+| `/bank undo` | `/bank undo <number>` | `neoessentials.economy.bank.lookup` + `neoessentials.economy.bank.undo` | 🔒 | Pay a transaction back |
+| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment: with it on, repeat the same `/pay` within 30 seconds to send it. Off by default, kept over restarts |
+
+> Sign shops (`/chestshop`), NPC shops (`/npcshop`), the auction house (`/ah`) and `/vault` are
+> listed with their permissions on the [Economy System](EconomySystem) page.
 
 > **v1.0.6+:** `/baltop` now sits alongside a generalized `/leaderboard` (alias `/lb`) command
 > covering money, kills, mob kills, playtime, any vanilla-tracked stat, and custom
-> admin-defined boards — see [Leaderboard System](LeaderboardSystem) (full command table
-> there, not duplicated here). `/baltop` itself is unchanged. The sidebar scoreboard
-> (`/scoreboard`) is documented separately at [Scoreboard System](ScoreboardSystem).
+> admin-defined boards. See [Leaderboard System](LeaderboardSystem) for the full command table.
+> The sidebar scoreboard (`/scoreboard`) is documented separately
+> at [Scoreboard System](ScoreboardSystem).
 
 ---
 
@@ -321,9 +328,12 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/i` | alias for `/item` | same | 🔒 | Alias |
 | `/potion` | `/potion <add\|remove\|clear> <effect> [duration] [amp]` | `neoessentials.potion` | 🔒 | Edit potion effects on held potion |
 | `/powertool` | `/powertool <command>` or `/powertool clear` | `neoessentials.item.powertool` | 🔒 | Bind a command to held item |
-| `/pt` | alias for `/powertool` **or** `/paytoggle` (both register the literal `pt` — see the Economy section) | `neoessentials.item.powertool` (when resolved to powertool) | 🔒 | Alias |
-| `/powertoollist` | `/powertoollist` | `neoessentials.powertoollist` | 🔒 | List all your active powertool bindings (was missing from this table) |
-| `/ptlist` | alias for `/powertoollist` | same | 🔒 | Alias (was missing from this table) |
+| `/ptool` | alias for `/powertool` | same | 🔒 | Alias (only registered when `commands.ptool` is enabled) |
+| `/pt` | `/pt <command>`, `/pt list`, `/pt remove` | `neoessentials.item.powertool` | 🔒 | Short form of `/powertool` (only registered when `commands.pt` is enabled). `/pt` is no longer an alias of `/paytoggle`. |
+| `/powertooltoggle` | `/powertooltoggle` | none (player only) | ✅ | Turn all of your powertools on or off |
+| `/ptt` | alias for `/powertooltoggle` | none (player only) | ✅ | Alias |
+| `/powertoollist` | `/powertoollist` | `neoessentials.powertoollist` | 🔒 | List all your active powertool bindings |
+| `/ptlist` | alias for `/powertoollist` | same | 🔒 | Alias |
 
 > ⚠️ `/ptool`, `/powertooltoggle`, and `/ptt` are **not found anywhere in the current codebase** —
 > likely stale/fictional entries from an old doc pass.
@@ -366,9 +376,9 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/worth` | `/worth [item\|hand] [amount]` | `neoessentials.worth` | ✅ | Check the sell value of an item |
-| `/sell` | `/sell hand\|inventory\|all\|<item> [amount]` | `neoessentials.sell` | ✅ | Sell items for money |
-| `/setworth` | `/setworth <item\|hand> <price\|remove>` | `neoessentials.setworth` | 🔒 | Set or remove an item's sell price |
+| `/worth` | `/worth [hand\|<item>] [amount]` | `neoessentials.worth` | ✅ | Check the sell value of an item |
+| `/sell` | `/sell [hand\|inventory\|all\|<item>] [amount]` | `neoessentials.sell` (+ `neoessentials.sell.hand` or `neoessentials.sell.bulk`) | ✅ | Sell items for money |
+| `/setworth` | `/setworth <item id> <price\|remove>` | `neoessentials.setworth` | 🔒 | Set or remove an item's sell price |
 
 ---
 

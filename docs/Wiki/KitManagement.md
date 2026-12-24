@@ -26,7 +26,16 @@ Create item kits with cooldowns, permission gates, and command execution on clai
 
 Note: `/kit`, `/kits`/`/listkits`, and `/showkit` are three distinct commands with different permissions and purposes — `/kit` is for claiming, `/kits`/`/listkits` is an admin-facing overview of every kit, and `/showkit` previews a specific kit's contents.
 
-There is no built-in support for running server commands on kit claim — kits only grant items.
+### `/createkit` notes
+
+- **Name rules:** letters, digits, and underscores only (`a-z`, `A-Z`, `0-9`, `_`), up to 32 characters. Hyphens are not allowed.
+- **Arguments:** `displayName` needs quotes if it has spaces, e.g. `/createkit starter "Starter Kit" 86400 Given to new players`. `cooldownSeconds` is in **seconds** (`0` = no cooldown). `description` is the rest of the line, so don't put quotes around it (they would be saved as part of the text).
+- **Permission:** the kit's permission is set to `neoessentials.kits.<name>` when it's created.
+- **Overwriting a kit:** running `/createkit` with an existing name replaces the kit. The new kit is unlimited (`maxUses` is reset to `-1`), it's enabled, and any `commands` on the old record are removed. Re-add those by editing the storage record directly if you need them.
+- **Cost:** if `commandCosts.createkit` is above `0`, the cost is taken only after the name and inventory checks pass. A bad name or an empty inventory costs nothing. If the kit then can't be saved, the cost is paid back. The cost is optional and `0` by default.
+- **Pastebin mode:** when `kits.pastebinCreatekit` is `true`, `/createkit` does **not** save the kit. It only returns a simulated link (it is a placeholder, see the Config section below).
+
+There is no `/kit` command to run server commands. Kits can run console commands on claim only through the `commands` field in the kit record (see Kit Data Format below).
 
 ---
 
@@ -120,7 +129,7 @@ There is no `commands` field — kits only grant items, they do not run server c
 | `newPlayerKit.kitName` | *(none)* | Kit name to auto-give on first join when `newPlayerKit.enabled` is `true` (nested under `kits.newPlayerKit`, not a flat key) |
 | `logKitUsage` | `true` | Log kit claims to console |
 | `pastebinCreatekit` | `false` | If enabled, `/createkit` uploads the kit JSON instead of saving it locally |
-| `commandCosts.<command>` | `0` | Economy cost to run a given kit command (e.g. `createkit`, `kit`, `delkit`, `listkits`) |
+| `commandCosts.<command>` | `0` | Economy cost to run a given kit command (e.g. `createkit`, `kit`, `delkit`, `listkits`). `/listkits` charges only when it shows a page: a page number that does not exist, or an empty list, costs nothing. |
 
 `/showkit` has no dedicated config toggle — it's always available to anyone with `neoessentials.showkit`.
 

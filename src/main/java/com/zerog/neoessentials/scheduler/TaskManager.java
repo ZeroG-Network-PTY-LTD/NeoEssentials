@@ -47,7 +47,7 @@ public class TaskManager {
     // recordExecution() is called on the main tick thread for COMMAND/BROADCAST/RESTART task
     // types; saveExecutionHistory()/saveTasks() each do a full synchronous disk write, so they
     // are offloaded to this daemon executor and debounced instead of blocking the main thread
-    // on every single execution (same debounced-async style as EconomyManager/JsonFileDataStore).
+    // on every single execution (same debounced-async style as JsonFileDataStore).
     private final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "TaskManager-Save");
         t.setDaemon(true);

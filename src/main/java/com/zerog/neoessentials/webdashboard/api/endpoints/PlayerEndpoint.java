@@ -742,7 +742,7 @@ public class PlayerEndpoint implements HttpHandler {
                     resp.addProperty("error", "Player '" + username + "' is not online");
                     return resp;
                 }
-                net.minecraft.world.item.ItemStack stack = com.zerog.neoessentials.economy.worth.WorthManager.resolveItem(finalItemId);
+                net.minecraft.world.item.ItemStack stack = com.zerog.neoessentials.util.ItemNames.resolve(finalItemId);
                 if (stack == null) {
                     resp.addProperty("success", false);
                     resp.addProperty("error", "Unknown item: " + finalItemId);

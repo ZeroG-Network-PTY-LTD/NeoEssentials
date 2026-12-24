@@ -477,7 +477,7 @@ public class DocumentationManager {
                 
                 **API Version:** 1.2.0
                 
-                NeoEssentials ships a stable public API that other NeoForge 1.21.1 mods can depend on
+                NeoEssentials ships a stable public API that other NeoForge 26.1.x mods can depend on
                 to integrate with its economy, permission, and placeholder systems without any transitive
                 dependencies beyond the mod jar itself.
                 
@@ -515,21 +515,22 @@ public class DocumentationManager {
                 
                 EconomyService eco = NeoEssentialsAPI.getEconomyService();
                 
-                eco.deposit(uuid, 100.0);
-                eco.withdraw(uuid, 50.0);
+                eco.deposit(uuid, 100.0);              // paid by the server account
+                boolean paid = eco.withdraw(uuid, 50.0); // false if not enough money
                 double balance = eco.getBalance(uuid);
-                boolean has    = eco.has(uuid, 30.0);
                 ```
+                
+                Every change is a transaction in the NeoEssentials bank, recorded in
+                `neoessentials/bank/records/`.
                 
                 ### Economy Events (NeoForge event bus)
                 
                 ```java
                 @SubscribeEvent
                 public void onDeposit(EconomyDepositEvent event) {
-                    UUID player      = event.getPlayerUUID();
-                    double amount    = event.getAmount();
-                    double newBal    = event.getNewBalance();
-                    event.setCanceled(true); // optional — cancels the deposit
+                    UUID player      = event.getPlayerId();
+                    BigDecimal amount = event.getBigDecimalAmount();
+                    event.setCanceled(true); // optional, refuses the whole payment
                 }
                 
                 @SubscribeEvent

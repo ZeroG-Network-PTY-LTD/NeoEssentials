@@ -3,7 +3,7 @@ package com.zerog.neoessentials.votifier;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.zerog.neoessentials.config.ConfigManager;
-import com.zerog.neoessentials.crates.CrateKeyManager;
+import com.zerog.neoessentials.crates.Crates;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 import com.zerog.neoessentials.storage.DataStore;
@@ -122,13 +122,21 @@ public class VoteRewardManager {
         }
 
         if (site.has("keys") && ConfigManager.isCratesModuleEnabled()) {
+            Crates crates = Crates.get();
             JsonObject keys = site.getAsJsonObject("keys");
             for (Map.Entry<String, com.google.gson.JsonElement> entry : keys.entrySet()) {
                 try {
                     int amount = entry.getValue().getAsInt();
-                    if (amount > 0) CrateKeyManager.getInstance().addKeys(playerUuid, entry.getKey(), amount);
+                    if (amount <= 0) continue;
+                    if (crates == null) {
+                        NeoLog.error(LOGGER, LogCategory.VOTIFIER, "Vote keys for crate '{}' not given to {}: {}", entry.getKey(), vote.username(), Crates.offReason());
+                    } else if (crates.crate(entry.getKey()) == null) {
+                        NeoLog.warn(LOGGER, LogCategory.VOTIFIER, "Vote keys for crate '{}' skipped: there is no such crate in crates.json", entry.getKey());
+                    } else if (!crates.giveKeys(playerUuid, vote.username(), entry.getKey(), amount, "vote", vote.serviceName())) {
+                        NeoLog.error(LOGGER, LogCategory.VOTIFIER, "Vote keys for crate '{}' could not be recorded for {}", entry.getKey(), vote.username());
+                    }
                 } catch (Exception e) {
-                    NeoLog.debug(LOGGER, LogCategory.VOTIFIER, "Failed to grant crate key '{}' from vote reward", entry.getKey(), e);
+                    NeoLog.error(LOGGER, LogCategory.VOTIFIER, "Failed to grant crate key '{}' from vote reward", entry.getKey(), e);
                 }
             }
         }

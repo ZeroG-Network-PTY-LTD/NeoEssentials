@@ -132,6 +132,15 @@ neoForge {
             gameDirectory = project.file('run-26.1-port')
         }
 
+        // The owner's own client for testing the economy rewrite: joins the test server in
+        // run-26.1-port/ straight away as MrWhiteFlamesYT (offline UUID). Its own folder, not the
+        // 1.21.x branch's run-clientOwner, for the same shared-folder reason as client{} above.
+        clientOwner {
+            client()
+            gameDirectory = project.file('run-26.1-clientOwner')
+            programArguments.addAll '--username', 'MrWhiteFlamesYT', '--uuid', '165050d9-86e2-3846-9415-a9ba682ff149', '--quickPlayMultiplayer', 'localhost:25667'
+        }
+
         server {
             server()
             programArgument '--nogui'
@@ -524,6 +533,67 @@ publishing {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
     options.compilerArgs << '-Xmaxerrs' << '100000' // 26.1 port: see the FULL error list, not javac's default 100-error cap
+}
+
+// The public economy API as its own jar, for other mods to compile against (compileOnly; the
+// classes themselves ship inside the mod jar). Only com.zerog.neoessentials.api.economy and its
+// subpackages (events, auction, crate, sell, and shop with ShopEconomy, the public way to pay the
+// shops with another economy), at its own version economy_api_version. The old internal
+// shop.api.ShopEconomyAdapter is deliberately not in it. Publish it locally with ./gradlew publishApiPublicationToMavenLocal.
+// JitPack can't build Minecraft code, so jitpack.yml stays vault-api only.
+// The API jars go to build/libs/api, not build/libs, so the release step never picks one of them
+// up as the mod jar.
+def apiIncludes = ['com/zerog/neoessentials/api/economy/**']
+def economyApiVersion = project.property('economy_api_version')
+
+def apiJar = tasks.register('apiJar', Jar) {
+    group = 'build'
+    description = 'The public economy API classes, for other mods to compile against'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
+    from(sourceSets.main.output.classesDirs) { include apiIncludes }
+}
+
+def apiSourcesJar = tasks.register('apiSourcesJar', Jar) {
+    group = 'build'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
+    archiveClassifier = 'sources'
+    from(sourceSets.main.allJava) { include apiIncludes }
+}
+
+def apiJavadoc = tasks.register('apiJavadoc', Javadoc) {
+    group = 'documentation'
+    description = 'Javadoc of the public economy API'
+    source = sourceSets.main.allJava.matching { include apiIncludes }
+    // The entry point names the internal class that implements the API, so the mod's own classes are on the path.
+    classpath = sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+    destinationDir = layout.buildDirectory.dir('docs/api-javadoc').get().asFile
+    title = "NeoEssentials economy API ${economyApiVersion}"
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:all,-missing', '-quiet')
+}
+
+def apiJavadocJar = tasks.register('apiJavadocJar', Jar) {
+    group = 'build'
+    archiveBaseName = 'neoessentials-api'
+    archiveVersion = economyApiVersion
+    destinationDirectory = layout.buildDirectory.dir('libs/api')
+    archiveClassifier = 'javadoc'
+    from(apiJavadoc)
+}
+
+tasks.named('assemble') { dependsOn apiJar, apiSourcesJar, apiJavadocJar }
+
+publishing.publications.register('api', MavenPublication) {
+    groupId = mod_group_id
+    artifactId = 'neoessentials-api'
+    version = economyApiVersion
+    artifact apiJar
+    artifact apiSourcesJar
+    artifact apiJavadocJar
 }
 
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.

@@ -684,7 +684,7 @@ public class TablistManager {
         // ── Economy ───────────────────────────────────────────────────────────
         String balance = "0";
         try {
-            java.math.BigDecimal bd = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().getBalance(player.getUUID());
+            java.math.BigDecimal bd = com.zerog.neoessentials.money.Economy.balanceOrZero(player.getUUID());
             balance = String.format("%.2f", bd.doubleValue());
         } catch (Exception e) {
             NeoLog.debug(LOGGER, com.zerog.neoessentials.logging.LogCategory.GENERAL,
