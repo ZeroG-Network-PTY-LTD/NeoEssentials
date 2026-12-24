@@ -76,7 +76,7 @@ final class FirstImport {
         try {
             i.markers.runOnce("balances", () -> i.balances(bank, currency));
         } catch (IOException e) {
-            throw new IOException("the old balances were not imported, because " + e.getMessage()
+            throw new IOException("the old balances were not imported, because " + midSentence(e.getMessage())
                 + ". The economy stays off so nobody pays before they are in; the import runs again at the next start", e);
         }
         i.optional("last_activity", "last activity", () -> i.activity(activity));
@@ -86,6 +86,18 @@ final class FirstImport {
         Map<UUID, List<String>> oldHistory = new HashMap<>();
         if (history != null) history.values().forEach((id, lines) -> oldHistory.put(UUID.fromString(id), List.copyOf(lines)));
         return oldHistory;
+    }
+
+    /**
+     * A message that starts a sentence, made to go on after "because": "The storage collection" becomes
+     * "the storage collection". A first word in capitals, such as "MySQL", stays as it is.
+     */
+    static String midSentence(String message) {
+        if (message == null || message.isEmpty()) return "of an unknown error";
+        if (message.length() > 1 && Character.isUpperCase(message.charAt(0)) && Character.isLowerCase(message.charAt(1))) {
+            return Character.toLowerCase(message.charAt(0)) + message.substring(1);
+        }
+        return message;
     }
 
     /** A part the economy can start without: a failure is logged and the part runs again next time. */

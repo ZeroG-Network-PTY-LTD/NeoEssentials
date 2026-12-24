@@ -170,8 +170,17 @@ class FirstImportTest {
         write(data().resolve("store/economy_balances.json"), "{ \"%s\": { \"balance\": ".formatted(ALICE));
         write(data().resolve("balances.json"), """
             { "%s": "999" }""".formatted(ALICE));
-        assertThrows(IOException.class, this::start);
+        IOException off = assertThrows(IOException.class, this::start);
         assertFalse(marked("balances"));
+        assertTrue(off.getMessage().contains("because the storage collection 'economy_balances'"),
+            "no capital letter in the middle of the sentence: " + off.getMessage());
+    }
+
+    @Test void aCauseGoesOnMidSentence() {
+        assertEquals("the storage collection 'x' could not be read", FirstImport.midSentence("The storage collection 'x' could not be read"));
+        assertEquals("MySQL is down", FirstImport.midSentence("MySQL is down"), "a name in capitals stays");
+        assertEquals("test: reading x failed", FirstImport.midSentence("test: reading x failed"));
+        assertEquals("of an unknown error", FirstImport.midSentence(null));
     }
 
     @Test void aCorruptOldFileIsNotNoData() throws IOException {
