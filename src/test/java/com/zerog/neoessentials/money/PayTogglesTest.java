@@ -19,7 +19,7 @@ class PayTogglesTest {
     @Test void confirmationIsOffUntilTurnedOnAndIsKept() throws Exception {
         JsonFileDataStore store = new JsonFileDataStore(dir.toFile());
         Saves saves = new Saves(store);
-        PayToggles toggles = new PayToggles(saves, true);
+        PayToggles toggles = new PayToggles(saves, true, false);
         assertFalse(toggles.confirms(ALICE), "/pay pays at once, as it always did");
         toggles.setConfirms(ALICE, true);
         assertTrue(toggles.confirms(ALICE));
@@ -31,11 +31,25 @@ class PayTogglesTest {
 
         JsonFileDataStore again = new JsonFileDataStore(dir.toFile());
         try {
-            PayToggles restarted = new PayToggles(new Saves(again), true);
+            PayToggles restarted = new PayToggles(new Saves(again), true, false);
             assertTrue(restarted.confirms(ALICE), "kept over a restart");
             assertFalse(restarted.confirms(BOB));
         } finally {
             again.close();
+        }
+    }
+
+    @Test void theServerDefaultAppliesUntilAPlayerChooses() throws Exception {
+        JsonFileDataStore store = new JsonFileDataStore(dir.toFile());
+        try {
+            PayToggles toggles = new PayToggles(new Saves(store), true, true);
+            assertTrue(toggles.confirms(ALICE), "bank.json turned it on for everyone");
+            toggles.setConfirms(ALICE, false);
+            assertFalse(toggles.confirms(ALICE), "a player's own choice wins");
+            toggles.confirmDefaultTo(false);
+            assertFalse(toggles.confirms(BOB), "a /neoessentials reload of bank.json takes effect");
+        } finally {
+            store.close();
         }
     }
 }

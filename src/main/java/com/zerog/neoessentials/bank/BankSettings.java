@@ -28,7 +28,37 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
                                    BigDecimal startingBalance, BigDecimal maximumBalance, boolean allowNegative) {
         public Currency toCurrency() { return new Currency(id, symbol, decimals); }
     }
-    public record PaySettings(double taxPercent, BigDecimal maximumAmount, boolean acceptByDefault) {}
+    /**
+     * {@code /pay}'s settings. {@code confirm}: whether {@code /pay} asks before it pays (see
+     * {@link PayConfirm}). Missing in files from before it existed, which means off.
+     */
+    public record PaySettings(double taxPercent, BigDecimal maximumAmount, boolean acceptByDefault, PayConfirm confirm) {
+        public PaySettings(double taxPercent, BigDecimal maximumAmount, boolean acceptByDefault) {
+            this(taxPercent, maximumAmount, acceptByDefault, PayConfirm.OFF);
+        }
+
+        /** The same settings with any missing {@code confirm} values filled in. */
+        PaySettings completed() {
+            return new PaySettings(taxPercent, maximumAmount, acceptByDefault, confirm == null ? PayConfirm.OFF : confirm.completed());
+        }
+    }
+    /**
+     * Whether {@code /pay} asks before it pays, with Confirm and Cancel buttons in chat.
+     *
+     * @param byDefault  on for players who never used {@code /payconfirmtoggle}; a player's own
+     *                   choice always wins
+     * @param fromAmount only payments of at least this much ask; 0 means every payment
+     * @param seconds    how long the question stays open
+     */
+    public record PayConfirm(boolean byDefault, BigDecimal fromAmount, int seconds) {
+        public static final int DEFAULT_SECONDS = 30;
+        public static final PayConfirm OFF = new PayConfirm(false, BigDecimal.ZERO, DEFAULT_SECONDS);
+
+        PayConfirm completed() {
+            BigDecimal from = fromAmount == null || fromAmount.signum() < 0 ? BigDecimal.ZERO : fromAmount;
+            return new PayConfirm(byDefault, from, seconds > 0 ? seconds : DEFAULT_SECONDS);
+        }
+    }
     public record InactiveAccounts(boolean remove, int afterDays) {}
     /**
      * What players are shown. {@code balanceChanges}: a line above the hotbar whenever their
@@ -78,15 +108,16 @@ public record BankSettings(int version, String mainCurrency, List<CurrencySettin
 
     /**
      * The sections {@code currencies}, {@code pay} and {@code inactiveAccounts} must be there;
-     * without them the file can't be used. A missing {@code notices} section means the default,
-     * and the settings returned say so, so it is written into the file.
+     * without them the file can't be used. A missing {@code notices} section or {@code pay.confirm}
+     * values mean the default, and the settings returned say so, so they are written into the file.
      */
     private static BankSettings read(Path file, String text) throws IOException {
         try {
             BankSettings s = GSON.fromJson(object(file, text), BankSettings.class);
             if (s.currencies == null || s.pay == null || s.inactiveAccounts == null) throw new JsonParseException("a section is missing");
             s.main();
-            return s.notices == null ? new BankSettings(s.version, s.mainCurrency, s.currencies, s.pay, s.inactiveAccounts, new Notices(true)) : s;
+            return new BankSettings(s.version, s.mainCurrency, s.currencies, s.pay.completed(), s.inactiveAccounts,
+                s.notices == null ? new Notices(true) : s.notices);
         } catch (RuntimeException e) {
             throw new IOException(file.getFileName() + " can't be used: " + e.getMessage(), e);
         }
