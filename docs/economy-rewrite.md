@@ -572,6 +572,40 @@ in `neoessentials/languages` keeps its old wording for those until the owner upd
 - The dashboard's economy and shop changes from the built-in page and the external Laravel app. The
   request handling is unit tested.
 
+## On 26.3.x
+
+Ported from `feat/economy-rewrite-1.21.x` at `a1b22f7d1` to Minecraft 26.3 and NeoForge 26.3.0.101.
+The behaviour is meant to be the same. Where the platform made the code different:
+
+- Shop storage and the hopper guard use NeoForge's transfer API (`ResourceHandler<ItemResource>`,
+  `Capabilities.Item.BLOCK`, transactions) instead of `IItemHandler`. Each slot move is one root
+  transaction, committed unless it only simulates.
+- A 26.3 hopper tries the vanilla container first and the item handler only after that (1.21.1 asked
+  the item handler first). `HopperContainerGuard` hides a shop's vanilla container, so the hopper
+  goes on to the item handler and gets the stock-only view, or the real one from a linked side.
+  Live check: a hopper under a shop chest took nothing, a hopper above it put the shop's item in and
+  kept cobblestone back.
+- 26.3 has no separate click "at" an entity: every entity click, armor stands included, comes as
+  `PlayerInteractEvent.EntityInteract`, so the NPC shop menu opens from that one event.
+- Break checks use `BreakBlockEvent`. Signs are read and written through `SignTextSlot.FRONT`. A sign
+  put back after a storage swap is loaded with `TagValueInput`.
+- `CompoundTag.getString` returns an `Optional` on 26.x, so block marks of linked blocks are read
+  with `CompoundTagCompat`.
+
+Tested live on 26.3 (2026-12-24, RCON and a small Python test client, because Mineflayer only
+speaks up to 26.1): the import of old balances, history, pay toggles, prices, sign and NPC shops and
+crate keys, `/balance`, `/eco give` and `take`, `/pay` between two players, `/paytoggle`, `/baltop`,
+`/worth`, `/setworth`, `/sell hand`, `/ah sell`, `/crate key give`, `/crate open`, making a player
+sign shop with `/chestshop convert` and buying from it twice, the hopper guard, making an NPC shop,
+`/neoe reload`, and `GET` and `POST /api/economy/{player}` on the built-in dashboard.
+
+Not tested on 26.3: the owner window, linked blocks, the sign kept on a storage swap, explosions,
+mob and piston protection, modded storage (Sophisticated Storage has no 26.3 build here), MySQL,
+selling to a sign shop (a left click), auction purchases and the menus with a real client. Item data
+saved by 1.21.1 (shop items, auction lots, crate rewards) is read with the 26.3 codecs and no data
+fixer: components whose format changed after 1.21.1 (for example the `generic.` attribute names)
+may not load. The example add-on in `examples/` still targets 1.21.1.
+
 ## Left before merge
 
 - The pull request from `feat/economy-rewrite-1.21.x` into `1.21.x` is a draft until the hand checks
