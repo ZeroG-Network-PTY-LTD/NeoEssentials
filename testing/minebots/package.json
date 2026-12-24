@@ -1,0 +1,20 @@
+{
+  "name": "minebots",
+  "version": "1.0.0",
+  "description": "Mineflayer bots that play survival and trade with NeoEssentials money on the test server",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "mineflayer": "^4.39.1",
+    "mineflayer-collectblock": "^1.6.0",
+    "mineflayer-pathfinder": "^2.4.5",
+    "mineflayer-tool": "^1.2.0"
+  }
+}

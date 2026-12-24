@@ -1,0 +1,29 @@
+[
+  {
+    "ownerUUID": "9c4a1e30-2d46-3cfa-a56b-8978f297d3c2",
+    "ownerName": "TesterPlayer",
+    "quantity": 16,
+    "buyPrice": 25,
+    "sellPrice": 10,
+    "itemId": "minecraft:diamond",
+    "signDimension": "minecraft:overworld",
+    "signX": -1,
+    "signY": 154,
+    "signZ": 7,
+    "chestDimension": "minecraft:overworld",
+    "chestX": -1,
+    "chestY": 153,
+    "chestZ": 7,
+    "hasChest": true,
+    "itemPending": false,
+    "totalSalesCount": 50,
+    "totalRevenueCents": 0,
+    "lastSaleTimestamp": 1792284922404,
+    "stockLowThreshold": 0,
+    "hologramEnabled": false,
+    "hologramOffsetX": 0.5,
+    "hologramOffsetY": 1.8,
+    "hologramOffsetZ": 0.5
+  },
+  "not a record"
+]

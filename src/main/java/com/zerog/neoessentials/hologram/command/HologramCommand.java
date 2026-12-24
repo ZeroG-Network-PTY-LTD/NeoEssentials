@@ -856,7 +856,7 @@ public class HologramCommand {
             }
             // Shop holograms need NBT_SHOP_KEY re-applied after a full respawn — the generic
             // spawnAllForWorld() path has no concept of shops (see retagAllShopHolograms doc).
-            com.zerog.neoessentials.hologram.integration.ShopHologramManager.retagAllShopHolograms();
+            com.zerog.neoessentials.shop.ShopHolograms.retagAll();
             src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.hologram.reload_success", HologramManager.getInstance().getAllHolograms().size()), true);
         } catch (Exception e) {
             NeoLog.error(LOGGER, LogCategory.GENERAL, "Failed to reload holograms", e);

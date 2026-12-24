@@ -32,6 +32,7 @@ public class DirectTeleportCommands {
     private static final String PERMISSION_TPPOS  = "neoessentials.teleport.tppos";
     private static final String PERMISSION_TOP    = "neoessentials.teleport.top";
     private static final String PERMISSION_TPR    = "neoessentials.teleport.tpr";
+    private static final String PERMISSION_TPR_MENU_OTHERS = "neoessentials.teleport.tpr.menu.others";
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         ConfigManager config = ConfigManager.getInstance();
@@ -162,6 +163,15 @@ public class DirectTeleportCommands {
                     return com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(source, 0);
                 })
                 .executes(ctx -> randomTeleport(ctx, ""))
+                // /rtp menu [player]: the biome menu even when randomTeleportSettings.mode is not "gui".
+                // With a player it is for NPC shop command items and other server-run commands
+                // ("rtp menu {player}"). A location named "menu" can't be picked by name any more.
+                .then(Commands.literal("menu")
+                    .executes(ctx -> openRtpMenu(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .requires(source -> source.getEntity() instanceof ServerPlayer p
+                            ? PermissionAPI.hasPermission(p.getUUID(), PERMISSION_TPR_MENU_OTHERS) : com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(source, 2))
+                        .executes(ctx -> openRtpMenu(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.argument("locationName", StringArgumentType.word())
                     .executes(ctx -> randomTeleport(ctx, StringArgumentType.getString(ctx, "locationName"))))
             );
@@ -414,6 +424,12 @@ public class DirectTeleportCommands {
      * explicit location argument was given (an explicit location is a specific request and
      * always bypasses the GUI, even in GUI mode).
      */
+    /** Opens the RTP biome menu for a player, whatever {@code randomTeleportSettings.mode} says. */
+    private static int openRtpMenu(CommandSourceStack source, ServerPlayer target) {
+        com.zerog.neoessentials.teleportation.DirectTeleport.gui.RandomTeleportMenu.open(target);
+        return 1;
+    }
+
     private static int randomTeleport(CommandContext<CommandSourceStack> ctx, String locationName) {
         try {
             ServerPlayer player = ctx.getSource().getPlayerOrException();

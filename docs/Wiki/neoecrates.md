@@ -21,15 +21,17 @@ crate" server setup — but the two systems work fully independently too.
 
 A player can hold crate keys two ways, fully independently of each other:
 
-- **Virtual balance** (`/crate key give\|take`) — a non-transferable per-player count
-  (`CrateKeyManager`, mirrors how the economy balance works). Can't be given away, dropped, or
-  stolen; only ever spent by that specific player.
+- **Virtual balance** (`/crate key give\|take`): a non-transferable per-player count, kept in
+  the crate journal (see [Where crate data is kept](#where-crate-data-is-kept)). Can't be given
+  away, dropped, or stolen. It's only ever spent by that specific player. `/crate key take` takes
+  as many as the player has, up to the amount, and says how many.
 - **Physical key item** (`/crate key giveitem`) — a real, giveable `ItemStack` tagged to one
   crate. Holding a valid one is by itself enough to open that crate (right-clicking a crate
   block, or holding it when using `/crate open`) — it doesn't touch or require any virtual
   balance. Consuming the item (shrinking the stack by one) is what prevents reuse, so it's safe
   to give, drop, or trade between players like any other item; whoever ends up holding it can
-  redeem it.
+  redeem it. New key items carry a serial, and a batch opens at most as many crates as it had
+  keys, so a copied key item opens nothing. Old key items still work.
 
 `/crate admin setkey <crate>` sets the key item to *whatever you're holding* — any vanilla or
 modded item, with its full NBT/components (enchantments, custom model data, existing lore, etc)
@@ -61,8 +63,9 @@ channel with different animation capabilities:
   out a batch of keys over time and each one can show a different frame. Falls back to
   `"&6" + displayName + " Key"` if not set.
 
-Right-clicking a crate block prefers a valid physical key in your hand first, and only falls
-back to your virtual balance if you aren't holding one.
+Right-clicking a crate block uses the key item in your main hand if it is one for that crate,
+and otherwise a virtual key. A key item for that crate that can't be used (a copy, or one already
+used up) is refused; it does not fall back to virtual keys.
 
 ## Config (`crates.json`)
 
@@ -91,6 +94,11 @@ commands are convenience helpers on top, not a full editor:
 (enchantments, custom names, etc. — same `{item, count, components}` serialization `kits.json`
 already uses). `broadcastRare` + `broadcastMessage` (`{player}` substituted) announces
 server-wide when that specific reward is won.
+
+A reward's `weight` is `1.0` when it is left out, and its `id` comes from its position
+(`reward1`, `reward2`, ...). A reward can also have `money`: an amount paid through the bank
+when it is won. An amount that rounds to less than the currency's smallest unit is not paid, and
+the player is told. Money the bank refuses is owed and paid at the next join.
 
 ## Opening animations
 
@@ -125,8 +133,8 @@ internally, so this stays correct even if you move the hologram elsewhere with
 `/hologram moveto`/`movehere`. Customize it with any `/hologram` subcommand:
 `/hologram setline crate_common 2 &6Rare loot inside!`, plus scale, spin, background color,
 hover animation, or anything else `/hologram` supports. `removeblock` removes it again;
-`/crate admin reload` and `/crate admin delete` sweep away any hologram left over a block whose
-crate no longer exists.
+`/crate admin reload`, `/neoe reload` and `/crate admin delete` sweep away any hologram left over
+a block whose crate no longer exists.
 
 ## Commands
 
@@ -146,7 +154,7 @@ crate no longer exists.
 | `/crate admin setkeyname <crate> <name>` | `neoessentials.crate.admin` | Set the key item's display name |
 | `/crate admin setanimation <crate> <type>` | `neoessentials.crate.admin` | `roulette`\|`sequential`\|`instant` |
 | `/crate admin setblock` / `removeblock` | `neoessentials.crate.admin` | Physical block placement (see above) |
-| `/crate admin reload` | `neoessentials.crate.admin` | Reload `crates.json` |
+| `/crate admin reload` | `neoessentials.crate.admin` | Reload `crates.json`. `/neoe reload` reloads it too. |
 
 ### Restricting specific crates to specific ranks
 
@@ -165,6 +173,20 @@ nodes](PermissionSystem.md#per-item-spawnitem-nodes)), the same gate `/item` and
 respect. If a player wins a blacklisted/permission-gated item, that item is withheld with a
 chat notice and the attempt is logged; any reward commands or the rare-reward broadcast still
 run normally.
+
+## Where crate data is kept
+
+- Crate definitions: `config/neoessentials/crates.json`.
+- Keys, rewards still to hand over and crate blocks: the journal `neoessentials/crates/journal/`,
+  one text line per key given, taken or used, per reward won and handed over, and per crate block
+  set or removed. This is local to each server, also with MySQL.
+- A reward is written as won when the crate opens and as handed over before it is given. A crash
+  or disconnect in between leaves it waiting, and it is handed over at the next join. Closing the
+  opening screen early hands it over at once.
+- At the first start the old `crate_keys`, `crate_blocks`, `crate_block_holograms` and
+  `crate_history` records are imported once and only read. Reports are in
+  `neoessentials/crates/imports/`. On servers sharing MySQL only one server imports the old keys.
+  See [Economy System](EconomySystem#first-start-import-of-the-old-data).
 
 ## Placeholders
 

@@ -204,8 +204,7 @@ the full `{neoessentials_*}` registered placeholder set, and
 ## Toggle Persistence
 
 `/scoreboard toggle` is backed by its own `DataStore` collection (`scoreboard_toggles`, one
-record per player, written immediately on change) — the same single-collection,
-write-immediately pattern used by `PayToggleManager` for `/paytoggle`. A player's preference
+record per player, written immediately on change). A player's preference
 defaults to *on* and survives server restarts.
 
 ---

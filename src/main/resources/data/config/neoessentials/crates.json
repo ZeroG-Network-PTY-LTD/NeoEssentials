@@ -22,6 +22,8 @@
   //   rewards     — weighted pool; "weight" is relative, doesn't need to sum to 100.
   //                 broadcastRare (+ optional broadcastMessage, {player} substituted)
   //                 announces server-wide when that specific reward is won.
+  //                 Optional "money": an amount paid to the winner through the bank, e.g. "money": 250.
+  //                 Optional "commands": run from the console, {player} substituted.
   "crates": {
     "common": {
       "displayName": "&7Common Crate",

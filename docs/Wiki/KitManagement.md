@@ -120,7 +120,7 @@ There is no `commands` field — kits only grant items, they do not run server c
 | `newPlayerKit.kitName` | *(none)* | Kit name to auto-give on first join when `newPlayerKit.enabled` is `true` (nested under `kits.newPlayerKit`, not a flat key) |
 | `logKitUsage` | `true` | Log kit claims to console |
 | `pastebinCreatekit` | `false` | If enabled, `/createkit` uploads the kit JSON instead of saving it locally |
-| `commandCosts.<command>` | `0` | Economy cost to run a given kit command (e.g. `createkit`, `kit`, `delkit`, `listkits`) |
+| `commandCosts.<command>` | `0` | Economy cost to run a given kit command (e.g. `createkit`, `kit`, `delkit`, `listkits`). `/createkit` charges only after its name and inventory checks pass, and pays the cost back if the kit can't be saved. `/listkits` charges only when it shows a page: a page number that does not exist, or an empty list, costs nothing. |
 
 `/showkit` has no dedicated config toggle — it's always available to anyone with `neoessentials.showkit`.
 

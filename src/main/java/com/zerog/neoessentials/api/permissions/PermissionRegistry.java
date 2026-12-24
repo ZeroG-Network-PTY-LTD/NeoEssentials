@@ -251,11 +251,11 @@ public class PermissionRegistry {
         register("neoessentials.economy.pay.toggle", "Toggle payment acceptance", PermissionCategory.ECONOMY, true);
         register("neoessentials.economy.baltop", "View balance leaderboard", PermissionCategory.ECONOMY, true);
         register("neoessentials.economy.baltop.exempt", "Exclude self from baltop ranking", PermissionCategory.ECONOMY, false);
-        register("neoessentials.economy.admin", "Economy administration", PermissionCategory.ECONOMY, false);
-        register("neoessentials.economy.admin.give", "Give money to players", PermissionCategory.ECONOMY, false);
-        register("neoessentials.economy.admin.take", "Take money from players", PermissionCategory.ECONOMY, false);
-        register("neoessentials.economy.eco", "Run /eco admin commands (give/take/set/reset)", PermissionCategory.ECONOMY, false);
-        register("neoessentials.economy.admin.set", "Set player balance", PermissionCategory.ECONOMY, false);
+        // /eco checks only economy.eco. The economy.admin, .admin.give, .admin.take and .admin.set nodes
+        // were registered for years but never checked by anything, so they are gone (#140).
+        register("neoessentials.economy.eco", "Run /eco admin commands (give/take/set/reset/history)", PermissionCategory.ECONOMY, false);
+        register("neoessentials.economy.bank.lookup", "Look up bank transactions and statements (/bank tx, /bank statement)", PermissionCategory.ECONOMY, false);
+        register("neoessentials.economy.bank.undo", "Undo a bank transaction (/bank undo)", PermissionCategory.ECONOMY, false);
         // Worth / Sell
         register("neoessentials.worth", "Check the sell value of an item (/worth)", PermissionCategory.ECONOMY, true);
         register("neoessentials.sell", "Use the /sell command", PermissionCategory.ECONOMY, true);
@@ -468,6 +468,7 @@ public class PermissionRegistry {
         register("neoessentials.teleport.jump", "Teleport through walls", PermissionCategory.TELEPORT, true);
         register("neoessentials.teleport.jumpto", "Teleport to looking at", PermissionCategory.TELEPORT, true);
         register("neoessentials.teleport.tpr", "Random teleportation", PermissionCategory.TELEPORT, true);
+        register("neoessentials.teleport.tpr.menu.others", "Open the random teleport menu for another player (/rtp menu <player>)", PermissionCategory.TELEPORT, false);
 
         // Global teleport bypass permissions (admin-level)
         register("neoessentials.teleport.bypass.cooldown", "Bypass ALL teleport cooldowns", PermissionCategory.TELEPORT, false);

@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.zerog.neoessentials.kits.Kit;
 import com.zerog.neoessentials.kits.KitManager;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.money.Fees;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -66,23 +67,6 @@ public class ListKitsCommand {
         CommandSourceStack source = context.getSource();
 
         try {
-            // Check and deduct listkits command cost if economy is enabled
-            var entity = source.getEntity();
-            if (entity instanceof ServerPlayer player) {
-                int cost = (int) com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("listkits");
-                if (cost > 0 && com.zerog.neoessentials.economy.managers.EconomyManager.getInstance().isEnabled()) {
-                    var eco = com.zerog.neoessentials.economy.managers.EconomyManager.getInstance();
-                    var bal = eco.getBalance(player.getUUID());
-                    if (bal.doubleValue() < cost) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.listkits.not_enough_money", cost));
-                        return 0;
-                    }
-                    if (!eco.subtractBalance(player.getUUID(), java.math.BigDecimal.valueOf(cost))) {
-                        source.sendFailure(com.zerog.neoessentials.util.MessageUtil.error("commands.neoessentials.listkits.charge_failed"));
-                        return 0;
-                    }
-                }
-            }
             KitManager kitManager = KitManager.getInstance();
             Set<String> kitNames = kitManager.getAllKitNames();
 
@@ -114,15 +98,30 @@ public class ListKitsCommand {
                 .toList();
 
             int totalKits = sortedKitNames.size();
-            int maxPages = (int) Math.ceil((double) totalKits / KITS_PER_PAGE);
+            int maxPages = pages(totalKits);
 
             // Validate page number
-            if (page < 1 || page > maxPages) {
+            if (!validPage(page, totalKits)) {
                 source.sendFailure(MessageUtil.error("commands.neoessentials.listkits.invalid_page", 
                     page, maxPages));
                 return 0;
             }
-            
+
+            // The command cost, only once there is a page to show: a page that does not exist,
+            // or an empty list, costs nothing (#138).
+            if (source.getEntity() instanceof ServerPlayer player) {
+                Fees.Charge paid = Fees.charge(player.getUUID(), com.zerog.neoessentials.config.ConfigManager.getKitCommandCost("listkits"),
+                    "kit.listkits", "/listkits");
+                if (paid.outcome() == Fees.Outcome.NOT_ENOUGH_MONEY) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.listkits.not_enough_money", paid.price()));
+                    return 0;
+                }
+                if (paid.outcome() == Fees.Outcome.FAILED) {
+                    source.sendFailure(MessageUtil.error("commands.neoessentials.listkits.charge_failed"));
+                    return 0;
+                }
+            }
+
             // Calculate page bounds
             int startIndex = (page - 1) * KITS_PER_PAGE;
             int endIndex = Math.min(startIndex + KITS_PER_PAGE, totalKits);
@@ -192,6 +191,16 @@ public class ListKitsCommand {
         }
     }
     
+    /** How many pages a list of this many kits has. */
+    static int pages(int totalKits) {
+        return (totalKits + KITS_PER_PAGE - 1) / KITS_PER_PAGE;
+    }
+
+    /** Whether the page exists in a list of this many kits. Checked before the command cost is charged. */
+    static boolean validPage(int page, int totalKits) {
+        return page >= 1 && page <= pages(totalKits);
+    }
+
     private static String formatCooldown(long millis) {
         if (millis == 0) return "none";
         

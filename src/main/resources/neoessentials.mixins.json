@@ -4,7 +4,10 @@
   "package": "com.zerog.neoessentials.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "PlayerListMixin"
+    "GolemTransportGuard",
+    "HopperContainerGuard",
+    "PlayerListMixin",
+    "PlayerListSaver"
   ],
   "injectors": {
     "defaultRequire": 1

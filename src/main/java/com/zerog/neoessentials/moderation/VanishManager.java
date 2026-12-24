@@ -46,7 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class VanishManager {
     // Recognized vanish-priority tiers, checked highest-first — mirrors the tiered-permission
-    // pattern used for sell-multiplier/max-balance/pay-limit nodes in PermissionBasedModifiers.
+    // pattern used for sell-multiplier/max-balance/pay-limit nodes in money/PlayerRules.
     // Node: neoessentials.vanish.priority.<tier>. Higher tier = more senior (opposite of the
     // old hardcoded group-name scheme this replaced, which used LOWER numbers for higher rank).
     private static final int[] VANISH_PRIORITY_TIERS = {1000, 500, 250, 100, 50, 25, 10, 5, 1};
@@ -59,7 +59,7 @@ public class VanishManager {
      *
      * <p>Uses {@link com.zerog.neoessentials.api.permissions.PermissionAPI#hasPermissionStrict}
      * rather than the normal OP-bypassing check: this is a graded, opt-in tier (same reasoning
-     * as the economy-modifier tiers in {@code PermissionBasedModifiers}) meant to be granted
+     * as the economy-modifier tiers in {@code PlayerRules}) meant to be granted
      * deliberately, not handed to every OP automatically. It's also excluded from ordinary
      * wildcard matching in {@code PermissionManager} — a bare {@code neoessentials.*} on a
      * group does not grant a vanish-priority tier, only an exact node or a wildcard scoped to

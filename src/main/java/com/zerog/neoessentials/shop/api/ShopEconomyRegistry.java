@@ -8,11 +8,13 @@ import com.zerog.neoessentials.logging.NeoLog;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Registry that holds the active {@link ShopEconomyAdapter}.
+ * The old single slot for the shops' economy adapter. NeoEssentials puts its Vault bridge here at
+ * server start, so the highest-priority Vault economy pays for shop trades.
  *
- * <p>On startup the built-in {@link NeoEssentialsShopEconomy} is used.
- * External integrations (e.g. Vault) can call {@link #register(ShopEconomyAdapter)}
- * to replace it.
+ * <p>Mods: use {@code RegisterEconomyExtensionsEvent.registerShopEconomy} with a
+ * {@link com.zerog.neoessentials.api.economy.shop.ShopEconomy} instead. It is in the API jar, it
+ * survives restarts and it always wins over this slot. An adapter set here still works as before,
+ * until NeoEssentials sets its Vault bridge again at the next server start.
  */
 public class ShopEconomyRegistry {
 
@@ -27,9 +29,12 @@ public class ShopEconomyRegistry {
     private ShopEconomyRegistry() {}
 
     /**
-     * Replace the active economy adapter.
-     * Call this during mod/server startup once your economy provider is ready.
+     * Replaces the active economy adapter.
+     *
+     * @deprecated for mods: register a {@link com.zerog.neoessentials.api.economy.shop.ShopEconomy}
+     * in {@code RegisterEconomyExtensionsEvent}. Keeps working.
      */
+    @Deprecated(since = "economy API 1.0.0")
     public void register(ShopEconomyAdapter newAdapter) {
         ShopEconomyAdapter old = adapter.getAndSet(newAdapter);
         NeoLog.info(LOGGER, LogCategory.GENERAL, "[ChestShop] Economy adapter changed: '{}' → '{}'",

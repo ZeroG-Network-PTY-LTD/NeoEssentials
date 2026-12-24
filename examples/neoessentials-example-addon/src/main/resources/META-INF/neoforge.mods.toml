@@ -1,0 +1,34 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "neoessentials_example"
+version = "1.0.0"
+displayName = "NeoEssentials Example Add-on"
+description = '''
+Shows how a mod uses the NeoEssentials economy API: a paying command, payment events,
+a crate reward type and an item price source. Does nothing without NeoEssentials.
+'''
+
+[[dependencies.neoessentials_example]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.2,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.neoessentials_example]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.2,26.3)"
+ordering = "NONE"
+side = "BOTH"
+
+# Optional: the add-on loads without NeoEssentials and then does nothing.
+[[dependencies.neoessentials_example]]
+modId = "neoessentials"
+type = "optional"
+versionRange = "[1.0.9,)"
+ordering = "AFTER"
+side = "BOTH"
