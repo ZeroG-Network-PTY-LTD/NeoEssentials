@@ -1,6 +1,6 @@
 # NeoEssentials example add-on
 
-A small NeoForge 1.21.1 mod (`neoessentials_example`) that uses the NeoEssentials economy API the way
+A small NeoForge 26.2 mod (`neoessentials_example`) that uses the NeoEssentials economy API the way
 any other mod would: it compiles against the API jar only, never against NeoEssentials itself. Copy
 this folder anywhere and build it on its own. The API is explained in `docs/economy-api.md` of the
 NeoEssentials repository.

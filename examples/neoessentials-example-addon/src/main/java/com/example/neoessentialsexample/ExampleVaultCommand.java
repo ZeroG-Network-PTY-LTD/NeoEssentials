@@ -31,7 +31,7 @@ final class ExampleVaultCommand {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("examplevault")
-            .requires(source -> source.hasPermission(2))
+            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .then(Commands.argument("player", EntityArgument.player())
                 .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0))
                     .executes(ExampleVaultCommand::run))));
@@ -41,7 +41,7 @@ final class ExampleVaultCommand {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = EntityArgument.getPlayer(ctx, "player");
         UUID playerId = player.getUUID();
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         double amount = DoubleArgumentType.getDouble(ctx, "amount");
         double half = amount / 2;
         MinecraftServer server = source.getServer();

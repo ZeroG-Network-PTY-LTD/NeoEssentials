@@ -25,7 +25,7 @@ final class XpLevelsReward implements CrateRewardType {
         int levels = levels(config);
         player.giveExperienceLevels(levels);
         ExampleAddon.LOGGER.info("[example] gave {} levels to {} from crate {} reward {} (opening {}, late {})",
-            levels, player.getGameProfile().getName(), context.crateId(), context.rewardId(), context.openingId(), context.late());
+            levels, player.getGameProfile().name(), context.crateId(), context.rewardId(), context.openingId(), context.late());
         return new GiveResult.Given(levels + " levels");
     }
 

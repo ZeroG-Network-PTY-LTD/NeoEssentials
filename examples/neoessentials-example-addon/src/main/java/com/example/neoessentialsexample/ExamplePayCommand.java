@@ -36,7 +36,7 @@ final class ExamplePayCommand {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("examplepay")
-            .requires(source -> source.hasPermission(2))
+            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .then(Commands.argument("payer", EntityArgument.player())
                 .then(Commands.argument("payee", EntityArgument.player())
                     .then(Commands.argument("amount", StringArgumentType.word())
@@ -81,8 +81,8 @@ final class ExamplePayCommand {
 
         PaymentResult result = economy.payNow(request);
         if (result instanceof PaymentResult.Completed done) {
-            source.sendSuccess(() -> Component.literal("Paid " + economy.format(amount) + " from " + payer.getGameProfile().getName()
-                + " to " + payee.getGameProfile().getName() + " (fee " + economy.format(fee) + "), transaction #" + done.transaction()), true);
+            source.sendSuccess(() -> Component.literal("Paid " + economy.format(amount) + " from " + payer.getGameProfile().name()
+                + " to " + payee.getGameProfile().name() + " (fee " + economy.format(fee) + "), transaction #" + done.transaction()), true);
             return 1;
         }
         if (result instanceof PaymentResult.Refused refused) {
