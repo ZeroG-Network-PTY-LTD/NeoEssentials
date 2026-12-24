@@ -5,7 +5,11 @@ import java.util.UUID;
 
 /**
  * Interface for economy operations.
+ *
+ * @deprecated Use {@link NeoEssentialsEconomy#api()}. {@code resetBalance}, {@code deleteAccount}
+ * and {@code setBalance} have no new equivalent. This keeps working.
  */
+@Deprecated(since = "economy API 1.0.0")
 public interface EconomyService {
     double getBalance(UUID playerId);
     default Optional<Double> getBalanceOptional(UUID playerId) {

@@ -37,6 +37,8 @@ run
 runs
 run-data
 run-26.1-port
+# Server logs a test run leaves in the project root
+/logs/
 
 repo
 
@@ -74,3 +76,4 @@ Issues_Discovered.md
 # Gradle builds it fresh into build/generated/dashboardUiResources/ every time.
 webdashboard-ui/node_modules/
 webdashboard-ui/dist/
+run-clientOwner

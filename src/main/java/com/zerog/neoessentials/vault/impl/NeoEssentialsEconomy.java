@@ -1,152 +1,98 @@
 package com.zerog.neoessentials.vault.impl;
 
-import com.zerog.neoessentials.config.ConfigManager;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
+import com.zerog.neoessentials.bank.PaymentResult;
+import com.zerog.neoessentials.money.Amounts;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.vault.api.VaultEconomy;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
-import java.util.Locale;
 import java.util.UUID;
 
 /**
- * NeoEssentials built-in {@link VaultEconomy} implementation.
- * Delegates all calls to {@link EconomyManager} and uses the same formatting
- * and currency configuration as the rest of the mod.
+ * The built-in economy for the Vault API, on top of the bank. A deposit is a payment from the
+ * server account and a withdrawal one to it, recorded with the reason {@code vault.*}.
+ * Amounts are rounded half up to the currency's decimals.
  */
 public class NeoEssentialsEconomy extends VaultEconomy {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(NeoEssentialsEconomy.class);
-    private final DecimalFormat fmt;
-
-    public NeoEssentialsEconomy() {
-        fmt = new DecimalFormat("#,##0.00", new DecimalFormatSymbols(Locale.US));
-    }
+    private static final String BY = "vault";
 
     @Override public String getName() { return "NeoEssentials Economy"; }
 
-    @Override
-    public boolean isEnabled() {
-        return ConfigManager.isEconomyEnabled() && EconomyManager.getInstance() != null;
+    @Override public boolean isEnabled() { return Economy.get() != null; }
+
+    @Override public String format(double amount) {
+        Economy e = Economy.get();
+        if (e == null) return Economy.symbol() + String.format(java.util.Locale.ROOT, "%,.2f", amount);
+        java.util.OptionalLong units = Amounts.fromApi(amount, e.currency());
+        return units.isPresent() ? e.format(units.getAsLong()) : e.currency().symbol() + amount;
     }
 
-    /**
-     * Format uses the same symbol + decimal pattern as BalanceCommand / EcoCommand.
-     */
-    @Override
-    public String format(double amount) {
-        String symbol = EconomyManager.getInstance().getCurrencySymbol();
-        return symbol + fmt.format(amount);
+    @Override public String currencyNameSingular() {
+        Economy e = Economy.get();
+        return e == null ? Economy.symbol() : e.settings().main().name();
     }
 
-    /**
-     * Returns the singular/plural currency name from economy.json.
-     * Falls back to the currency symbol if the name is not configured.
-     */
-    @Override
-    public String currencyNameSingular() {
-        return ConfigManager.getCurrencyName();
+    @Override public String currencyNamePlural() {
+        Economy e = Economy.get();
+        return e == null ? Economy.symbol() : e.settings().main().namePlural();
     }
 
-    @Override
-    public String currencyNamePlural() {
-        return ConfigManager.getCurrencyNamePlural();
+    @Override public int fractionalDigits() {
+        Economy e = Economy.get();
+        return e == null ? 2 : e.currency().decimals();
     }
 
-    // ── Account ───────────────────────────────────────────────────────────────
-
-    @Override
-    public boolean hasAccount(UUID playerId) {
-        try {
-            return EconomyManager.getInstance().hasAccount(playerId);
-        } catch (Exception e) {
-            LOGGER.error("VaultEconomy: hasAccount error for {}: {}", playerId, e.getMessage());
-            return false;
-        }
+    @Override public boolean hasAccount(UUID playerId) {
+        Economy e = Economy.get();
+        return e != null && e.hasAccount(playerId);
     }
 
-    @Override
-    public boolean createPlayerAccount(UUID playerId) {
-        try {
-            if (hasAccount(playerId)) return true;
-            BigDecimal start = BigDecimal.valueOf(ConfigManager.getEconomyStartingBalance());
-            EconomyManager.getInstance().setBalance(playerId, start);
-            return true;
-        } catch (Exception e) {
-            LOGGER.error("VaultEconomy: createPlayerAccount error for {}: {}", playerId, e.getMessage());
-            return false;
-        }
+    @Override public boolean createPlayerAccount(UUID playerId) {
+        Economy e = Economy.get();
+        return e != null && e.ensureAccount(playerId, BY);
     }
 
-    // ── Balance ───────────────────────────────────────────────────────────────
-
-    @Override
-    public double getBalance(UUID playerId) {
-        try {
-            return EconomyManager.getInstance().getBalance(playerId).doubleValue();
-        } catch (Exception e) {
-            LOGGER.error("VaultEconomy: getBalance error for {}: {}", playerId, e.getMessage());
-            return 0.0;
-        }
+    @Override public double getBalance(UUID playerId) {
+        return Economy.balanceOrZero(playerId).doubleValue();
     }
 
-    @Override
-    public boolean has(UUID playerId, double amount) {
-        return getBalance(playerId) >= amount;
+    @Override public EconomyResponse withdrawPlayer(UUID playerId, double amount) {
+        Economy e = Economy.get();
+        if (e == null) return fail(amount, playerId, "The economy is off");
+        if (amount < 0) return fail(amount, playerId, "Cannot withdraw a negative amount");
+        long units = units(e, amount);
+        if (units < 0) return fail(amount, playerId, "Not a number or too large");
+        if (units == 0) return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
+        return answer(e.charge(playerId, units, "vault.withdraw", BY, ""), amount, playerId);
     }
 
-    // ── Transactions ──────────────────────────────────────────────────────────
-
-    /**
-     * Withdraw — delegates to EconomyManager.subtractBalance().
-     * EconomyManager already fires EconomyWithdrawEvent internally, so we do
-     * NOT post it again here (BUG FIX: was double-firing before).
-     */
-    @Override
-    public EconomyResponse withdrawPlayer(UUID playerId, double amount) {
-        if (amount < 0)
-            return fail(amount, playerId, "Cannot withdraw a negative amount");
-        try {
-            BigDecimal amt = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
-            boolean ok = EconomyManager.getInstance().subtractBalance(playerId, amt);
-            if (!ok)
-                return fail(amount, playerId, "Insufficient funds");
+    @Override public EconomyResponse depositPlayer(UUID playerId, double amount) {
+        Economy e = Economy.get();
+        if (e == null) return fail(amount, playerId, "The economy is off");
+        if (amount < 0) return fail(amount, playerId, "Cannot deposit a negative amount");
+        long units = units(e, amount);
+        if (units < 0) return fail(amount, playerId, "Not a number or too large");
+        if (units == 0) {
+            if (!e.ensureAccount(playerId, BY)) return fail(amount, playerId, "Could not open an account");
             return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
-        } catch (Exception e) {
-            LOGGER.error("VaultEconomy: withdrawPlayer error for {}: {}", playerId, e.getMessage());
-            return fail(amount, playerId, e.getMessage());
         }
+        // A player without an account gets one as part of the payment, so a refused deposit opens nothing.
+        return answer(e.grant(playerId, units, "vault.deposit", BY, ""), amount, playerId);
     }
 
-    /**
-     * Deposit — delegates to EconomyManager.addBalance().
-     * EconomyManager already fires EconomyDepositEvent internally, so we do
-     * NOT post it again here (BUG FIX: was double-firing before).
-     */
-    @Override
-    public EconomyResponse depositPlayer(UUID playerId, double amount) {
-        if (amount < 0)
-            return fail(amount, playerId, "Cannot deposit a negative amount");
-        try {
-            if (!hasAccount(playerId)) createPlayerAccount(playerId);
-            BigDecimal amt = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
-            boolean ok = EconomyManager.getInstance().addBalance(playerId, amt);
-            if (!ok)
-                return fail(amount, playerId, "Deposit rejected (max balance reached?)");
-            return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
-        } catch (Exception e) {
-            LOGGER.error("VaultEconomy: depositPlayer error for {}: {}", playerId, e.getMessage());
-            return fail(amount, playerId, e.getMessage());
+    private EconomyResponse answer(PaymentResult result, double amount, UUID playerId) {
+        if (result.ok()) return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.SUCCESS, "");
+        if (result instanceof PaymentResult.Unconfirmed u) {
+            return fail(amount, playerId, "Not confirmed by the database (transaction #" + u.transaction().seq() + "), check with /bank tx");
         }
+        return fail(amount, playerId, ((PaymentResult.Rejected) result).why().name().toLowerCase().replace('_', ' '));
     }
 
-    // ── Helper ────────────────────────────────────────────────────────────────
+    /** The amount in units, or -1 if it is not a number or too large. */
+    private static long units(Economy e, double amount) {
+        return Amounts.fromApi(amount, e.currency()).orElse(-1);
+    }
 
-    private EconomyResponse fail(double amount, UUID playerId, String msg) {
-        return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.FAILURE, msg);
+    private EconomyResponse fail(double amount, UUID playerId, String message) {
+        return new EconomyResponse(amount, getBalance(playerId), EconomyResponse.ResponseType.FAILURE, message);
     }
 }

@@ -10,7 +10,11 @@ import java.util.UUID;
  * <p>
  * These events are fired on the NeoForge event bus and are cancellable,
  * allowing other mods to veto economy transactions.
+ *
+ * @deprecated Listen to {@link com.zerog.neoessentials.api.economy.event.PaymentAttemptEvent}, which
+ * sees the whole payment and its reason. These still fire for every payment, also off the server thread.
  */
+@Deprecated(since = "economy API 1.0.0")
 public abstract class EconomyEvent extends Event implements ICancellableEvent {
     private final UUID playerId;
     private final double amount;

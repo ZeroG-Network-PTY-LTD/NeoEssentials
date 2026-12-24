@@ -127,12 +127,12 @@ public class Kit {
                     // every kit reload/restart. Reuses the same codec the Auction House
                     // already uses to solve this exact problem.
                     try {
-                        JsonElement components = com.zerog.neoessentials.auctionhouse.AuctionComponentSerializer
+                        JsonElement components = com.zerog.neoessentials.util.ItemComponentsJson
                             .serialize(item.getComponents());
                         itemJson.add("components", components);
                     } catch (Exception e) {
                         // Fall back to the legacy CUSTOM_DATA-only field if the server registry
-                        // isn't available yet (e.g. AuctionComponentSerializer not initialized).
+                        // isn't available yet (e.g. ItemComponentsJson not bound yet).
                         NeoLog.debug(LOGGER, LogCategory.KITS,
                             "Full component serialization failed for item in kit, falling back to legacy CUSTOM_DATA: {}",
                             e.getMessage());
@@ -213,10 +213,10 @@ public class Kit {
                     // Preferred: full DataComponentMap (see toJson() — covers enchantments,
                     // custom name, dyed color, etc., not just raw NBT).
                     if (itemJson.has("components")) {
-                        if (!com.zerog.neoessentials.auctionhouse.AuctionComponentSerializer.isServerBound()) {
+                        if (!com.zerog.neoessentials.util.ItemComponentsJson.isServerBound()) {
                             // KitManager.initialize() runs this eager first pass during
                             // RegisterCommandsEvent, well before ServerStartedEvent sets the
-                            // server reference AuctionComponentSerializer needs — deserializing
+                            // server reference ItemComponentsJson needs, so deserializing
                             // components is guaranteed to fail right now, not because the data
                             // is bad. KitManager.reloadKitItemsAfterServerStart() re-runs this
                             // whole load correctly once the server IS bound, so this item isn't
@@ -226,7 +226,7 @@ public class Kit {
                                 "Deferring component deserialization for item '" + itemString + "' in kit '" + name + "' — server not bound yet, will retry after ServerStartedEvent");
                         } else {
                             try {
-                                var components = com.zerog.neoessentials.auctionhouse.AuctionComponentSerializer
+                                var components = com.zerog.neoessentials.util.ItemComponentsJson
                                     .deserialize(itemJson.get("components"));
                                 stack.applyComponents(components);
                             } catch (Exception e) {
