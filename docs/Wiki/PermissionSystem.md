@@ -587,12 +587,7 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.economy.pay.toggle` | ✅ default | Toggle receiving payments | `/paytoggle` |
 | `neoessentials.economy.baltop` | ✅ default | View balance leaderboard | `/baltop [page]` |
 | `neoessentials.economy.baltop.exempt` |  op-only | Exclude self from baltop ranking | |
-| `neoessentials.economy.eco` |  op-only | Run eco admin commands | `/eco` |
-| `neoessentials.economy.admin` |  op-only | Economy administration (parent node) | `/eco` |
-| `neoessentials.economy.admin.give` |  op-only | Give money to a player | `/eco give` |
-| `neoessentials.economy.admin.take` |  op-only | Take money from a player | `/eco take` |
-| `neoessentials.economy.admin.set` |  op-only | Set a player's balance | `/eco set` |
-| `neoessentials.economy.admin.reset` |  op-only | Reset a player's balance to starting balance | `/eco reset` |
+| `neoessentials.economy.eco` |  op-only | Run eco admin subcommands: give, take, set, reset, history (the only economy node `/eco` checks) | `/eco give\|take\|set\|reset` |
 | `neoessentials.economy.bank.lookup` |  op-only | Look up bank transactions and statements | `/bank tx`, `/bank statement` |
 | `neoessentials.economy.bank.undo` |  op-only | Undo a bank transaction (also needs `bank.lookup`) | `/bank undo` |
 | `neoessentials.worth` | ✅ default | Check sell value of item | `/worth [item] [amount]` |
@@ -600,6 +595,8 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.sell.hand` | ✅ default | Sell item in hand | `/sell hand [amount]` |
 | `neoessentials.sell.bulk` | ✅ default | Sell entire inventory | `/sell inventory\|all` |
 | `neoessentials.setworth` |  op-only | Set item sell prices | `/setworth <item\|hand> <price\|remove>` |
+
+> There are no `neoessentials.economy.admin` nodes. Older versions registered `neoessentials.economy.admin`, `.admin.give`, `.admin.take` and `.admin.set`, but nothing ever checked them, so they were removed. A group that still lists them loses nothing (the permission check at startup warns that they are not registered, and you can delete them). Use `neoessentials.economy.eco` to control `/eco`, and `neoessentials.economy.bank.lookup` and `neoessentials.economy.bank.undo` for `/bank`.
 
 ---
 
