@@ -94,10 +94,11 @@ final class FirstImport {
      */
     static String midSentence(String message) {
         if (message == null || message.isEmpty()) return "of an unknown error";
-        if (message.length() > 1 && Character.isUpperCase(message.charAt(0)) && Character.isLowerCase(message.charAt(1))) {
-            return Character.toLowerCase(message.charAt(0)) + message.substring(1);
-        }
-        return message;
+        int space = message.indexOf(' ');
+        String firstWord = space < 0 ? message : message.substring(0, space);
+        boolean plainWord = firstWord.length() > 1 && Character.isUpperCase(firstWord.charAt(0))
+            && firstWord.substring(1).chars().noneMatch(Character::isUpperCase);
+        return plainWord ? Character.toLowerCase(message.charAt(0)) + message.substring(1) : message;
     }
 
     /** A part the economy can start without: a failure is logged and the part runs again next time. */
