@@ -1,0 +1,47 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    // The NeoEssentials economy API jar; see gradle.properties.
+    mavenLocal()
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        server {
+            server()
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // Only the API jar, and only to compile: at run time the classes come with the NeoEssentials
+    // mod jar, and without NeoEssentials this add-on never touches them.
+    compileOnly "com.zerog.neoessentials:neoessentials-api:${neoessentials_api_version}"
+    // The Vault bridge interfaces, for /examplevault. Also compile only: NeoEssentials ships these
+    // classes inside its own jar.
+    compileOnly "com.zerog.neoessentials:vault-api:${neoessentials_vault_api_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

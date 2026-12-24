@@ -479,7 +479,7 @@ public class PlayerStateCommands {
             return 0;
         }
 
-        ItemStack stack = com.zerog.neoessentials.economy.worth.WorthManager.resolveItem(itemId);
+        ItemStack stack = com.zerog.neoessentials.util.ItemNames.resolve(itemId);
         if (stack == null) {
             src.sendFailure(MessageUtil.error("commands.neoessentials.give.unknown_item", itemId));
             return 0;
@@ -531,7 +531,7 @@ public class PlayerStateCommands {
         if (held.isEmpty()) { src.sendFailure(MessageUtil.error("commands.neoessentials.more.no_item")); return 0; }
         int newCount = amount > 0 ? amount : held.getMaxStackSize();
         held.setCount(newCount);
-        src.sendSuccess(() -> MessageUtil.success("commands.neoessentials.more.success", newCount, com.zerog.neoessentials.economy.worth.WorthManager.getItemId(held)), false);
+        src.sendSuccess(() -> MessageUtil.success("commands.neoessentials.more.success", newCount, com.zerog.neoessentials.util.ItemNames.id(held)), false);
         return 1;
     }
 

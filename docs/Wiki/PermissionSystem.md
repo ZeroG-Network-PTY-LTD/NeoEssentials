@@ -48,7 +48,10 @@
 | `opsBypassPermissions` | `true` | OPs (level 2+) bypass all permission checks **before** they are evaluated (fast path) |
 | `vanillaOpFallback` | `true` | OPs (level 2+) are granted access as a **last resort after** all permission systems have been consulted — prevents lockouts when configs are corrupted or external mods crash |
 | `cachePermissions` | `true` | Cache permission lookups for performance |
-| `permissionCacheExpiryMinutes` | `5` | How long cached results are valid |
+| `permissionCacheExpiryMinutes` | `30` in the shipped `config.json`, `5` if the key is missing | How long cached results are valid (minutes) |
+| `opsBypassEconomyModifierPermissions` | `false` | Whether the two OP-bypass settings above also apply to the graded economy nodes (`neoessentials.economy.sellmultiplier.*`, `.taxexempt`, `.maxbalance.*`, `.paylimit.*`). Off means OPs keep normal command access but do not get these bonuses automatically. |
+| `wildcardsGrantEconomyModifierPermissions` | `false` | Whether a wildcard such as `neoessentials.*` can satisfy those same graded economy nodes. Off means they must be listed explicitly. |
+| `auditLogging` | `true` (shipped) | Log all permission grant and revoke actions |
 
 > **`opsBypassPermissions` vs `vanillaOpFallback`**
 >
@@ -587,12 +590,11 @@ Only enforced when `items.permission-based-effect-type` is enabled (default: off
 | `neoessentials.economy.pay.toggle` | ✅ default | Toggle receiving payments | `/paytoggle` |
 | `neoessentials.economy.baltop` | ✅ default | View balance leaderboard | `/baltop [page]` |
 | `neoessentials.economy.baltop.exempt` |  op-only | Exclude self from baltop ranking | |
-| `neoessentials.economy.eco` |  op-only | Run eco admin commands | `/eco` |
-| `neoessentials.economy.admin` |  op-only | Economy administration (parent node) | `/eco` |
-| `neoessentials.economy.admin.give` |  op-only | Give money to a player | `/eco give` |
-| `neoessentials.economy.admin.take` |  op-only | Take money from a player | `/eco take` |
-| `neoessentials.economy.admin.set` |  op-only | Set a player's balance | `/eco set` |
-| `neoessentials.economy.admin.reset` |  op-only | Reset a player's balance to starting balance | `/eco reset` |
+| `neoessentials.economy.eco` |  op-only | Run eco admin subcommands: give, take, set, reset (the only economy node `/eco` checks) | `/eco give\|take\|set\|reset` |
+| `neoessentials.economy.bank.lookup` |  op-only | Look up bank transactions and statements | `/bank tx`, `/bank statement` |
+| `neoessentials.economy.bank.undo` |  op-only | Undo a bank transaction (also needs `bank.lookup`) | `/bank undo` |
+
+> `neoessentials.economy.admin`, `.admin.give`, `.admin.take`, and `.admin.set` are registered but not enforced anywhere, so granting them has no effect on `/eco`. `neoessentials.economy.admin.reset` is not registered at all. Use `neoessentials.economy.eco` to control `/eco`.
 | `neoessentials.worth` | ✅ default | Check sell value of item | `/worth [item] [amount]` |
 | `neoessentials.sell` | ✅ default | Use the sell command | `/sell` |
 | `neoessentials.sell.hand` | ✅ default | Sell item in hand | `/sell hand [amount]` |

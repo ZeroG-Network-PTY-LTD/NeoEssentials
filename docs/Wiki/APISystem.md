@@ -228,6 +228,17 @@ String version = NeoEssentialsAPI.API_VERSION;
 
 ### Economy API
 
+The economy has its own API with its own jar: see [the economy API guide](../economy-api.md) and the
+Javadoc of `com.zerog.neoessentials.api.economy`. Start at `NeoEssentialsEconomy.api()`.
+
+```java
+EconomyApi economy = NeoEssentialsEconomy.api();
+Optional<BigDecimal> balance = economy.balance(uuid);
+PaymentResult result = economy.payNow(PaymentRequest.give(PaymentReason.of("mymod", "quest.reward"), uuid, new BigDecimal("25")));
+```
+
+The older `EconomyService` below and its events still work but are deprecated.
+
 ```java
 import com.zerog.neoessentials.api.economy.EconomyService;
 
@@ -247,6 +258,9 @@ boolean hasAcct   = eco.hasAccount(uuid);
 | `EconomyWithdrawEvent` | Balance decreased | ✅ |
 
 Both events extend `EconomyEvent` and expose `getPlayerId()`, `getAmount()` (double), and `getBigDecimalAmount()` (precise `BigDecimal`). They implement `ICancellableEvent` — cancel the event to veto the deposit/withdrawal.
+
+Deprecated: listen to `PaymentAttemptEvent` (before) and `TransactionCommittedEvent` (after) instead,
+which see the whole payment and its reason.
 
 ### Permissions API
 

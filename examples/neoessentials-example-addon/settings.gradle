@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+// Its own build, so this folder can be copied out of the NeoEssentials repository and built alone.
+rootProject.name = 'neoessentials-example-addon'

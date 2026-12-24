@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * One shared {@code DataStore} collection for every custom board (not one collection per
  * board), records keyed {@code "<boardId>:<uuid>"} — same single-collection,
- * write-immediately pattern as {@code economy/managers/PayToggleManager.java}. A single
+ * write-immediately pattern as {@code money/PayToggles.java}. A single
  * instance of this class is reused across every {@code type: "custom"} board.
  */
 public class CustomStatProvider {

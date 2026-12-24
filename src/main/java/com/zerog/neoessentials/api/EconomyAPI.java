@@ -1,115 +1,144 @@
 package com.zerog.neoessentials.api;
 
-import com.zerog.neoessentials.config.ConfigManager;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
-import com.zerog.neoessentials.economy.managers.PayToggleManager;
-import com.zerog.neoessentials.economy.managers.TransactionHistoryManager;
+import com.zerog.neoessentials.bank.AccountId;
+import com.zerog.neoessentials.bank.Payment;
+import com.zerog.neoessentials.money.Amounts;
+import com.zerog.neoessentials.money.Economy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Public API for other mods to interact with NeoEssentials Economy.
- * All methods are thread-safe and delegate to the internal managers.
+ * Public API for other mods to use the NeoEssentials economy. Every change is a payment in the
+ * bank, to or from the server account, so it shows in the records. The changing methods work from
+ * any thread: from another thread the payment runs on the server thread and the call waits for it,
+ * up to 10 seconds, then returns false with nothing changed. While the economy is off, balances
+ * read as zero and changes return false.
+ *
+ * <p>Amounts are rounded half up to the currency's decimals, as this class always did, so mods
+ * built for it keep working. The new API refuses such amounts instead.
+ *
+ * @deprecated Use {@link com.zerog.neoessentials.api.economy.NeoEssentialsEconomy#api()}, which
+ * says why a payment was refused and records the mod's own reason. Each method here names its
+ * replacement. This class keeps working and is not scheduled for removal; see
+ * {@code docs/developers/migrating.md}.
  */
+@Deprecated(since = "economy API 1.0.0")
 public class EconomyAPI {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EconomyAPI.class);
+    private static final String BY = "api";
+
     /**
-     * Get a player's current balance.
+     * A player's balance; zero if they have no account. Never creates one.
+     * New: {@code NeoEssentialsEconomy.api().balance(uuid).orElse(BigDecimal.ZERO)}.
      */
     public static BigDecimal getBalance(UUID player) {
-        return EconomyManager.getInstance().getBalance(player);
+        return Economy.balanceOrZero(player);
     }
 
-    /**
-     * Set a player's balance. Respects negative balance config.
-     */
+    /** Sets a player's balance with one payment to or from the server. Ignored if not possible. No new equivalent: features never set balances. */
     public static void setBalance(UUID player, BigDecimal amount) {
-        EconomyManager.getInstance().setBalance(player, amount);
+        Economy e = Economy.get();
+        long units = units(e, amount);
+        if (e == null || units < 0) return;
+        e.setBalance(player, units, "api.set", BY, "", true).ifPresent(r -> {
+            if (!r.ok()) LOGGER.warn("EconomyAPI.setBalance({}, {}) was refused: {}", player, amount, r);
+        });
     }
 
     /**
-     * Deposit money to a player's account. Returns true if successful.
+     * Pays money from the server to a player, opening their account as part of the payment if
+     * needed: a refused deposit opens nothing. New: {@code payNow(PaymentRequest.give(...))}.
      */
     public static boolean deposit(UUID player, BigDecimal amount) {
-        return EconomyManager.getInstance().addBalance(player, amount);
+        Economy e = Economy.get();
+        long units = units(e, amount);
+        return e != null && units > 0 && e.grant(player, units, "api.deposit", BY, "").ok();
     }
 
-    /**
-     * Withdraw money from a player's account. Returns true if successful.
-     */
+    /** Takes money from a player to the server. False if they don't have enough. New: {@code payNow(PaymentRequest.charge(...))}. */
     public static boolean withdraw(UUID player, BigDecimal amount) {
-        return EconomyManager.getInstance().subtractBalance(player, amount);
+        Economy e = Economy.get();
+        long units = units(e, amount);
+        return e != null && units > 0 && e.charge(player, units, "api.withdraw", BY, "").ok();
     }
 
-    /**
-     * Check if a player is accepting payments (paytoggle).
-     */
+    /** Whether a player accepts payments from other players ({@code /paytoggle}). New: {@code acceptsPayments(uuid)}. */
     public static boolean isPayToggled(UUID player) {
-        return PayToggleManager.getInstance().getPayToggle(player);
+        Economy e = Economy.get();
+        return e == null || e.payToggles().accepts(player);
     }
 
-    /**
-     * Set a player's paytoggle state.
-     */
     public static void setPayToggle(UUID player, boolean enabled) {
-        PayToggleManager.getInstance().setPayToggle(player, enabled);
+        Economy e = Economy.get();
+        if (e != null) e.payToggles().set(player, enabled);
     }
 
     /**
-     * Get a player's recent transaction history (as strings).
+     * A player's newest transactions (up to 50) as text, newest first, then what the old economy
+     * kept.
+     *
+     * <p>Since the bank rewrite this reads the ledger (files or MySQL), where before it was a list
+     * in memory. For a player with few transactions it can read the whole ledger, so call it off
+     * the server thread and come back with the result, for example:
+     * <pre>{@code
+     * CompletableFuture.supplyAsync(() -> EconomyAPI.getTransactionHistory(uuid))
+     *     .thenAcceptAsync(lines -> showTheGui(player, lines), server);
+     * }</pre>
+     * Safe to call from any thread. Returns an empty list while the economy is off.
+     * New: {@code history(uuid, 50)}, which reads off the server thread by itself.
      */
     public static List<String> getTransactionHistory(UUID player) {
-        return TransactionHistoryManager.getInstance().getHistory(player);
+        Economy e = Economy.get();
+        if (e == null) return List.of();
+        List<String> lines = new ArrayList<>();
+        try {
+            lines.addAll(e.historyLines(player, 50));
+        } catch (IOException ex) {
+            LOGGER.error("Could not read the transaction history of {}", player, ex);
+        }
+        lines.addAll(e.oldHistory(player));
+        return lines;
     }
 
     /**
-     * Pay another player with a transaction fee applied. Returns true if successful.
-     * The fee is removed from the system (no bank accounts).
-     * This operation is ATOMIC to prevent double-spending exploits.
+     * Pays another player, with the configured pay tax going to the tax account. New: {@code
+     * PaymentRequest.transfer(...)} without tax, or a builder with a second move to {@code AccountRef.tax()}.
      */
     public static boolean payPlayer(UUID sender, UUID receiver, BigDecimal amount) {
-        return payPlayer(sender, receiver, amount, ConfigManager.getTaxPercentage());
+        Economy e = Economy.get();
+        return e != null && payPlayer(sender, receiver, amount, e.settings().pay().taxPercent());
     }
 
     /**
-     * Pay another player with a custom tax rate (0.0–100.0).
-     * Use this overload to apply per-player tax-exempt/modifier logic before calling.
-     * The fee is removed from the system (burned).
-     * This operation is ATOMIC to prevent double-spending exploits.
+     * Pays another player with a given tax rate (0 to 100), in one payment: the sender pays
+     * {@code amount}, the receiver gets it minus the tax, and the tax goes to the tax account.
      */
     public static boolean payPlayer(UUID sender, UUID receiver, BigDecimal amount, double taxRate) {
-        if (sender.equals(receiver)) return false; // Prevent self-payment
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) return false; // No negative or zero payments
+        Economy e = Economy.get();
+        long units = units(e, amount);
+        if (e == null || units <= 0 || sender.equals(receiver)) return false;
+        long fee = Amounts.percent(units, taxRate);
+        if (fee >= units) return false;
+        Payment payment = Payment.of("pay", sender.toString())
+            .move(AccountId.player(sender), AccountId.player(receiver), e.currency(), units - fee);
+        if (fee > 0) payment.move(AccountId.player(sender), AccountId.TAX, e.currency(), fee).note("Tax " + e.format(fee));
+        return e.pay(payment).ok();
+    }
 
-        EconomyManager manager = EconomyManager.getInstance();
-
-        // Calculate tax upfront using the provided (per-player) tax rate
-        BigDecimal fee = amount.multiply(BigDecimal.valueOf(taxRate / 100.0));
-        BigDecimal netAmount = amount.subtract(fee);
-        if (netAmount.compareTo(BigDecimal.ZERO) <= 0) return false; // Fee too high for amount
-
-        // ATOMIC: subtract from sender (fails if insufficient funds)
-        boolean senderSuccess = manager.subtractBalance(sender, amount);
-        if (!senderSuccess) {
-            return false; // Insufficient funds or negative balance not allowed
+    /** Units, rounded half up to the currency (kept for compatibility); -1 if unusable or the economy is off. */
+    private static long units(Economy e, BigDecimal amount) {
+        if (e == null || amount == null) return -1;
+        try {
+            return e.currency().toUnits(amount.setScale(e.currency().decimals(), RoundingMode.HALF_UP));
+        } catch (ArithmeticException tooLarge) {
+            return -1;
         }
-
-        // Add to receiver
-        boolean receiverSuccess = manager.addBalance(receiver, netAmount);
-        if (!receiverSuccess) {
-            // Extremely unlikely — refund the sender. addBalance() can itself be rejected by
-            // the same cancellable EconomyDepositEvent, so a plain retry here could silently
-            // lose the sender's money (already subtracted above) without it reaching either
-            // party. Fall back to a guaranteed, non-cancellable settlement on rejection,
-            // matching AuctionHouseManager/ShopTransaction's existing fix for the same
-            // failure mode.
-            boolean refunded = manager.addBalance(sender, amount);
-            if (!refunded) {
-                manager.setBalance(sender, manager.getBalance(sender).add(amount));
-            }
-            return false;
-        }
-
-        return true;
     }
 }
