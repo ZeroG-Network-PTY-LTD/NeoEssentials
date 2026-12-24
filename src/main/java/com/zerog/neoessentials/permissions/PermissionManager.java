@@ -528,8 +528,7 @@ public class PermissionManager {
     // Single (non-tiered) graded nodes: no wildcard can cover these at all, only an exact
     // literal grant of the node itself.
     private static final Set<String> GRADED_EXACT_ONLY_NODES = Set.of(
-        "neoessentials.economy.taxexempt",
-        "neoessentials.economy.nopaycooldown"
+        "neoessentials.economy.taxexempt"
     );
     // Same "wildcard must be scoped exactly to this family" rule as GRADED_TIER_FAMILIES, but
     // unconditional — there's no config toggle to restore blanket-wildcard coverage for these,
@@ -542,8 +541,8 @@ public class PermissionManager {
 
     /**
      * Whether {@code targetPermission} is one of the graded/opt-in economy-modifier nodes
-     * checked by {@link com.zerog.neoessentials.economy.compat.PermissionBasedModifiers}
-     * (sell-multiplier / max-balance / pay-limit tiers, tax-exempt, no-pay-cooldown), or a
+     * checked by {@code com.zerog.neoessentials.money.PlayerRules}
+     * (sell-multiplier / max-balance / pay-limit tiers, tax-exempt), or a
      * vanish-priority tier ({@link com.zerog.neoessentials.moderation.VanishManager}).
      */
     private static boolean isGradedEconomyModifierNode(String targetPermission) {
@@ -568,7 +567,7 @@ public class PermissionManager {
      * grants one of these nodes when it's scoped to exactly that node's own tier family (e.g.
      * {@code neoessentials.economy.sellmultiplier.*}) — a broader ancestor wildcard like
      * {@code neoessentials.*} or {@code neoessentials.economy.*} does not count, and the
-     * exact-only nodes ({@code taxexempt}, {@code nopaycooldown}) never match via wildcard at
+     * exact-only node ({@code taxexempt}) never matches via wildcard at
      * all, only an exact literal grant. Vanish-priority tiers follow the same scoped-wildcard
      * rule, but with no config override — see {@link #UNCONDITIONAL_GRADED_TIER_FAMILIES}.
      *

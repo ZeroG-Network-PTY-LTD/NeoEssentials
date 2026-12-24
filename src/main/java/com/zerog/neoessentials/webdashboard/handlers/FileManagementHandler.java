@@ -824,8 +824,7 @@ public class FileManagementHandler implements HttpHandler {
         }
         // Economy balance
         try {
-            java.math.BigDecimal bal = com.zerog.neoessentials.economy.managers.EconomyManager
-                .getInstance().getBalance(p.getUUID());
+            java.math.BigDecimal bal = com.zerog.neoessentials.money.Economy.balanceOrZero(p.getUUID());
             obj.addProperty("balance", bal.doubleValue());
         } catch (Exception e) {
             NeoLog.debug(LOGGER, LogCategory.WEB_DASHBOARD, "Could not read balance for {}: {}", p.getName().getString(), e.getMessage());

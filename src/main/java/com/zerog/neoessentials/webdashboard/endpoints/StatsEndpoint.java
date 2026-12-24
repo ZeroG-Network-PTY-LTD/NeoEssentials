@@ -6,8 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import com.zerog.neoessentials.config.ConfigManager;
-import com.zerog.neoessentials.economy.managers.EconomyManager;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.logging.LogCategory;
 import com.zerog.neoessentials.logging.NeoLog;
 import com.zerog.neoessentials.webdashboard.analytics.PlayerSessionTracker;
@@ -155,15 +154,20 @@ public class StatsEndpoint implements HttpHandler {
     private JsonObject buildEconomy() {
         JsonObject eco = new JsonObject();
         try {
-            EconomyManager em = EconomyManager.getInstance();
-            Map<UUID, BigDecimal> all = em.getAllBalances();
+            Economy economy = Economy.get();
+            if (economy == null) {
+                eco.addProperty("error", Economy.offReason());
+                return eco;
+            }
+            Map<UUID, BigDecimal> all = new java.util.HashMap<>();
+            economy.playerBalances().forEach((player, units) -> all.put(player, economy.amount(units)));
 
             // Total wealth & account count
             BigDecimal total = all.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
             eco.addProperty("totalWealth",    total.setScale(2, RoundingMode.HALF_UP).toPlainString());
             eco.addProperty("accountCount",   all.size());
-            eco.addProperty("currencySymbol", ConfigManager.getCurrencySymbol());
-            eco.addProperty("startingBalance", ConfigManager.getEconomyStartingBalance());
+            eco.addProperty("currencySymbol", economy.currency().symbol());
+            eco.addProperty("startingBalance", economy.amount(economy.startingBalance()).doubleValue());
 
             // Average balance (excluding zero)
             long nonZero = all.values().stream().filter(b -> b.compareTo(BigDecimal.ZERO) > 0).count();
