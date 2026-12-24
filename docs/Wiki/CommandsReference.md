@@ -1,16 +1,17 @@
-# NeoEssentials Complete Commands Reference
+# NeoEssentials — Complete Commands Reference
 
-> **Last Updated:** 2026-11-29 · **Version:** 1.0.8
+> **Last Updated:** 2026-07-23 (Web Dashboard section only — see note below) · **Version:** 1.0.4+build.16
 > All commands are prefixed with `/`. Permission nodes generally follow a `neoessentials.<node>`
-> pattern, but **not always**. As of build.16, `/help <command>` in-game shows each command's
-> real permission node, which is the authoritative source if this table and `/help` disagree.
-> `🔒` = op-only by default · `✅` = available to all players by default
+> pattern, but **not always** — as of build.16, `/help <command>` in-game shows each command's
+> real permission node, which is the authoritative source if this table and `/help` disagree.  
+> `🔒` = op-only by default · `✅` = available to all players by default  
 > Square brackets `[x]` = optional · Angle brackets `<x>` = required · `|` = or
 >
-> ⚠️ **Verification status:** command names, aliases and the root-level permission checks were
-> cross-checked against the source on 2026-11-29. Subcommand-level permission nodes and the
-> default columns were **not** fully re-audited, so treat them as a guide. `/help <command>`
-> in-game is the reliable source.
+> ⚠️ **This page predates v1.0.4 and was last fully verified 2026-04-24.** Only the
+> [Web Dashboard](#web-dashboard) section has been re-verified against the current codebase (as
+> of build.16). Every other section may have stale syntax/permission columns — a full re-audit of
+> all ~200 commands against their actual `.requires()` checks is planned but not done yet;
+> `/help <command>` in-game is the reliable source in the meantime.
 
 ---
 
@@ -53,16 +54,16 @@
 | `/economy` | alias for `/eco` | same | 🔒 | Alias |
 | `/bank` | `/bank tx <number>`, `/bank statement <player> [count]` | `neoessentials.economy.bank.lookup` | 🔒 | Look up bank transactions and statements |
 | `/bank undo` | `/bank undo <number>` | `neoessentials.economy.bank.lookup` + `neoessentials.economy.bank.undo` | 🔒 | Pay a transaction back |
-| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment |
+| `/payconfirmtoggle` | `/payconfirmtoggle` | `neoessentials.payconfirmtoggle` | ✅ | Toggle a confirmation prompt before sending a payment (was missing from this table) |
 
 > Sign shops (`/chestshop`), NPC shops (`/npcshop`), the auction house (`/ah`) and `/vault` are
 > listed with their permissions on the [Economy System](EconomySystem) page.
 
 > **v1.0.6+:** `/baltop` now sits alongside a generalized `/leaderboard` (alias `/lb`) command
 > covering money, kills, mob kills, playtime, any vanilla-tracked stat, and custom
-> admin-defined boards. See [Leaderboard System](LeaderboardSystem) for the full command table.
-> The sidebar scoreboard (`/scoreboard`) is documented separately
-> at [Scoreboard System](ScoreboardSystem).
+> admin-defined boards — see [Leaderboard System](LeaderboardSystem) (full command table
+> there, not duplicated here). The sidebar scoreboard
+> (`/scoreboard`) is documented separately at [Scoreboard System](ScoreboardSystem).
 
 ---
 
@@ -72,11 +73,11 @@
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/tp` | `/tp <player>` or `/tp <x> <y> <z>` | `neoessentials.teleport.tp` | 🔒 | Teleport self to a player or coordinates |
-| `/tp` (others) | `/tp <player> <target>` | `neoessentials.teleport.tp` + `.others` | 🔒 | Forcibly move another player, needs both nodes |
+| `/tp` (others) | `/tp <player> <target>` | `neoessentials.teleport.tp` + `.others` | 🔒 | Forcibly move another player - needs both nodes |
 | `/tphere` | `/tphere <player>` | `neoessentials.teleport.tphere` | 🔒 | Teleport a player to you |
 | `/tpall` | `/tpall` | `neoessentials.teleport.admin.tpall` | 🔒 | Teleport all players to you |
 | `/tppos` | `/tppos <x> <y> <z>` | `neoessentials.teleport.tppos` | 🔒 | Teleport to exact coordinates |
-| `/tpo` | `/tpo <player>` | `neoessentials.teleport.admin.tpo` | 🔒 | Teleport to player, bypassing their tptoggle |
+| `/tpo` | `/tpo <player>` | `neoessentials.teleport.tpo` | 🔒 | Teleport to player, bypassing their tptoggle |
 | `/tpohere` | `/tpohere <player>` | `neoessentials.teleport.tpohere` | 🔒 | Bring player here, bypassing tptoggle |
 | `/tpoffline` | `/tpoffline <player>` | `neoessentials.teleport.tpoffline` | 🔒 | Teleport to an offline player's last position |
 | `/back` | `/back` | `neoessentials.teleport.back` | ✅ | Return to previous location |
@@ -91,16 +92,18 @@
 | `/tpahere` | `/tpahere <player>` | `neoessentials.teleport.request.tpahere` | ✅ | Request a player teleport to you |
 | `/tpaccept` | `/tpaccept` | `neoessentials.teleport.request.accept` | ✅ | Accept a pending teleport request |
 | `/tpdeny` | `/tpdeny` | `neoessentials.teleport.request.deny` | ✅ | Deny a pending teleport request |
-| `/tpcancel` | `/tpcancel` | `neoessentials.teleport.request.cancel` | ✅ | Cancel your outgoing teleport request |
+| `/tpcancel` | `/tpcancel` | `neoessentials.teleport.request.cancel` | ✅ | Cancel your outgoing teleport request (the `/help` registry previously listed this as `tpacancel`, a name mismatch with the real `tpcancel` literal — fixed) |
 
 ### Random Teleport
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/tpr` | `/tpr [location]` | `neoessentials.teleport.tpr` | ✅ | Teleport to a random location |
-| `/rtp` | alias for `/tpr` | same | ✅ | Alias |
 | `/randomtp` | alias for `/tpr` | same | ✅ | Alias |
 | `/randomteleport` | alias for `/tpr` | same | ✅ | Alias |
-| `/settpr` | `/settpr <name>` | `neoessentials.teleport.settpr` | 🔒 | Admin: set the random-teleport centre for a named slot at your location |
+
+> ⚠️ `/rtp` and `/settpr` are **not found anywhere in the current codebase** (not registered as
+> commands, aliases, or config toggles) — likely stale/fictional entries from an old doc pass, or
+> a feature that was removed. Don't rely on either existing.
 
 ---
 
@@ -154,11 +157,11 @@
 | `/god` | `/god [on\|off]` or `/god <player> [on\|off]` | `neoessentials.god` / `.god.others` | 🔒 | Toggle invincibility (god mode) |
 | `/heal` | `/heal [player]` | `neoessentials.heal` / `.heal.others` | 🔒 | Restore full health, hunger, saturation, clear effects |
 | `/feed` | `/feed [player]` | `neoessentials.feed` / `.feed.others` | 🔒 | Restore full hunger and saturation |
-| `/speed` | `/speed [walk\|fly] <0-10> [player]` | `neoessentials.speed` / `.speed.others` | 🔒 | Set walk or fly speed (0-10 scale) |
+| `/speed` | `/speed [walk\|fly] <0-10> [player]` | `neoessentials.speed` / `.speed.others` | 🔒 | Set walk or fly speed (0–10 scale) |
 | `/ext` | `/ext [player]` | `neoessentials.ext` / `.ext.others` | ✅ (self) 🔒 (others) | Extinguish fire on a player |
 | `/extinguish` | alias for `/ext` | same | ✅ | Alias |
 | `/burn` | `/burn <player> [seconds]` | `neoessentials.burn` | 🔒 | Set a player on fire (default 10s) |
-| `/give` | `/give <player> <item> [amount]` | `neoessentials.give` (+ `.others`) | 🔒 | Give items to a player |
+| `/give` | `/give <player> <item> [amount]` | `neoessentials.give` | 🔒 | Give items to a player |
 | `/more` | `/more [amount]` | `neoessentials.more` | 🔒 | Fill held item stack to max (or set amount) |
 | `/hat` | `/hat` | `neoessentials.hat` | 🔒 | Wear held item as helmet |
 | `/exp` | `/exp [show\|set\|give] [amount] [player]` | `neoessentials.exp` + sub-nodes | ✅ (show) 🔒 (set/give) | Manage player experience |
@@ -178,18 +181,16 @@
 | `/time` | `/time [set\|add] <value>` | `neoessentials.time` / `.time.set` | 🔒 | Get or set world time (names: day/noon/night/midnight etc.) |
 | `/day` | `/day` | `neoessentials.time.set` | 🔒 | Set time to day (1000 ticks) |
 | `/night` | `/night` | `neoessentials.time.set` | 🔒 | Set time to night (13000 ticks) |
-| `/weather` | `/weather <sun\|clear\|storm\|rain\|thunder> [seconds]` | `neoessentials.weather` | 🔒 | Set world weather (clear is an alias of sun, rain is an alias of storm) |
+| `/weather` | `/weather <sun\|storm\|thunder> [seconds]` | `neoessentials.weather` | 🔒 | Set world weather |
 | `/sun` | `/sun` | `neoessentials.weather` | 🔒 | Set weather to clear |
 | `/storm` | `/storm` | `neoessentials.weather` | 🔒 | Set weather to rain/storm |
 | `/thunder` | `/thunder` | `neoessentials.weather` | 🔒 | Set weather to thunderstorm |
-| `/kill` | `/kill <player>` | `neoessentials.kill` | 🔒 | Kill a player (respects `neoessentials.kill.exempt`) |
+| `/kill` | `/kill <player>` | `neoessentials.kill` | 🔒 | Kill a player (respects kill.exempt) |
 | `/gamemode` | `/gamemode <survival\|creative\|adventure\|spectator\|0-3> [player]` | `neoessentials.gamemode` / `.gamemode.others` | 🔒 | Change player gamemode |
 | `/gms` | `/gms [player]` | `neoessentials.gamemode` | 🔒 | Switch to Survival mode |
 | `/gmc` | `/gmc [player]` | `neoessentials.gamemode` | 🔒 | Switch to Creative mode |
 | `/gma` | `/gma [player]` | `neoessentials.gamemode` | 🔒 | Switch to Adventure mode |
 | `/gmsp` | `/gmsp [player]` | `neoessentials.gamemode` | 🔒 | Switch to Spectator mode |
-| `/backup` | `/backup` | `neoessentials.backup` | 🔒 | Trigger a server backup |
-| `/nuke` | `/nuke [player...]` | `neoessentials.nuke` | 🔒 | Rain TNT down on the named player(s), or on all online players if no target is given |
 
 ---
 
@@ -204,21 +205,22 @@
 | `/banip` | `/banip <player\|ip>` | `neoessentials.moderation.banip` | 🔒 | Ban a player's IP address |
 | `/unbanip` | `/unbanip <ip>` | `neoessentials.moderation.unbanip` | 🔒 | Unban an IP address |
 | `/banlist` | `/banlist [page]` | `neoessentials.moderation.banlist` | 🔒 | View all banned players |
-| `/tempbanip` | `/tempbanip <ip> <duration> [reason]` | `neoessentials.moderation.tempbanip` | 🔒 | Temporarily ban an IP address |
+| `/tempbanip` | `/tempbanip <ip> <duration> [reason]` | `neoessentials.moderation.tempbanip` | 🔒 | Temporarily ban an IP address (was missing from this table) |
 
 ### Kicking & Muting
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/kick` | `/kick <player> [reason]` | `neoessentials.moderation.kick` | 🔒 | Kick a player from the server |
 | `/kickall` | `/kickall [reason]` | `neoessentials.moderation.kickall` | 🔒 | Kick all online players |
-| `/mute` | `/mute <player> [duration] [reason]` | `neoessentials.chat.mute` (checked inside the command) | 🔒 | Mute a player |
-| `/unmute` | `/unmute <player>` | `neoessentials.chat.mute` (checked inside the command) | 🔒 | Unmute a player |
-| `/mutelist` | `/mutelist` | `neoessentials.chat.mute` (checked inside the command) | 🔒 | List all muted players |
+| `/mute` | `/mute <player> [duration] [reason]` | none at the command level — see note | 🔒 (by convention, not enforced at the root) | Mute a player |
+| `/unmute` | `/unmute <player>` | none at the command level | 🔒 | Unmute a player |
+| `/mutelist` | `/mutelist` | none at the command level | 🔒 | List all muted players |
 
-> ⚠️ Unlike the other moderation commands, `/mute`, `/unmute` and `/mutelist` have **no root
-> permission gate**. Anyone can see and run them in `/help`. The `neoessentials.chat.mute` check
-> happens inside each command body, so unauthorized players are refused at run time. Do not rely
-> on `/help` to hide them.
+> ⚠️ Unlike every other moderation command, `/mute`/`/unmute`/`/mutelist` have **no root
+> permission gate at all** — anyone can run them (the actual `neoessentials.chat.mute` node is
+> only checked deep inside the command body, not at registration). This means they're visible to
+> everyone in `/help` and not blocked from being attempted, though the body-level check should
+> still reject unauthorized use — worth a closer look if you rely on this being restricted.
 
 ### Jail
 | Command | Syntax | Permission | Default | Description |
@@ -229,9 +231,9 @@
 | `/setjail` | `/setjail <name>` | `neoessentials.moderation.setjail` | 🔒 | Create a jail at current location |
 | `/deljail` | `/deljail <name>` | `neoessentials.moderation.setjail` | 🔒 | Delete a jail location (shares `setjail`'s node, not a separate `.deljail`) |
 | `/jaillist` | `/jaillist` | `neoessentials.moderation.jaillist` | 🔒 | List all jail locations and jailed players |
-| `/jails` | alias for `/jaillist` | same | 🔒 | Alias |
-| `/jailinfo` | `/jailinfo <name>` | `neoessentials.moderation.jailinfo` | 🔒 | Show info about a specific jail |
-| `/togglejail` | `/togglejail <player>` | `neoessentials.moderation.jail` | 🔒 | Toggle a player's jailed state |
+| `/jails` | alias for `/jaillist` | same | 🔒 | Alias (was missing from this table) |
+| `/jailinfo` | `/jailinfo <name>` | `neoessentials.moderation.jailinfo` | 🔒 | Show info about a specific jail (was missing from this table) |
+| `/togglejail` | `/togglejail <player>` | `neoessentials.moderation.jail` | 🔒 | Toggle a player's jailed state (was missing from this table) |
 
 ### Freeze & Vanish
 | Command | Syntax | Permission | Default | Description |
@@ -259,10 +261,10 @@
 | `/report` | `/report <player> <reason>` | `neoessentials.moderation.report` | ✅ | Report a player, even while staff are offline |
 | `/reports` | `/reports` | `neoessentials.moderation.reports` | 🔒 | View the pending report queue |
 | `/reviewreport` | `/reviewreport <id> <accept\|dismiss> [notes]` | `neoessentials.moderation.reports` | 🔒 | Accept or dismiss a report |
-| `/modhistory` | `/modhistory <player>` | `neoessentials.moderation.history` | 🔒 | View a player's full moderation history (bans, mutes, kicks, warns) |
-| `/history` | alias for `/modhistory` | same | 🔒 | Alias |
+| `/modhistory` | `/modhistory <player>` | `neoessentials.moderation.history` | 🔒 | View a player's full moderation history — bans/mutes/kicks/warns (was missing from this table) |
+| `/history` | alias for `/modhistory` | same | 🔒 | Alias (was missing from this table) |
 
-See [Moderation System](ModerationSystem) for full details on history/audit trails and the pluggable storage backend (`storage.type` in `config.json`, or `main.json` in split mode).
+See [Moderation System](ModerationSystem) for full details on history/audit trails and the pluggable storage backend (`config.json` → `storage`).
 
 ---
 
@@ -270,27 +272,26 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/msg` | `/msg <player> <message>` | `neoessentials.chat.msg` (checked inside the command) | ✅ | Send a private message to a player |
+| `/msg` | `/msg <player> <message>` | none | ✅ | Send a private message to a player |
 | `/tell` | alias for `/msg` | same | ✅ | Alias |
 | `/whisper` | alias for `/msg` | same | ✅ | Alias |
 | `/message` | alias for `/msg` | same | ✅ | Alias |
 | `/w` | alias for `/msg` | same | ✅ | Alias |
-| `/reply` | `/reply <message>` | `neoessentials.chat.reply` (checked inside the command) | ✅ | Reply to the last private message received |
+| `/reply` | `/reply <message>` | none | ✅ | Reply to the last private message received |
 | `/r` | alias for `/reply` | same | ✅ | Alias |
-| `/msgtoggle` | `/msgtoggle [on\|off] [player]` | `neoessentials.chat.msgtoggle` (checked inside the command) | ✅ | Toggle receiving private messages |
-| `/socialspy` | `/socialspy [on\|off]` | `neoessentials.chat.socialspy` (checked inside the command) | 🔒 | See all private messages between players |
-| `/ignore` | `/ignore <player>` | `neoessentials.chat.ignore` (checked inside the command) | ✅ | Ignore a player's messages |
-| `/unignore` | `/unignore <player>` | `neoessentials.chat.ignore` (checked inside the command) | ✅ | Stop ignoring a player |
-| `/mail` | `/mail read [page]\|send <player> <msg>\|sendtemp <player> <duration> <msg>\|sendall <msg>\|sendtempall <duration> <msg>\|delete <id>\|clear [index\|player [index]]\|clearall` | `neoessentials.mail` (send/sendtemp need `.mail.send`/`.mail.sendtemp`; sendall/sendtempall need `.mail.sendall`/`.mail.sendtempall`; clear-others needs `.mail.clear.others`; clearall needs `.mail.clearall`) | ✅ (own mailbox) 🔒 (sendall/sendtempall/clearall/clear-others) | In-game mail system |
+| `/msgtoggle` | `/msgtoggle` | none | ✅ | Toggle receiving private messages |
+| `/socialspy` | `/socialspy [on\|off]` | none | 🔒 (by convention, not enforced at the root) | See all private messages between players |
+| `/ignore` | `/ignore <player>` | none | ✅ | Ignore a player's messages |
+| `/unignore` | `/unignore <player>` | none | ✅ | Stop ignoring a player |
+| `/mail` | `/mail read [page]\|send <player> <msg>\|sendtemp <player> <duration> <msg>\|sendall <msg>\|sendtempall <duration> <msg>\|delete <id>\|clear [index\|player [index]]\|clearall` | `neoessentials.mail` (send/sendtemp need `.mail.send`/`.mail.sendtemp`; sendall/sendtempall need `.mail.sendall`/`.mail.sendtempall`; clear-others needs `.mail.clear.others`; clearall needs `.mail.clearall`) | ✅ (own mailbox) 🔒 (sendall/sendtempall/clearall/clear-others) | In-game mail system (was missing `sendtemp`/`sendtempall`/`delete`/`clearall` from the syntax column) |
 | `/helpop` | `/helpop <message>` | `neoessentials.helpop` | ✅ | Send a help request to all online staff |
 | `/ac` | alias for `/helpop` | same | ✅ | Alias |
 | `/amsg` | alias for `/helpop` | same | ✅ | Alias |
 
-> ⚠️ `/msg`, `/reply`, `/msgtoggle`, `/socialspy`, `/ignore`, `/unignore` and their aliases have
-> **no root permission gate**, so every player can see and run them. Their `neoessentials.chat.*`
-> nodes are checked inside the command body and refuse unauthorized players at run time. The
-> "🔒" markers above describe the intended default, not a guarantee enforced by `/help`.
-> `/mail` and `/helpop` do have a real root permission.
+> ⚠️ None of `/msg`/`/reply`/`/msgtoggle`/`/socialspy`/`/ignore`/`/unignore` and their aliases have
+> a root permission gate — every one of them is open to any player to attempt (whatever
+> restriction the "🔒" markers above implied historically isn't actually enforced at the command
+> level for these). `/mail` and `/helpop` are unaffected — both do have a real root permission.
 
 ---
 
@@ -304,7 +305,7 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/createkit` | `/createkit <name> [cooldown]` | `neoessentials.kits.create` | 🔒 | Create a kit from current inventory |
 | `/delkit` | `/delkit <name>` | `neoessentials.kits.delete` | 🔒 | Delete a kit |
 | `/kitreset` | `/kitreset <kit> [player]` | `neoessentials.kitreset` | 🔒 | Reset a player's kit cooldown |
-| `/showkit` | `/showkit <name>` | `neoessentials.showkit` | ✅ | Preview a kit's contents without claiming it |
+| `/showkit` | `/showkit <name>` | `neoessentials.showkit` | ✅ | Preview a kit's contents without claiming it (was missing from this table) |
 
 ---
 
@@ -319,28 +320,25 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/trash` | alias for `/dispose` | same | ✅ | Alias |
 | `/clearinventory` | `/clearinventory [player]` | `neoessentials.item.clearinventory` | 🔒 | Clear a player's inventory |
 | `/ci` | alias for `/clearinventory` | same | 🔒 | Alias |
-| `/clearinventoryconfirmtoggle` | `/clearinventoryconfirmtoggle` | `neoessentials.ciconfirmtoggle` | ✅ | Toggle a confirmation prompt before `/ci` runs |
-| `/ciconfirmtoggle` | alias for `/clearinventoryconfirmtoggle` | same | ✅ | Alias |
-| `/customtext` | `/customtext <page>` | `neoessentials.customtext` | ✅ | Display a custom server text page |
-| `/ctext` | alias for `/customtext` | same | ✅ | Alias |
+| `/clearinventoryconfirmtoggle` | `/clearinventoryconfirmtoggle` | `neoessentials.ciconfirmtoggle` | ✅ | Toggle a confirmation prompt before `/ci` runs (was missing from this table) |
+| `/ciconfirmtoggle` | alias for `/clearinventoryconfirmtoggle` | same | ✅ | Alias (was missing from this table) |
+| `/customtext` | `/customtext <page>` | `neoessentials.customtext` | ✅ | Display a custom server text page (was missing from this table) |
+| `/ctext` | alias for `/customtext` | same | ✅ | Alias (was missing from this table) |
 | `/item` | `/item <id> [amount]` | `neoessentials.item` | 🔒 | Give yourself an item by registry ID |
 | `/i` | alias for `/item` | same | 🔒 | Alias |
-| `/potion` | `/potion add <effect> [duration] [amp]`, `/potion clear` | `neoessentials.potion` | 🔒 | Edit potion effects on held potion (no "remove" subcommand exists, only add/clear) |
+| `/potion` | `/potion <add\|remove\|clear> <effect> [duration] [amp]` | `neoessentials.potion` | 🔒 | Edit potion effects on held potion |
 | `/powertool` | `/powertool <command>` or `/powertool clear` | `neoessentials.item.powertool` | 🔒 | Bind a command to held item |
-| `/ptool` | alias for `/powertool` | same | 🔒 | Alias (only registered when `commands.ptool` is enabled) |
 | `/pt` | `/pt <command>`, `/pt list`, `/pt remove` | `neoessentials.item.powertool` | 🔒 | Short form of `/powertool` (only registered when `commands.pt` is enabled). `/pt` is no longer an alias of `/paytoggle`. |
-| `/powertooltoggle` | `/powertooltoggle` | none (player only) | ✅ | Turn all of your powertools on or off |
-| `/ptt` | alias for `/powertooltoggle` | none (player only) | ✅ | Alias |
-| `/powertoollist` | `/powertoollist` | `neoessentials.powertoollist` | 🔒 | List all your active powertool bindings |
-| `/ptlist` | alias for `/powertoollist` | same | 🔒 | Alias |
+| `/powertoollist` | `/powertoollist` | `neoessentials.powertoollist` | 🔒 | List all your active powertool bindings (was missing from this table) |
+| `/ptlist` | alias for `/powertoollist` | same | 🔒 | Alias (was missing from this table) |
 
-> **⚠️ Powertool command filter**: by default, commands containing relative coordinates (`~`), `@` selectors, `{...}` NBT, or shell-like characters are blocked.
-> Set `allowUnsafeCommands: true` in `security.json` (or `config.json` → `security`) and run `/neoe reload` to unlock all patterns.
+> ⚠️ `/ptool`, `/powertooltoggle`, and `/ptt` are **not found anywhere in the current codebase** —
+> likely stale/fictional entries from an old doc pass.
+
+> **⚠️ Powertool command filter** — by default, commands containing relative coordinates (`~`), `@` selectors, `{...}` NBT, or shell-like characters are blocked.  
+> Set `allowUnsafeCommands: true` in `security.json` (or `config.json → security`) and run `/neoe reload` to unlock all patterns.  
 > See [Security Configuration](SplitConfigs#security-configuration-securityjson) for the full list of blocked patterns and examples.
 
-### Inventory & Ender Chest
-| Command | Syntax | Permission | Default | Description |
-|---|---|---|---|---|
 | `/invsee` | `/invsee <player>` | `neoessentials.invsee` | 🔒 | View another player's inventory (read-only) |
 | `/inv` | alias for `/invsee` | same | 🔒 | Alias |
 | `/invseeedit` | `/invseeedit <player>` | `neoessentials.invsee.edit` | 🔒 | View and edit another player's inventory |
@@ -349,9 +347,9 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/enderchestedit` | `/enderchestedit <player>` | `neoessentials.enderchest.edit` | 🔒 | View and edit another player's ender chest |
 | `/ecedit` | alias for `/enderchestedit` | same | 🔒 | Alias |
 
-> **⚠️ Security note (build.40)**: `/inv` and `/ec` now require explicit permission. Prior to build.40 these aliases
-> bypassed permission checks due to a Brigadier redirect registration issue.
-> `neoessentials.invsee` and `neoessentials.enderchest` are granted to the **moderator** group by default.
+> **⚠️ Security note (build.40)** — `/inv` and `/ec` now require explicit permission. Prior to build.40 these aliases
+> bypassed permission checks due to a Brigadier redirect registration issue.  
+> `neoessentials.invsee` and `neoessentials.enderchest` are granted to the **moderator** group by default.  
 > `neoessentials.invsee.edit` and `neoessentials.enderchest.edit` are **admin-only** (not granted by default).
 
 ### Portable Workstations
@@ -419,7 +417,6 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/rename` | alias for `/itemname` | same | 🔒 | Alias |
 | `/itemlore` | `/itemlore add\|set\|remove\|clear [args]` | `neoessentials.itemlore` | 🔒 | Add/set/remove/clear held item lore lines |
 | `/remove` | `/remove <type> [radius]` | `neoessentials.remove` | 🔒 | Remove entities in radius (types: all, items, mobs, animals, monsters, arrows, xp, boats, minecarts, tnt, paintings) |
-| `/itemdb` | `/itemdb [item]` | `neoessentials.itemdb` | 🔒 | Show registry info for held or named item |
 
 ---
 
@@ -435,9 +432,9 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/realname` | `/realname <nickname>` | `neoessentials.realname` | ✅ | Find the real username of a player by their display name/nickname |
 | `/sudo` | `/sudo <player> <command>` | `neoessentials.sudo` | 🔒 | Force a player to run a command. Prefix `c:` to send chat. Respects `neoessentials.sudo.exempt` |
 | `/suicide` | `/suicide` | `neoessentials.suicide` | ✅ | Kill yourself. Broadcasts death message to all online players |
-| `/msgtoggle` | `/msgtoggle [on\|off] [player]` | `neoessentials.msgtoggle` / `.msgtoggle.others` (see the [Chat & Messaging](#chat--messaging) note) | ✅ | Block or allow incoming private messages |
+| `/msgtoggle` | `/msgtoggle [on\|off] [player]` | none — see the [Chat & Messaging](#chat--messaging) note | ✅ | Block or allow incoming private messages. Synced with `MsgToggleManager` |
 | `/rtoggle` | `/rtoggle [on\|off] [player]` | `neoessentials.rtoggle` / `.rtoggle.others` | ✅ | Toggle whether `/r` replies to the last sender (default on) |
-| `/motd` | `/motd` | `neoessentials.motd` (checked inside the command, default true for all players) | ✅ | Show the active message of the day |
+| `/motd` | `/motd` | none — open to everyone | ✅ | Show the active message of the day |
 | `/motd set` | `/motd set <message>` | `neoessentials.motd.set` | 🔒 | Set the active profile's MOTD text |
 | `/motd clear` | `/motd clear` | `neoessentials.motd.set` | 🔒 | Clear the active profile's MOTD |
 | `/motd reload` | `/motd reload` | `neoessentials.motd.reload` | 🔒 | Reload all profiles from disk |
@@ -450,11 +447,12 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/motd rotation enable` | `/motd rotation enable <minutes>` | `neoessentials.motd.rotation` | 🔒 | Enable auto-rotation |
 | `/motd rotation disable` | `/motd rotation disable` | `neoessentials.motd.rotation` | 🔒 | Disable auto-rotation |
 | `/motd rotation next` | `/motd rotation next` | `neoessentials.motd.rotation` | 🔒 | Rotate to next profile immediately |
-| `/rules` | `/rules` | `neoessentials.rules` | ✅ | Show server rules (stored in `config/neoessentials/rules_data.json`) |
+| `/rules` | `/rules` | `neoessentials.rules` | ✅ | Show server rules (configured in `config.json` → `general.rules`) |
 
-> The base `/motd` command has no root permission gate. The `/motd set|clear|reload|broadcast|profile|rotation`
-> subcommand permissions above were **not** re-verified in the 2026-11-29 pass, so check them in-game with
-> `/help` before relying on them.
+> The base `/motd` command itself has no permission gate (see row above) — the `/motd set\|clear\|
+> reload\|broadcast\|profile\|rotation` subcommand permissions above were **not** re-verified this
+> pass (the root-command audit that fixed everything else on this page doesn't cover internal
+> subcommand-level checks); treat them as unverified until checked individually.
 
 ---
 
@@ -471,11 +469,6 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 | `/tpaall` | `/tpaall [player]` | `neoessentials.tpaall` / `.tpaall.others` | 🔒 | Send a tpa-here request to every online player (respects tptoggle) |
 | `/broadcastworld` | `/broadcastworld <message>` | `neoessentials.broadcastworld` | 🔒 | Broadcast a coloured message to all players in the sender's current world |
 | `/bcastworld` | alias for `/broadcastworld` | same | 🔒 | Alias |
-| `/firework` | `/firework clear\|power <0-127>\|fire [amount]\|color <hex[,hex]> [fade:<hex>] [shape:<shape>] [effect:<effect>]` | `neoessentials.firework` (`fire` also needs `neoessentials.firework.fire`) | 🔒 | Edit and launch the firework rocket you are holding |
-| `/antioch` | `/antioch` | `neoessentials.antioch` | 🔒 | Spawn a lit TNT at the block you are looking at (any argument also triggers an easter-egg broadcast) |
-| `/kittycannon` | `/kittycannon` | `neoessentials.kittycannon` | 🔒 | Launch a kitten |
-| `/beezooka` | `/beezooka` | `neoessentials.beezooka` | 🔒 | Launch bees |
-| `/rest` | `/rest [player]` | `neoessentials.rest` / `neoessentials.rest.others` | ✅ | Reset your (or another player's) sleep timer, preventing phantom spawns, does not affect world time |
 
 ---
 
@@ -492,10 +485,10 @@ See [Moderation System](ModerationSystem) for full details on history/audit trai
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/dashboard` | `/dashboard` (also `/dashboard link`, `/dashboard login`) | `neoessentials.dashboard.access` | 🔒 | Get a one-time dashboard login link (valid 5 minutes, single use). Your account is made on first login. |
-| `/dashboard` (admin) | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair` | `neoessentials.admin.dashboard` (pair/unpair additionally require `neoessentials.dashboard.pair`) | 🔒 | Manage the web dashboard's REST API/WebSocket server and external pairing |
-| `/dashboardregister` | (none) | none | ✅ | Removed. Only shows a message pointing to `/dashboard`. Will be removed in a later version. |
+| `/dashboard` | `/dashboard start\|stop\|restart\|status\|url\|pair "<url>" <code>\|unpair\|tunnel status\|tunnel enable <token>\|tunnel disable` | `neoessentials.admin.dashboard` | 🔒 | Manage the web dashboard's REST API/WebSocket server, external pairing, and the mod-managed Cloudflare Tunnel for the internal dashboard |
+| `/dashboardregister` | `/dashboardregister start\|complete <username>\|discord\|status` | `neoessentials.dashboard.access` | 🔒 | Register a web dashboard account in-game (temp password is generated server-side and shown to the player, not supplied as an argument) |
 | `/apikey` | `/apikey create <label> [role]\|list\|revoke <id>` | `neoessentials.dashboard.apikeys` | 🔒 | Manage long-lived API keys for external dashboard integrations |
+| `/linkaccount` | `/linkaccount <code>` | none | ✅ | Link your Minecraft account to an existing dashboard account, using a code from that account's Settings page |
 
 See [Web Dashboard](WebDashboard) for the full picture of these four command trees, including
 `webDashboard.roleSync` (automatic dashboard-role sync from real in-game permissions) and Minecraft
@@ -507,7 +500,7 @@ account linking from the dashboard's own Settings page.
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
-| `/permissions` | `/permissions <user\|group> <action> [args]` | none at the root, each subcommand checks its own permission internally (see below, not re-verified this pass) | 🔒 (by convention) | Manage user and group permissions |
+| `/permissions` | `/permissions <user\|group> <action> [args]` | none at the root — each subcommand checks its own permission internally (see below; not re-verified this pass) | 🔒 (by convention) | Manage user and group permissions |
 | `/pex` | alias for `/permissions` | same | 🔒 | Alias |
 | `/permissions debug` | `/permissions debug <player>` | `neoessentials.permissions.debug` | 🔒 | Full permission resolution trace for a player (see below) |
 | `/permissions group … setpriority` | `/permissions group <name> setpriority <value>` | `neoessentials.permissions.group.modify` | 🔒 | Set group priority (−999 to 999; higher = checked first in inheritance) |
@@ -526,10 +519,12 @@ account linking from the dashboard's own Settings page.
 | `/permissions group … context list` | `/permissions group <name> context list` | `neoessentials.permissions.group.context` | 🔒 | List all contextual overrides for a group |
 
 > The subcommand-level permission nodes in the table above (`.debug`, `.group.modify`,
-> `.info.group`, `.user.temp`, `.group.context`, etc.) were **not** re-verified in the 2026-11-29 pass.
-> Treat them as unverified until checked individually.
+> `.info.group`, `.user.temp`, `.group.context`, etc.) were **not** re-verified this pass — the
+> root-command audit that fixed the rest of this page only covers each command's top-level
+> `.requires()` check, not internal per-subcommand checks buried in `PermissionsCommand`'s body.
+> Treat these as unverified until checked individually.
 
-> **`/permissions debug <player>`**
+> **`/permissions debug <player>`**  
 > Prints a complete in-game diagnostic for the named player without requiring debug logging:
 > - System mode (Internal · External adapter · EMERGENCY)
 > - Adapter health, detected version, consecutive failures
@@ -537,9 +532,9 @@ account linking from the dashboard's own Settings page.
 > - OP status (works for offline players via profile cache)
 > - Assigned group, direct user permission nodes
 > - Group inheritance chain (recursive, indented)
-> - Numbered resolution summary, showing which step would **GRANT** or **continue** for this player based on current config
+> - Numbered resolution summary — shows which step would **GRANT** or **continue** for this player based on current config
 >
-> Useful when players report "I have the group but still can't use the command". You can diagnose everything from in-game chat.
+> Useful when players report "I have the group but still can't use the command" — diagnose everything from in-game chat.
 
 ---
 
@@ -549,7 +544,7 @@ account linking from the dashboard's own Settings page.
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/whois` | `/whois <player>` | `neoessentials.whois` | 🔒 | View detailed info about a player |
-| `/info` | `/info` | `neoessentials.info` | ✅ | Show server and NeoEssentials mod info (this is its own command, not an alias of `/whois`) |
+| `/info` | alias for `/whois` | same | 🔒 | Alias |
 | `/seen` | `/seen <player>` | `neoessentials.seen` | ✅ | Check when a player was last online |
 | `/list` | `/list` | `neoessentials.list` | ✅ | List all online players |
 | `/who` | alias for `/list` | same | ✅ | Alias |
@@ -563,27 +558,29 @@ account linking from the dashboard's own Settings page.
 | `/whereami` | alias for `/getpos` | same | ✅ | Alias |
 | `/compass` | `/compass` | `neoessentials.compass` | ✅ | Show your current facing direction |
 | `/direction` | alias for `/compass` | same | ✅ | Alias |
-| `/depth` | `/depth [player]` | `neoessentials.depth` (`.depth.others` for `[player]`) | ✅ | Show your current depth (Y level relative to sea level) |
-| `/motd` | `/motd [set\|clear\|reload\|broadcast\|profile\|rotation]` | `neoessentials.motd` (checked inside the command, default true for all players; subcommands: see [Player Info & Admin Tools](#player-info--admin-tools)) | ✅ | View / manage the server message of the day |
+| `/depth` | `/depth` | `neoessentials.depth` | ✅ | Show your current depth (Y level relative to sea level) |
+| `/motd` | `/motd [set\|clear\|reload\|broadcast\|profile\|rotation]` | none — open to everyone (base command; subcommands unverified, see [Player Info & Admin Tools](#player-info--admin-tools)) | ✅ | View / manage the server message of the day (see full table above) |
 | `/rules` | `/rules` | `neoessentials.rules` | ✅ | View the server rules |
 
-> ⚠️ `/pong` (previously listed as an alias for `/ping`) is **not registered** anywhere in the
-> current codebase. It does not work and should not be used.
+> ⚠️ `/pong` (previously listed as an alias for `/ping`) is **not found anywhere in the current
+> codebase** — it's declared in the mod's own internal command registry (for `/help` listing
+> purposes) but no class actually registers it as a real Brigadier command, so it doesn't work.
+> Likely a leftover from before `/ping`'s aliases were finalized.
 
 ### Player Actions
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/nick` | `/nick [<name>\|reset\|off]` | `neoessentials.nick` | ✅ | Set / clear / show your display nickname |
-| `/nickname` | Brigadier redirect to `/nick` | same | ✅ | Functional alias for `/nick` |
+| `/nickname` | Brigadier redirect → `/nick` | same | ✅ | Functional alias for `/nick` |
 | `/setnick` | `/setnick <player> <name\|reset>` | `neoessentials.nick.others` | 🔒 | Set or clear another player's nickname (admin) |
 | `/realname` | `/realname <nickname>` | `neoessentials.realname` | ✅ | Find a player's real name from their nickname |
-| `/suicide` | `/suicide` | `neoessentials.suicide` | ✅ | Kill yourself (requires `/suicide confirm` within 10 seconds) |
+| `/suicide` | `/suicide` | `neoessentials.suicide` | ✅ | Kill yourself |
 | `/killme` | alias for `/suicide` | same | ✅ | Alias |
 | `/sign` | `/sign <line> <text>` | `neoessentials.sign` | 🔒 | Edit sign text |
 | `/book` | `/book` | `neoessentials.book` | 🔒 | Edit or unsign a written book |
 | `/language` | `/language [code]` | vanilla OP level 4 (not a `neoessentials.*` permission node at all) | 🔒 | View or switch the server language |
 | `/world` | `/world [name] [player]` | `neoessentials.world` / `.world.others` | 🔒 | Teleport to a world/dimension (lists worlds if no arg) |
-| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` + `neoessentials.spawner.<mob>` (or `neoessentials.spawner.*` wildcard), both required, both default false | 🔒 | Change the looked-at mob spawner type |
+| `/spawner` | `/spawner <mob>` | `neoessentials.spawner` | 🔒 | Change the looked-at mob spawner type |
 | `/recipe` | `/recipe [item]` | `neoessentials.recipe` | ✅ | Unlock and show crafting recipe for held or named item |
 | `/tpauto` | `/tpauto [on\|off] [player]` | `neoessentials.tpauto` / `.tpauto.others` | ✅ | Auto-accept all incoming teleport requests |
 
@@ -591,36 +588,41 @@ account linking from the dashboard's own Settings page.
 
 ## 📊 Command Count Summary
 
-> Counts were **not** recounted in the 2026-11-29 pass. Treat the table below as approximate until the next full audit.
+> Recounted this pass to match the tables above exactly (row counts, including aliases and
+> subcommand rows) — several sections had grown since the last count without the total being
+> updated. A few commands (`/whois`, `/seen`, `/near`, `/ping`, `/playtime`) are intentionally
+> listed in two sections each since they're documented from two angles; this table counts rows,
+> not unique commands, same as before.
 
 | System | Commands (incl. aliases) |
 |---|---|
-| Economy | 10 |
-| Teleportation | 22 |
+| Economy | 9 |
+| Teleportation | 19 |
 | Homes | 5 |
 | Warps | 9 |
 | Spawn | 2 |
 | Player State & Admin Tools | 15 |
-| Server Admin | 17 |
+| Server Admin | 16 |
 | Moderation | 42 |
 | Chat & Messaging | 15 |
 | Kits | 7 |
-| Items (incl. workstations and inventory) | 43 |
+| Items (incl. workstations) | 36 |
 | Worth & Sell | 3 |
 | Utility | 7 |
-| Item Customisation & Miscellaneous Commands | 12 |
+| Item Customisation & Miscellaneous Commands | 11 |
 | Player Info & Admin Tools | 24 |
-| World Interaction & Fun Commands | 15 |
+| World Interaction & Fun Commands | 9 |
 | AFK | 2 |
 | Web Dashboard | 4 |
 | Permissions Management | 17 |
 | Miscellaneous | 31 |
+| **Total** | **~284** |
 
 ---
 
 ## ⚙️ Configuration
 
-All commands can be individually enabled or disabled under the `commands` section. In split config mode this lives in `commands.json`. Otherwise it is the `commands` section of `config.json`:
+All commands can be individually enabled or disabled in `config.json` under the `commands` section:
 
 ```json
 {
@@ -633,20 +635,20 @@ All commands can be individually enabled or disabled under the `commands` sectio
 }
 ```
 
-Economy-related settings (currency symbol, sell multiplier, etc.) are under the `economy` section.
-Teleportation settings (delays, safe teleport, random teleport) are under `teleportation`.
+Economy-related settings (currency symbol, sell multiplier, etc.) are under the `economy` section.  
+Teleportation settings (delays, safe teleport, random teleport) are under `teleportation`.  
 Web dashboard settings are under `webDashboard`.
 
 ---
 
 ## Mod Root Commands
 
-Commands for managing NeoEssentials itself: reload, split config management, and routing.
+Commands for managing NeoEssentials itself — reload, split config management, and routing.
 
 | Command | Syntax | Permission | Default | Description |
 |---|---|---|---|---|
 | `/neoe` | `/neoe` | `neoessentials.use` | ✅ | Show list of available NeoEssentials commands |
-| `/neoe reload` | `/neoe reload` | `neoessentials.admin.reload` | 🔒 | Reload all configs and live systems (chat, kits, homes, tablist, etc.). Does not add or remove commands, a restart is required for that |
+| `/neoe reload` | `/neoe reload` | `neoessentials.admin.reload` | 🔒 | Reload all configs and live systems (chat, kits, homes, tablist, etc.) |
 | `/neoe config split` | `/neoe config split` | `neoessentials.admin.reload` | 🔒 | Migrate monolithic config.json to split files |
 | `/neoe config status` | `/neoe config status` | `neoessentials.admin.reload` | 🔒 | Show ✔/✘ status of every split config file |
 | `/neoe config validate` | `/neoe config validate` | `neoessentials.admin.reload` | 🔒 | Check all split config files for problems |
@@ -657,5 +659,6 @@ Commands for managing NeoEssentials itself: reload, split config management, and
 
 ---
 
-*See [PermissionSystem.md](PermissionSystem.md) for the full permissions reference.*
+*See [PermissionSystem.md](PermissionSystem.md) for the full permissions reference.*  
 *See [EconomySystem.md](EconomySystem.md), [TeleportationSystem.md](TeleportationSystem.md), etc. for system-specific documentation.*
+
