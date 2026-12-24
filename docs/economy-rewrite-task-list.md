@@ -98,10 +98,10 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Earlier run.
 - [x] With the economy off, `/eco` says it is off and why.
       > Live test 1b: "the economy is disabled" with the import reason.
-- [ ] `/eco give` to a player with no account opens the account before paying.
-      > Known leftover, not changed: a refused `/eco give` can leave a new account behind. The other
-      > ways in (Vault, APIs, dashboard, crates, shops) open it inside the payment (`RefundTest`).
-      > Your decision, see B8.
+- [x] `/eco give` to a player with no account opens the account before paying.
+      > Fixed on `feat/eco-decisions` (#139): `/eco give`, `take`, `set` and `reset` now open a
+      > missing account inside the payment, like the other ways in, so a refused change opens
+      > nothing (`EcoCommandTest`). See B8.
 
 ## A3. /bank, undo and refunds
 
@@ -118,8 +118,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] Kit costs charge exact decimals; NaN, infinite and huge prices are refused.
       > `FeesTest`. Your hand test: a kit cost of `2.50` took exactly $2.50, and `/createkit bad-name`
       > with a cost of 5 was refused and charged nothing.
-- [ ] `/listkits` charges before it checks the page number.
-      > Known leftover, not changed. Your decision, see B8.
+- [x] `/listkits` charges before it checks the page number.
+      > Fixed on `feat/eco-decisions` (#138): the page is checked first, then charged
+      > (`ListKitsCommandTest`). See B8.
 
 ## A4. Text records
 
@@ -438,8 +439,8 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
 - [x] `"bank": false` removes `/bank` in game.
       > Your hand test: `/bank` unknown, `/eco give` works. `bank.json` gained its notices at
       > start (log).
-- [ ] New keys exist only in `en_us.json`; other languages show English for them.
-      > By design. Decide if you want them translated. See B8.
+- [x] New keys exist only in `en_us.json`; other languages show English for them.
+      > Your decision (B8): translate later, in a separate pull request; English is the fallback.
 
 ## A18. Docs
 
@@ -795,9 +796,21 @@ The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in 
 
 ## B8. Your decisions
 
-- [ ] **`/eco` and target selectors.** Should `/eco give @p 100` work, for command blocks and quest
+- [x] **`/eco` and target selectors.** Should `/eco give @p 100` work, for command blocks and quest
       rewards? Neither the old nor the new code reads `@` today.
-- [ ] **Small leftovers in the code.** Say which to fix:
+      > Your decision: yes. Done on `feat/eco-decisions`: `/eco give`, `take`, `set`, `reset` and
+      > `history` take vanilla selectors (`@p`, `@a`, `@s`, `@r`, `@e[type=player,...]`) as well as
+      > names, with the game's own rules (OP 2, command blocks, console, RCON). One payment per
+      > matched player, the reply gives the count and the total, and no match changes nothing.
+      > `EcoCommand.java`, `EcoCommandTest`; docs in `EconomySystem.md` and `economy-rewrite.md`.
+- [x] **Small leftovers in the code.** Say which to fix:
+      > Your decision: fix the first four. Done on `feat/eco-decisions`: `/eco` opens the account
+      > inside the payment (#139, `EcoCommand.apply`), `/listkits` checks the page first (#138),
+      > the `economy.admin` nodes were removed from `PermissionRegistry`, the shipped
+      > `permissions.json` and the wiki, because nothing ever checked them and checking them now
+      > would hand `/eco` to the `mod` group (#140), and the off reason reads "because the storage
+      > collection" (`FirstImport.midSentence`). From #140 as well: `/pay` now honours
+      > `/payconfirmtoggle`, saved as `bank_pay_confirm` (`PayConfirmationsTest`, `PayTogglesTest`).
       - `/eco give` opens the account before paying, so a refused give can leave a new account.
       - `/listkits` charges before it checks the page number.
       - `PermissionRegistry` still registers `economy.admin` nodes that nothing checks.
@@ -817,9 +830,11 @@ The agents did all of these on 2026-12-20 with throwaway MySQL 8.4 databases in 
       checks.
 - [x] **Modded storage for shops.** Your decision: shops must work on any block that stores items,
       with hopper protection. Built on `economy-modded-storage`, merged on 2026-12-22 (A9).
-- [ ] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?
-- [ ] **26.1.x and 26.2.x.** The rewrite is on 1.21.x only. Decide: port it after 1.21.x is merged
+- [x] **Translations.** New keys are only in `en_us.json`. Translate them now, or later?
+      > Your decision: later, in a separate pull request. Until then other languages show English.
+- [x] **26.1.x and 26.2.x.** The rewrite is on 1.21.x only. Decide: port it after 1.21.x is merged
       and settled, one branch at a time with this list, or another plan.
+      > Your decision: port now in parallel, one pull request per branch (26.1.x, 26.2.x, 26.3.x).
 
 ## B9. Final sign-off
 
