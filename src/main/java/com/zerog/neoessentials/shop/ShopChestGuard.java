@@ -43,7 +43,8 @@ import java.util.function.Supplier;
  *
  * <p>A vanilla hopper also uses the vanilla container of a block. {@code HopperContainerGuard}
  * stops that for shop storage (on 26.2 a hopper tries the vanilla container first and the item
- * handler second; on 1.21.1 the other way round).
+ * handler second; on 1.21.1 the other way round). Copper golems (26.2) reach a chest's vanilla
+ * container directly; {@code GolemTransportGuard} keeps them away from shop storage.
  *
  * <p>What a modded block does inside itself is out of reach: Sophisticated Storage's own hopper
  * and feeding upgrades, or its storage controller, reach the items without asking for a

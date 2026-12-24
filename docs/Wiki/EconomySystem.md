@@ -411,8 +411,9 @@ the item's data. Shift+right-click it with the right item.
   break before the shop is removed.
 - Hoppers, hopper minecarts, droppers and other mods' pipes can't take items out of a player
   shop's storage block, and can only put the shop's own item in. Blocks you link can take items
-  out ([Linked blocks](#linked-blocks)). This covers vanilla and modded storage. To let any
-  automation in and out, set `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload`
+  out ([Linked blocks](#linked-blocks)). This covers vanilla and modded storage. Copper golems
+  neither take items from nor put items into a shop's storage, also when it is a copper chest. To
+  let any automation in and out, set `shop.protectChestsFromAutomation` to `false`, then run `/neoe reload`
   (or `/chestshop reload`).
 - Upgrading the storage block with a Sophisticated Storage tier upgrade keeps the shop: the sign
   falls off for a moment while the block is swapped and is put back up at once with its text.

@@ -586,6 +586,12 @@ It behaves the same as on 1.21.x. Where Minecraft or NeoForge changed, the code 
   container, so they ask the capability and get the stock-only view, or the real one from a linked
   block's side. Tested live: a hopper under a shop chest took nothing, a hopper above put in only the
   shop's item.
+- Copper golems are new in this Minecraft line. A golem carries items from copper chests to plain
+  and trapped chests, and it reaches a chest's vanilla container directly, past both the item
+  capability and the hopper code. `GolemTransportGuard` makes golems skip a protected shop's
+  storage (either half of a double chest) when they pick a chest, and drop a chest they had already
+  picked once it becomes a shop's storage. A shop on a copper chest keeps its stock, and golems put
+  nothing into a shop's plain chest.
 - NPC shops: Minecraft 26.2 sends one click per entity and NeoForge fires one `EntityInteract`
   event for it (there is no `EntityInteractSpecific`). The menu opens from that event.
 - Breaking blocks is NeoForge's `BreakBlockEvent` (1.21.1: `BlockEvent.BreakEvent`).
