@@ -141,7 +141,6 @@
       "priority": 4,
       "permissions": [
         "neoessentials.economy.balance.others",
-        "neoessentials.economy.admin",
         "neoessentials.item.*",
         "neoessentials.chat.mute",
         "neoessentials.chat.socialspy",
