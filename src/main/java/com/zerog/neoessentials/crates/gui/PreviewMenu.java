@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
@@ -45,7 +45,7 @@ public final class PreviewMenu extends CrateScreen {
         for (int i = 0; i < 54; i++) display.forceSetItem(i, ItemStack.EMPTY);
         for (int i = 0; i < PAGE && page * PAGE + i < rewards.size(); i++) {
             Reward r = rewards.get(page * PAGE + i);
-            ItemStack icon = RewardIcons.icon(r, viewer.server.registryAccess());
+            ItemStack icon = RewardIcons.icon(r, viewer.level().registryAccess());
             if (icon.isEmpty()) continue;
             icon.set(DataComponents.LORE, new ItemLore(List.of(
                 Component.literal(String.format(Locale.ROOT, "%.2f%% chance", crate.chance(r))).withStyle(ChatFormatting.GRAY))));
@@ -67,8 +67,8 @@ public final class PreviewMenu extends CrateScreen {
         return CrateItems.ghost(stack);
     }
 
-    @Override public void clicked(int slot, int button, ClickType type, Player player) {
-        if (type == ClickType.THROW) return;
+    @Override public void clicked(int slot, int button, ContainerInput type, Player player) {
+        if (type == ContainerInput.THROW) return;
         switch (slot) {
             case 48 -> { if (page > 0) { page--; draw(); } }
             case 49 -> viewer.closeContainer();

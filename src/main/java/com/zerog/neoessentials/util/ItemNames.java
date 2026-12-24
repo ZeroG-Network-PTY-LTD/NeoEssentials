@@ -1,7 +1,7 @@
 package com.zerog.neoessentials.util;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,17 +26,17 @@ public final class ItemNames {
         if (name == null || name.isBlank()) return null;
         String typed = name.trim().toLowerCase(Locale.ROOT);
         if (typed.contains(":")) {
-            ResourceLocation id = ResourceLocation.tryParse(typed);
-            return id == null ? null : stack(BuiltInRegistries.ITEM.get(id));
+            Identifier id = Identifier.tryParse(typed);
+            return id == null ? null : stack(BuiltInRegistries.ITEM.getValue(id));
         }
-        ResourceLocation vanilla = ResourceLocation.tryParse("minecraft:" + typed);
-        ItemStack found = vanilla == null ? null : stack(BuiltInRegistries.ITEM.get(vanilla));
+        Identifier vanilla = Identifier.tryParse("minecraft:" + typed);
+        ItemStack found = vanilla == null ? null : stack(BuiltInRegistries.ITEM.getValue(vanilla));
         if (found != null) return found;
-        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
-            if (id.getPath().equals(typed) && (found = stack(BuiltInRegistries.ITEM.get(id))) != null) return found;
+        for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
+            if (id.getPath().equals(typed) && (found = stack(BuiltInRegistries.ITEM.getValue(id))) != null) return found;
         }
-        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
-            if (id.getPath().contains(typed) && (found = stack(BuiltInRegistries.ITEM.get(id))) != null) return found;
+        for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
+            if (id.getPath().contains(typed) && (found = stack(BuiltInRegistries.ITEM.getValue(id))) != null) return found;
         }
         return null;
     }

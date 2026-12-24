@@ -188,7 +188,7 @@ public final class CrateCommands {
             source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.crate.keys_none_configured"), false);
             return 1;
         }
-        String shownName = target.getGameProfile().getName();
+        String shownName = target.getGameProfile().name();
         source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.crate.keys_header", shownName), false);
         for (CrateDefinition crate : crates.crates().values()) {
             int keys = crates.keys(target.getUUID(), crate.id());
@@ -205,7 +205,7 @@ public final class CrateCommands {
         CrateDefinition crate = crate(source, crates, id);
         ServerPlayer target = crate == null ? null : online(source, name);
         if (target == null) return 0;
-        if (!crates.giveKeys(target.getUUID(), target.getGameProfile().getName(), crate.id(), amount, by(source), "")) {
+        if (!crates.giveKeys(target.getUUID(), target.getGameProfile().name(), crate.id(), amount, by(source), "")) {
             source.sendFailure(MessageUtil.error("commands.neoessentials.crate.storage_failed"));
             return 0;
         }
@@ -219,7 +219,7 @@ public final class CrateCommands {
         CrateDefinition crate = crate(source, crates, id);
         ServerPlayer target = crate == null ? null : online(source, name);
         if (target == null) return 0;
-        int taken = crates.takeKeys(target.getUUID(), target.getGameProfile().getName(), crate.id(), amount, by(source));
+        int taken = crates.takeKeys(target.getUUID(), target.getGameProfile().name(), crate.id(), amount, by(source));
         if (taken < 0) {
             source.sendFailure(MessageUtil.error("commands.neoessentials.crate.storage_failed"));
             return 0;

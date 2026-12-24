@@ -1,6 +1,6 @@
 package com.zerog.neoessentials.util;
 
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -18,7 +18,7 @@ public final class PlayerLookup {
 
     public static Optional<ServerPlayer> online(MinecraftServer server, String name) {
         return server.getPlayerList().getPlayers().stream()
-            .filter(p -> p.getGameProfile().getName().equalsIgnoreCase(name))
+            .filter(p -> p.getGameProfile().name().equalsIgnoreCase(name))
             .findFirst();
     }
 
@@ -27,12 +27,12 @@ public final class PlayerLookup {
      * the UUID vanilla gives that exact name when it joins.
      */
     public static Optional<UUID> uuid(MinecraftServer server, String name) {
-        var cache = server.getProfileCache();
+        var cache = server.services().nameToIdCache();
         return uuid(name,
-            typed -> online(server, typed).map(p -> new Known(p.getGameProfile().getName(), p.getUUID())),
+            typed -> online(server, typed).map(p -> new Known(p.getGameProfile().name(), p.getUUID())),
             typed -> {
-                GameProfile profile = cache == null ? null : cache.get(typed).orElse(null);
-                return profile == null ? Optional.empty() : Optional.of(new Known(profile.getName(), profile.getId()));
+                NameAndId profile = cache == null ? null : cache.get(typed).orElse(null);
+                return profile == null ? Optional.empty() : Optional.of(new Known(profile.name(), profile.id()));
             },
             server.usesAuthentication());
     }

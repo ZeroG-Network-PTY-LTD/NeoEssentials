@@ -4,7 +4,7 @@ import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
@@ -27,16 +27,16 @@ final class ShopBlocks {
     private ShopBlocks() {}
 
     static Place place(ServerLevel level, BlockPos pos) {
-        return new Place(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+        return new Place(level.dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ());
     }
 
     static BlockPos pos(Place place) { return new BlockPos(place.x(), place.y(), place.z()); }
 
     static Optional<ServerLevel> level(MinecraftServer server, String dimension) {
-        ResourceLocation id = ResourceLocation.tryParse(dimension);
+        Identifier id = Identifier.tryParse(dimension);
         if (id == null) return Optional.empty();
         for (ServerLevel level : server.getAllLevels()) {
-            if (level.dimension().location().equals(id)) return Optional.of(level);
+            if (level.dimension().identifier().equals(id)) return Optional.of(level);
         }
         return Optional.empty();
     }

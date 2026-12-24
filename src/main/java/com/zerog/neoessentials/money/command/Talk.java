@@ -24,7 +24,7 @@ final class Talk {
     private Talk() {}
 
     static final SuggestionProvider<CommandSourceStack> ONLINE_PLAYERS = (ctx, builder) -> SharedSuggestionProvider.suggest(
-        ctx.getSource().getServer().getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().getName()), builder);
+        ctx.getSource().getServer().getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().name()), builder);
 
     /** The running economy, or null after telling the source why it is off. */
     static Economy economy(CommandSourceStack source) {
@@ -38,12 +38,12 @@ final class Talk {
 
     /** OP level 2 or the node; the console always may. */
     static Predicate<CommandSourceStack> allowed(String node) {
-        return source -> source.hasPermission(2) || source.getPlayer() == null
+        return source -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(source, 2) || source.getPlayer() == null
             || PermissionAPI.hasPermission(source.getPlayer().getUUID(), node);
     }
 
     static boolean has(CommandSourceStack source, String node) {
-        return source.getPlayer() == null || source.hasPermission(2) || PermissionAPI.hasPermission(source.getPlayer().getUUID(), node);
+        return source.getPlayer() == null || com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(source, 2) || PermissionAPI.hasPermission(source.getPlayer().getUUID(), node);
     }
 
     /** Who did it, for the records: a player's UUID (shown as their name), else the source's name. */
@@ -63,7 +63,7 @@ final class Talk {
             return Optional.empty();
         }
         ServerPlayer online = server.getPlayerList().getPlayerByName(typed);
-        if (online != null) return Optional.of(new Target(online.getUUID(), online.getGameProfile().getName(), online));
+        if (online != null) return Optional.of(new Target(online.getUUID(), online.getGameProfile().name(), online));
         Optional<UUID> uuid = PlayerLookup.uuid(server, typed);
         if (uuid.isEmpty()) {
             source.sendFailure(MessageUtil.error(notFoundKey, typed));

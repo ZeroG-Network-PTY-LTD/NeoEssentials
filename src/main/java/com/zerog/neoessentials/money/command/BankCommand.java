@@ -36,7 +36,7 @@ final class BankCommand {
             .then(Commands.literal("statement")
                 .then(Commands.argument("player", StringArgumentType.string())
                     .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(Stream.concat(Stream.of("server", "tax"),
-                        ctx.getSource().getServer().getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().getName())), builder))
+                        ctx.getSource().getServer().getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().name())), builder))
                     .executes(ctx -> statement(ctx.getSource(), StringArgumentType.getString(ctx, "player"), 10))
                     .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
                         .executes(ctx -> statement(ctx.getSource(), StringArgumentType.getString(ctx, "player"),

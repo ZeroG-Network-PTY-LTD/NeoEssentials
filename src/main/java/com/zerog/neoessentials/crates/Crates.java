@@ -239,9 +239,9 @@ public final class Crates {
     public boolean giveKeyItems(ServerPlayer player, CrateDefinition crate, int amount, String by) {
         String serial;
         try {
-            serial = book.mintKeyItems(player.getUUID(), player.getGameProfile().getName(), crate.id(), amount, by);
+            serial = book.mintKeyItems(player.getUUID(), player.getGameProfile().name(), crate.id(), amount, by);
         } catch (IOException e) {
-            LOGGER.error("Could not record {} {} key items for {}", amount, crate.id(), player.getGameProfile().getName(), e);
+            LOGGER.error("Could not record {} {} key items for {}", amount, crate.id(), player.getGameProfile().name(), e);
             return false;
         }
         CrateItems.give(player, CrateItems.keyItem(crate, amount, serial, server.registryAccess()));
@@ -275,9 +275,9 @@ public final class Crates {
         }
         Opening opening;
         try {
-            opening = book.open(player.getUUID(), player.getGameProfile().getName(), crate, key);
+            opening = book.open(player.getUUID(), player.getGameProfile().name(), crate, key);
         } catch (IOException e) {
-            LOGGER.error("Could not record the opening of {} by {}", crate.id(), player.getGameProfile().getName(), e);
+            LOGGER.error("Could not record the opening of {} by {}", crate.id(), player.getGameProfile().name(), e);
             player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.storage_failed"));
             return false;
         }
@@ -297,7 +297,7 @@ public final class Crates {
         try {
             menu = OpeningMenu.open(player, crate, opening.opened(), this);
         } catch (RuntimeException e) {
-            LOGGER.error("Could not show the opening screen of {} to {}", crate.id(), player.getGameProfile().getName(), e);
+            LOGGER.error("Could not show the opening screen of {} to {}", crate.id(), player.getGameProfile().name(), e);
             menu = null;
         }
         if (menu == null) handOver(player, opening.opened(), false);
@@ -340,7 +340,7 @@ public final class Crates {
      * custom parts that can't be given now are recorded as owed and given at the next join.
      */
     void handOver(ServerPlayer player, Pending p, boolean earlier) {
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         try {
             if (book.deliver(p.id(), name, "crates") == null) return;
         } catch (IOException e) {
@@ -437,7 +437,7 @@ public final class Crates {
             if (result.ok()) return economy.format(units);
             if (result instanceof PaymentResult.Unconfirmed u) {
                 // The bank settles it and tells the admins; paying again could pay twice.
-                Economy.adminNotice("Crate reward #" + p.id() + " for " + player.getGameProfile().getName() + ": payment #"
+                Economy.adminNotice("Crate reward #" + p.id() + " for " + player.getGameProfile().name() + ": payment #"
                     + u.transaction().seq() + " of " + economy.format(units) + " was not confirmed by the database");
                 return economy.format(units) + " (payment #" + u.transaction().seq() + " not confirmed yet)";
             }
@@ -451,8 +451,8 @@ public final class Crates {
             player.sendSystemMessage(MessageUtil.error("commands.neoessentials.crate.money_owed", money.toPlainString()));
             return "money " + money.toPlainString() + " NOT paid (" + problem + "), owed until the next join";
         } catch (IOException e) {
-            LOGGER.error("Could not record crate money {} owed to {} for reward #{}", money, player.getGameProfile().getName(), p.id(), e);
-            Economy.adminNotice("Crate reward #" + p.id() + " still owes " + player.getGameProfile().getName() + " " + money.toPlainString()
+            LOGGER.error("Could not record crate money {} owed to {} for reward #{}", money, player.getGameProfile().name(), p.id(), e);
+            Economy.adminNotice("Crate reward #" + p.id() + " still owes " + player.getGameProfile().name() + " " + money.toPlainString()
                 + " (" + problem + "); recording it failed: " + e.getMessage());
             return "money " + money.toPlainString() + " NOT paid (" + problem + ") and could not be recorded as owed";
         }
@@ -466,7 +466,7 @@ public final class Crates {
     // Crate blocks
 
     static Place place(ServerLevel level, BlockPos pos) {
-        return new Place(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+        return new Place(level.dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ());
     }
 
     /** The crate a block is, or null. */

@@ -19,7 +19,7 @@ import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -91,11 +91,11 @@ final class SellCommands {
     static void registerSetWorth(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("setworth")
             .requires(Talk.allowed("neoessentials.setworth"))
-            .then(Commands.argument("item", ResourceLocationArgument.id())
+            .then(Commands.argument("item", IdentifierArgument.id())
                 .then(Commands.literal("remove")
-                    .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(), -1)))
+                    .executes(ctx -> setWorth(ctx.getSource(), IdentifierArgument.getId(ctx, "item").toString(), -1)))
                 .then(Commands.argument("price", DoubleArgumentType.doubleArg(0, MAX_WORTH))
-                    .executes(ctx -> setWorth(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString(),
+                    .executes(ctx -> setWorth(ctx.getSource(), IdentifierArgument.getId(ctx, "item").toString(),
                         DoubleArgumentType.getDouble(ctx, "price"))))));
     }
 
@@ -288,7 +288,7 @@ final class SellCommands {
             putBack(inv, taken);
             throw e;
         }
-        String seller = player.getGameProfile().getName() + " (" + player.getUUID() + ")";
+        String seller = player.getGameProfile().name() + " (" + player.getUUID() + ")";
         SaleSettlement.Items items = SaleSettlement.settle(result, seller, sale.what(), economy.format(sale.units()), Economy::adminNotice);
         if (items == SaleSettlement.Items.GIVE_BACK) {
             putBack(inv, taken);

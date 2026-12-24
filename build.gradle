@@ -132,11 +132,12 @@ neoForge {
             gameDirectory = project.file('run-26.1-port')
         }
 
-        // The owner's own client for testing the economy rewrite: joins the test server in run/
-        // straight away as MrWhiteFlamesYT (offline UUID, the one in run/ops.json and the old data).
+        // The owner's own client for testing the economy rewrite: joins the test server in
+        // run-26.1-port/ straight away as MrWhiteFlamesYT (offline UUID). Its own folder, not the
+        // 1.21.x branch's run-clientOwner, for the same shared-folder reason as client{} above.
         clientOwner {
             client()
-            gameDirectory = project.file('run-clientOwner')
+            gameDirectory = project.file('run-26.1-clientOwner')
             programArguments.addAll '--username', 'MrWhiteFlamesYT', '--uuid', '165050d9-86e2-3846-9415-a9ba682ff149', '--quickPlayMultiplayer', 'localhost:25667'
         }
 

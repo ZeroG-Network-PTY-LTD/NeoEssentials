@@ -57,7 +57,7 @@ public final class NpcEntities {
             mob.goalSelector.removeAllGoals(g -> true);
             mob.targetSelector.removeAllGoals(g -> true);
         }
-        entity.getPersistentData().putUUID(SHOP_ID_TAG, shop.id());
+        com.zerog.neoessentials.util.CompoundTagCompat.putUUID(entity.getPersistentData(), SHOP_ID_TAG, shop.id());
         entity.setPos(shop.spawn().x(), shop.spawn().y(), shop.spawn().z());
         level.addFreshEntity(entity);
         return entity.getUUID();
@@ -75,7 +75,8 @@ public final class NpcEntities {
 
     static Optional<UUID> shopId(Entity entity) {
         var data = entity.getPersistentData();
-        return data.hasUUID(SHOP_ID_TAG) ? Optional.of(data.getUUID(SHOP_ID_TAG)) : Optional.empty();
+        return com.zerog.neoessentials.util.CompoundTagCompat.hasUUID(data, SHOP_ID_TAG)
+            ? Optional.ofNullable(com.zerog.neoessentials.util.CompoundTagCompat.getUUID(data, SHOP_ID_TAG)) : Optional.empty();
     }
 
     /**

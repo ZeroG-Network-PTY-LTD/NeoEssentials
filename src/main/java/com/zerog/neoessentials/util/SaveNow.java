@@ -29,9 +29,9 @@ public final class SaveNow {
 
     public static void player(ServerPlayer player) {
         try {
-            ((PlayerListSaver) player.server.getPlayerList()).neoessentials$save(player);
+            ((PlayerListSaver) player.level().getServer().getPlayerList()).neoessentials$save(player);
         } catch (RuntimeException e) {
-            LOGGER.error("Could not save the player file of {} after a trade; the next autosave will", player.getGameProfile().getName(), e);
+            LOGGER.error("Could not save the player file of {} after a trade; the next autosave will", player.getGameProfile().name(), e);
         }
     }
 
@@ -48,7 +48,7 @@ public final class SaveNow {
         Set<Long> done = new HashSet<>();
         for (BlockPos pos : blocks) {
             int x = SectionPos.blockToSectionCoord(pos.getX()), z = SectionPos.blockToSectionCoord(pos.getZ());
-            if (!done.add(ChunkPos.asLong(x, z))) continue;
+            if (!done.add(ChunkPos.pack(x, z))) continue;
             LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
             if (chunk == null) continue;
             try {

@@ -28,10 +28,11 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.common.util.TriState;
+import net.minecraft.util.TriState;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -235,13 +236,13 @@ public final class SignEvents {
             }
         }
         SignShop shop = new SignShop(place, admin ? null : player.getUUID(),
-            admin ? SignShop.ADMIN_NAME : player.getGameProfile().getName(), parsed.quantity(), parsed.buy(), parsed.sell(), itemId, null,
+            admin ? SignShop.ADMIN_NAME : player.getGameProfile().name(), parsed.quantity(), parsed.buy(), parsed.sell(), itemId, null,
             chest.map(c -> ShopBlocks.place(level, c)).orElse(null),
             parsed.command() ? new SignShop.CommandSale(List.of(), false, null, parsed.commandLabel()) : null,
             SignShop.Hologram.OFF, Sales.NONE, 0);
         shops.put(shop);
         ShopBlocks.writeSign(level.getServer(), shop);
-        ShopLifecycle.change(player.getGameProfile().getName() + " (" + player.getUUID() + ") made " + describe(shop));
+        ShopLifecycle.change(player.getGameProfile().name() + " (" + player.getUUID() + ") made " + describe(shop));
 
         if (shop.commandShop()) {
             tell(player, SHOP + "cmd_sign_created");
@@ -259,7 +260,7 @@ public final class SignEvents {
             .append(MessageUtil.component(SHOP + "hologram_prompt_button").copy()
                 .withStyle(s -> s.withClickEvent(ClickEventCompat.create(ClickEvent.Action.RUN_COMMAND,
                     "/chestshop hologram enablepos " + pos.getX() + " " + pos.getY() + " " + pos.getZ()))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, MessageUtil.component(SHOP + "hologram_prompt_hover"))))));
+                    .withHoverEvent(com.zerog.neoessentials.util.HoverEventCompat.create(HoverEvent.Action.SHOW_TEXT, MessageUtil.component(SHOP + "hologram_prompt_hover"))))));
     }
 
     /**
@@ -271,7 +272,7 @@ public final class SignEvents {
      * powertool, open a crate) happen only for the main hand.
      */
     static boolean mayOpen(ServerPlayer player, ServerLevel level, BlockPos storage, BlockPos sign) {
-        Direction face = Direction.getNearest(sign.getX() - storage.getX(), sign.getY() - storage.getY(), sign.getZ() - storage.getZ());
+        Direction face = Direction.getApproximateNearest(sign.getX() - storage.getX(), sign.getY() - storage.getY(), sign.getZ() - storage.getZ());
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(storage).relative(face, 0.5), face, storage, false);
         PlayerInteractEvent.RightClickBlock asked = CommonHooks.onRightClickBlock(player, InteractionHand.OFF_HAND, storage, hit);
         return !asked.isCanceled() && asked.getUseBlock() != TriState.FALSE;
@@ -411,9 +412,9 @@ public final class SignEvents {
     private static SignShop setItem(ServerPlayer player, SignShop shop, ItemStack held) {
         SignShop set = shop.withItem(ItemNames.id(held), Items.components(held));
         Shops.get().put(set);
-        ShopBlocks.writeSign(player.getServer(), set);
+        ShopBlocks.writeSign(player.level().getServer(), set);
         ShopHolograms.refresh(set);
-        ShopLifecycle.change(player.getGameProfile().getName() + " (" + player.getUUID() + ") set the item of " + describe(set));
+        ShopLifecycle.change(player.getGameProfile().name() + " (" + player.getUUID() + ") set the item of " + describe(set));
         return set;
     }
 
@@ -449,7 +450,7 @@ public final class SignEvents {
 
     /** Others may not break a shop's sign, its storage block or the block holding the sign up. */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onBreakCheck(BlockEvent.BreakEvent event) {
+    public static void onBreakCheck(BreakBlockEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         placed.remove(ShopBlocks.place(level, event.getPos()).key());
         Shops shops = Shops.get();
@@ -470,7 +471,7 @@ public final class SignEvents {
 
     /** Last, so a break that another mod cancels (a land claim) leaves the shop alone. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onBreakDone(BlockEvent.BreakEvent event) {
+    public static void onBreakDone(BreakBlockEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getPlayer() instanceof ServerPlayer player)) return;
         Shops shops = Shops.get();
         if (shops == null) return;
@@ -485,7 +486,7 @@ public final class SignEvents {
                 if (shop.chest().equals(broken)) shops.put(shop.withChest(ShopBlocks.place(level, halves.get(1))));
                 continue;
             }
-            remove(shop, player.getGameProfile().getName() + " (" + player.getUUID() + ") broke it");
+            remove(shop, player.getGameProfile().name() + " (" + player.getUUID() + ") broke it");
             removed++;
         }
         if (removed > 0) tell(player, SHOP + "removed");
@@ -568,7 +569,7 @@ public final class SignEvents {
     /** Whether the block at {@code pos} holds up the shop's sign, so breaking it would break the sign. */
     private static boolean supports(ServerLevel level, BlockPos pos, SignShop shop) {
         BlockPos sign = ShopBlocks.pos(shop.sign());
-        if (!shop.sign().dimension().equals(level.dimension().location().toString()) || !level.isLoaded(sign)) return false;
+        if (!shop.sign().dimension().equals(level.dimension().identifier().toString()) || !level.isLoaded(sign)) return false;
         return ShopBlocks.holdsUp(level.getBlockState(sign), sign).contains(pos);
     }
 

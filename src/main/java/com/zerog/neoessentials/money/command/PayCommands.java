@@ -31,7 +31,7 @@ final class PayCommands {
     static void registerPay(CommandDispatcher<CommandSourceStack> dispatcher) {
         for (String name : new String[]{"pay", "p"}) {
             dispatcher.register(Commands.literal(name)
-                .requires(src -> src.hasPermission(2)
+                .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2)
                     || (src.getPlayer() != null && PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.pay")))
                 .then(Commands.argument("player", StringArgumentType.word())
                     .suggests(Talk.ONLINE_PLAYERS)
@@ -44,7 +44,7 @@ final class PayCommands {
     static void registerPayToggle(CommandDispatcher<CommandSourceStack> dispatcher) {
         // The default groups and the permission list have pay.toggle; the command list has paytoggle. Either works.
         dispatcher.register(Commands.literal("paytoggle")
-            .requires(src -> src.hasPermission(2) || (src.getPlayer() != null
+            .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2) || (src.getPlayer() != null
                 && (PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.pay.toggle")
                     || PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.economy.paytoggle"))))
             .executes(ctx -> toggle(ctx.getSource())));
@@ -110,7 +110,7 @@ final class PayCommands {
         source.sendSuccess(() -> MessageUtil.success("commands.neoessentials.pay.success_fee", gross, recipient.name(), feeText, netText, symbol), false);
         ServerPlayer receiving = source.getServer().getPlayerList().getPlayer(recipient.uuid());
         if (receiving != null) {
-            receiving.sendSystemMessage(MessageUtil.info("commands.neoessentials.pay.received_fee", netText, sender.getGameProfile().getName(), feeText, symbol));
+            receiving.sendSystemMessage(MessageUtil.info("commands.neoessentials.pay.received_fee", netText, sender.getGameProfile().name(), feeText, symbol));
         }
         // After the fact: a listener that throws is logged, the payment stands.
         ApiEvents.after(NeoForge.EVENT_BUS, new EconomyTransactionEvent(EconomyTransactionEvent.Type.PAY, sender.getUUID(), recipient.uuid(),

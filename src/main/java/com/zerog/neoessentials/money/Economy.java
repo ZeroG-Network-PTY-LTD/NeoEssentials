@@ -173,11 +173,11 @@ public final class Economy implements EconomyAccess {
         String known = names.get(player).orElse(null);
         if (known != null) return known;
         try {
-            var cache = server.getProfileCache();
+            var cache = server.services().nameToIdCache();
             var profile = cache == null ? null : cache.get(player).orElse(null);
-            if (profile != null && profile.getName() != null) {
-                names.remember(player, profile.getName());
-                return profile.getName();
+            if (profile != null && profile.name() != null) {
+                names.remember(player, profile.name());
+                return profile.name();
             }
         } catch (RuntimeException e) {
             LOGGER.debug("Could not look up the name of {}", player, e);

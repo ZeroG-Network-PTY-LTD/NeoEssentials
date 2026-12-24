@@ -14,8 +14,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.EmptyItemHandler;
+import net.neoforged.neoforge.transfer.EmptyResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +41,13 @@ import java.util.function.Supplier;
  * the guard which neighbour is asking. A linked hopper under the shop may pull items out, for
  * example to feed the owner's sorting system.
  *
- * <p>A vanilla hopper that finds no room through the item handler tries the vanilla container
- * next. {@code HopperContainerGuard} stops that for shop storage.
+ * <p>On Minecraft 26.1 a vanilla hopper tries the block's vanilla container first and asks for the
+ * item handler only when there is none. {@code HopperContainerGuard} makes the hopper find no
+ * vanilla container at a shop's storage, so it asks for the item handler, and gets this guard.
+ *
+ * <p>26.1 port note: NeoForge 26.1 replaced the item handler ({@code IItemHandler}) with the
+ * transfer API, {@code ResourceHandler<ItemResource>} under {@code Capabilities.Item.BLOCK}. The
+ * guard answers with one of those; what it lets through is the same as on 1.21.x.
  *
  * <p>What a modded block does inside itself is out of reach: Sophisticated Storage's own hopper
  * and feeding upgrades, or its storage controller, reach the items without asking for a
@@ -72,22 +79,22 @@ public final class ShopChestGuard {
      */
     public static void register(RegisterCapabilitiesEvent event) {
         Block[] blocks = BuiltInRegistries.BLOCK.stream().filter(b -> b instanceof EntityBlock).toArray(Block[]::new);
-        event.registerBlock(Capabilities.ItemHandler.BLOCK, ShopChestGuard::guard, blocks);
+        event.registerBlock(Capabilities.Item.BLOCK, ShopChestGuard::guard, blocks);
     }
 
     /**
      * A stock-only view of a protected shop storage block; null otherwise, so the block's own
      * handler answers: for any other block, for shop code, and for a linked neighbour's side.
      */
-    private static IItemHandler guard(Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, Direction side) {
+    private static ResourceHandler<ItemResource> guard(Level level, BlockPos pos, BlockState state, BlockEntity blockEntity, Direction side) {
         if (!(level instanceof ServerLevel server) || !ShopLifecycle.protectChests()) return null;
         Shops shops = Shops.get();
         if (shops == null || !isShopStorage(shops, server, pos, state)) return null;
         boolean shopCode = SHOP_CODE.get();
         boolean linked = !shopCode && ShopLinks.linkedSide(shops, server, pos, side);
         if (StorageRules.access(true, shopCode, true, linked) == StorageRules.Access.ALL) return null;
-        IItemHandler real = asShop(() -> level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, blockEntity, side));
-        return real == null ? EmptyItemHandler.INSTANCE : new StockOnly(real, shops, server, pos);
+        ResourceHandler<ItemResource> real = asShop(() -> level.getCapability(Capabilities.Item.BLOCK, pos, state, blockEntity, side));
+        return real == null ? EmptyResourceHandler.instance() : new StockOnly(real, shops, server, pos);
     }
 
     /**
@@ -149,40 +156,52 @@ public final class ShopChestGuard {
     }
 
     /**
-     * What automation that is not linked sees of a shop's storage: the slots as they are (copies,
-     * so nothing can change them behind the shop's back), room for the shop's own item, and nothing
-     * to take. Pipes keep this object for a while; the shop's items are looked up again whenever
+     * What automation that is not linked sees of a shop's storage: the slots as they are (an
+     * {@link ItemResource} can't be changed, so nothing can change them behind the shop's back),
+     * room for the shop's own item, and nothing to take. Pipes keep this object for a while; the shop's items are looked up again whenever
      * the shops change, and {@link #changed} makes pipes ask again when links change.
      */
-    static final class StockOnly implements IItemHandler {
-        private final IItemHandler real;
+    static final class StockOnly implements ResourceHandler<ItemResource> {
+        private final ResourceHandler<ItemResource> real;
         private final Shops shops;
         private final ServerLevel level;
         private final BlockPos pos;
         private long seen = -1;
         private List<ItemStack> wanted = List.of();
 
-        StockOnly(IItemHandler real, Shops shops, ServerLevel level, BlockPos pos) {
+        StockOnly(ResourceHandler<ItemResource> real, Shops shops, ServerLevel level, BlockPos pos) {
             this.real = real;
             this.shops = shops;
             this.level = level;
             this.pos = pos;
         }
 
-        @Override public int getSlots() { return real.getSlots(); }
-        @Override public ItemStack getStackInSlot(int slot) { return real.getStackInSlot(slot).copy(); }
-        @Override public int getSlotLimit(int slot) { return real.getSlotLimit(slot); }
-        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) { return ItemStack.EMPTY; }
+        @Override public int size() { return real.size(); }
+        @Override public ItemResource getResource(int index) { return real.getResource(index); }
+        @Override public long getAmountAsLong(int index) { return real.getAmountAsLong(index); }
+        @Override public long getCapacityAsLong(int index, ItemResource resource) { return real.getCapacityAsLong(index, resource); }
+        @Override public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) { return 0; }
+        @Override public int extract(ItemResource resource, int amount, TransactionContext transaction) { return 0; }
 
         @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (stack.isEmpty() || !wanted(stack)) return stack;
-            return real.insertItem(slot, stack, simulate);
+        public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+            if (resource.isEmpty() || amount <= 0 || !wanted(resource)) return 0;
+            return real.insert(index, resource, amount, transaction);
         }
 
         @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return wanted(stack) && real.isItemValid(slot, stack);
+        public int insert(ItemResource resource, int amount, TransactionContext transaction) {
+            if (resource.isEmpty() || amount <= 0 || !wanted(resource)) return 0;
+            return real.insert(resource, amount, transaction);
+        }
+
+        @Override
+        public boolean isValid(int index, ItemResource resource) {
+            return wanted(resource) && real.isValid(index, resource);
+        }
+
+        private boolean wanted(ItemResource resource) {
+            return !resource.isEmpty() && wanted(resource.toStack(1));
         }
 
         /** Whether a shop at this storage trades this item. */

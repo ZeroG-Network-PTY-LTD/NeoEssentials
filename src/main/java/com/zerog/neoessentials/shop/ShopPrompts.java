@@ -55,9 +55,9 @@ public final class ShopPrompts {
         if (System.currentTimeMillis() > q.until()) return;
         event.setCanceled(true);
         String typed = event.getRawText();
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (server == null) return;
-        server.tell(new TickTask(server.getTickCount(), () -> answer(player, q, typed)));
+        server.schedule(new TickTask(server.getTickCount(), () -> answer(player, q, typed)));
     }
 
     private static void answer(ServerPlayer player, Asked q, String typed) {

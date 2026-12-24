@@ -11,7 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -60,15 +60,15 @@ final class NpcMenu extends AbstractContainerMenu {
     }
 
     @Override
-    public void clicked(int slot, int button, ClickType type, Player player) {
+    public void clicked(int slot, int button, ContainerInput type, Player player) {
         if (slot < 0 || slot >= SLOTS) {
             super.clicked(slot, button, type, player);
             return;
         }
-        if (!(player instanceof ServerPlayer sp) || (type != ClickType.PICKUP && type != ClickType.QUICK_MOVE)) return;
+        if (!(player instanceof ServerPlayer sp) || (type != ContainerInput.PICKUP && type != ContainerInput.QUICK_MOVE)) return;
         if (slot < shown.size() && (button == 0 || button == 1)) {
             // A stale window (the shop changed) trades nothing; the refill below shows the new state.
-            Trades.npc(sp, shopId, slot, shown.get(slot), button == 1, type == ClickType.QUICK_MOVE);
+            Trades.npc(sp, shopId, slot, shown.get(slot), button == 1, type == ContainerInput.QUICK_MOVE);
         }
         fill(sp);
         // The client guessed the click moved an item; send the real state, cursor included.

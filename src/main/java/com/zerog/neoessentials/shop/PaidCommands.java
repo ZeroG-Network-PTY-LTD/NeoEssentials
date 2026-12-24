@@ -33,13 +33,13 @@ final class PaidCommands {
         if (permission != null && !permission.isBlank() && !PermissionAPI.hasPermission(buyer.getUUID(), permission)) {
             return "commands.neoessentials.shop.cmd_no_permission";
         }
-        MinecraftServer server = buyer.getServer();
+        MinecraftServer server = buyer.level().getServer();
         if (server == null) return "commands.neoessentials.shop.cmd_unavailable";
         CommandSourceStack source = source(server, buyer, runAsPlayer);
         for (String command : commands) {
             String filled = fill(command, buyer);
             if (!runnable(server, source, filled) && (runAsPlayer || !runnable(server, forBuyer(server, buyer), filled))) {
-                LOGGER.warn("Shop sale '{}' refused for {}: '{}' can't run as {}", label, buyer.getGameProfile().getName(), filled,
+                LOGGER.warn("Shop sale '{}' refused for {}: '{}' can't run as {}", label, buyer.getGameProfile().name(), filled,
                     runAsPlayer ? "the player" : "the console");
                 return "commands.neoessentials.shop.cmd_unavailable";
             }
@@ -53,7 +53,7 @@ final class PaidCommands {
      * @return how many of the commands worked (ran without an error and reported a result above 0)
      */
     static int run(ServerPlayer buyer, List<String> commands, boolean runAsPlayer, String label) {
-        MinecraftServer server = buyer.getServer();
+        MinecraftServer server = buyer.level().getServer();
         if (server == null) return 0;
         int worked = 0;
         for (String command : commands) {
@@ -65,10 +65,10 @@ final class PaidCommands {
                 // buyer, still with the console's rights. A command that worked but reported 0 shows
                 // no error and is not run twice.
                 ok = perform(server, forBuyer(server, buyer), filled, label, buyer);
-                if (ok) LOGGER.debug("Shop sale '{}': '{}' needed a player, ran it for {}", label, filled, buyer.getGameProfile().getName());
+                if (ok) LOGGER.debug("Shop sale '{}': '{}' needed a player, ran it for {}", label, filled, buyer.getGameProfile().name());
             }
             if (ok) worked++;
-            else LOGGER.warn("Command '{}' of shop sale '{}' did not work for {}", filled, label, buyer.getGameProfile().getName());
+            else LOGGER.warn("Command '{}' of shop sale '{}' did not work for {}", filled, label, buyer.getGameProfile().name());
         }
         return worked;
     }
@@ -80,7 +80,7 @@ final class PaidCommands {
                 if (success && result > 0) ok[0] = true;
             }), command);
         } catch (RuntimeException e) {
-            LOGGER.error("Command '{}' of shop sale '{}' failed for {}", command, label, buyer.getGameProfile().getName(), e);
+            LOGGER.error("Command '{}' of shop sale '{}' failed for {}", command, label, buyer.getGameProfile().name(), e);
             return false;
         }
         return ok[0];
@@ -119,7 +119,7 @@ final class PaidCommands {
     /** Fills in {@code {player}} and {@code {uuid}} and drops a leading slash, as kits and crates do. */
     static String fill(String command, ServerPlayer player) {
         String c = command.startsWith("/") ? command.substring(1) : command;
-        return c.replace("{player}", player.getGameProfile().getName()).replace("{uuid}", player.getUUID().toString());
+        return c.replace("{player}", player.getGameProfile().name()).replace("{uuid}", player.getUUID().toString());
     }
 
     private static CommandSourceStack source(MinecraftServer server, ServerPlayer buyer, boolean runAsPlayer) {

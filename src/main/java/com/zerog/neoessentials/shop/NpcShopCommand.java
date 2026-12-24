@@ -16,7 +16,7 @@ import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,24 +46,24 @@ public final class NpcShopCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         if (!ConfigManager.isShopModuleEnabled() || !ConfigManager.getInstance().isCommandEnabled("npcshop")) return;
         dispatcher.register(Commands.literal("npcshop")
-            .requires(src -> src.hasPermission(3) || (src.getEntity() != null && PermissionAPI.hasPermission(src.getEntity().getUUID(), PERM)))
+            .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || (src.getEntity() != null && PermissionAPI.hasPermission(src.getEntity().getUUID(), PERM)))
             .then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.greedyString())
                 .executes(ctx -> create(ctx.getSource(), StringArgumentType.getString(ctx, "name")))))
             .then(Commands.literal("remove").executes(ctx -> remove(ctx.getSource())))
             .then(Commands.literal("additem").then(shopArg()
-                .then(Commands.argument("item", ResourceLocationArgument.id())
+                .then(Commands.argument("item", IdentifierArgument.id())
                     .suggests((ctx, b) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ITEM.keySet(), b))
                     .then(Commands.argument("buyPrice", DoubleArgumentType.doubleArg(-1))
                         .then(Commands.argument("sellPrice", DoubleArgumentType.doubleArg(-1))
                             .then(Commands.argument("quantity", IntegerArgumentType.integer(1))
-                                .executes(ctx -> addItem(ctx, ResourceLocationArgument.getId(ctx, "item").toString(),
+                                .executes(ctx -> addItem(ctx, IdentifierArgument.getId(ctx, "item").toString(),
                                     IntegerArgumentType.getInteger(ctx, "quantity")))))))))
             .then(Commands.literal("additemhand").then(shopArg()
                 .then(Commands.argument("buyPrice", DoubleArgumentType.doubleArg(-1))
                     .then(Commands.argument("sellPrice", DoubleArgumentType.doubleArg(-1))
                         .executes(NpcShopCommand::addItemHand)))))
             .then(Commands.literal("addcommand").then(shopArg()
-                .then(Commands.argument("icon", ResourceLocationArgument.id())
+                .then(Commands.argument("icon", IdentifierArgument.id())
                     .suggests((ctx, b) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ITEM.keySet(), b))
                     .then(Commands.argument("price", DoubleArgumentType.doubleArg(0))
                         .then(Commands.argument("command", StringArgumentType.greedyString())
@@ -89,11 +89,11 @@ public final class NpcShopCommand {
             .then(Commands.literal("reload").executes(ctx -> reload(ctx.getSource())))
             .then(Commands.literal("respawn").then(shopArg().executes(ctx -> respawn(ctx, null, null))))
             .then(Commands.literal("entitytype").then(shopArg()
-                .then(Commands.argument("entityType", ResourceLocationArgument.id())
+                .then(Commands.argument("entityType", IdentifierArgument.id())
                     .suggests((ctx, b) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b))
-                    .executes(ctx -> respawn(ctx, ResourceLocationArgument.getId(ctx, "entityType").toString(), null))
+                    .executes(ctx -> respawn(ctx, IdentifierArgument.getId(ctx, "entityType").toString(), null))
                     .then(Commands.argument("ai", BoolArgumentType.bool())
-                        .executes(ctx -> respawn(ctx, ResourceLocationArgument.getId(ctx, "entityType").toString(),
+                        .executes(ctx -> respawn(ctx, IdentifierArgument.getId(ctx, "entityType").toString(),
                             BoolArgumentType.getBool(ctx, "ai")))))))
             .executes(ctx -> help(ctx.getSource())));
     }
@@ -123,7 +123,7 @@ public final class NpcShopCommand {
         if (player == null) return fail(src, NS + "error", "players only");
         ServerLevel level = LevelCompat.of(player);
         NpcShop shop = new NpcShop(UUID.randomUUID(), null, name, player.getUUID(),
-            new NpcShop.Spot(level.dimension().location().toString(), player.getX(), player.getY(), player.getZ()),
+            new NpcShop.Spot(level.dimension().identifier().toString(), player.getX(), player.getY(), player.getZ()),
             null, false, List.of(), true, Sales.NONE);
         shop = shop.withEntity(NpcEntities.spawn(level, shop));
         shops.put(shop);
@@ -231,7 +231,7 @@ public final class NpcShopCommand {
         CommandSourceStack src = ctx.getSource();
         Optional<NpcShop> shop = resolve(ctx);
         if (shop.isEmpty()) return 0;
-        String icon = ResourceLocationArgument.getId(ctx, "icon").toString();
+        String icon = IdentifierArgument.getId(ctx, "icon").toString();
         if (ItemNames.resolve(icon) == null) return fail(src, NS + "addcommand_bad_icon", icon);
         if (shop.get().listings().size() >= NpcShop.MAX_LISTINGS) return fail(src, NS + "shop_full");
         String command = StringArgumentType.getString(ctx, "command");

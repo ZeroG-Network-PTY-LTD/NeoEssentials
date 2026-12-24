@@ -8,7 +8,7 @@
  * <pre>{@code
  * Crates crates = Crates.get();
  * if (crates != null && crates.crate("vote") != null)
- *     crates.giveKeys(player.getUUID(), player.getGameProfile().getName(), "vote", 1, "vote", "PlanetMinecraft");
+ *     crates.giveKeys(player.getUUID(), player.getGameProfile().name(), "vote", 1, "vote", "PlanetMinecraft");
  * }</pre>
  * {@code giveKeys} returns false if the journal could not be written; then nothing was given.
  *

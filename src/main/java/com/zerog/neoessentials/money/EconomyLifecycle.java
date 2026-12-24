@@ -224,11 +224,11 @@ public final class EconomyLifecycle {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         Economy economy = Economy.get();
         if (economy == null || !(event.getEntity() instanceof ServerPlayer player)) return;
-        economy.rememberName(player.getUUID(), player.getGameProfile().getName());
+        economy.rememberName(player.getUUID(), player.getGameProfile().name());
         economy.activity.touch(player.getUUID(), System.currentTimeMillis());
         if (!economy.ensureAccount(player.getUUID(), player.getUUID().toString())) {
             // A mod may refuse it (AccountOpeningEvent); the gate logs why. The next join tries again.
-            LOGGER.warn("{} has no economy account after joining; see the line above for why", player.getGameProfile().getName());
+            LOGGER.warn("{} has no economy account after joining; see the line above for why", player.getGameProfile().name());
         }
     }
 

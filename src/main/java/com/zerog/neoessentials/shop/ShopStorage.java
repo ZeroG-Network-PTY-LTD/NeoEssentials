@@ -3,7 +3,7 @@ package com.zerog.neoessentials.shop;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
@@ -22,7 +22,9 @@ import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +51,7 @@ final class ShopStorage {
      * network blocks, which hand out the items of a whole row of storage that the shop can't
      * protect. Server owners add others in a data pack.
      */
-    static final TagKey<Block> DENY = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("neoessentials", "shop_storage_deny"));
+    static final TagKey<Block> DENY = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("neoessentials", "shop_storage_deny"));
 
     private final StorageMoves.Slots<ItemStack> slots;
     private final BlockEntity blockEntity;
@@ -101,24 +103,30 @@ final class ShopStorage {
      * The block's item handler, asked with no side and then each side, past the guard. A block
      * without one that is a vanilla container (a mod's block that only implements {@link Container})
      * is wrapped; a vanilla chest is the whole double chest.
+     *
+     * <p>26.1 port note: NeoForge 26.1 hands out a {@code ResourceHandler<ItemResource>} instead of
+     * an {@link IItemHandler}. It is wrapped with NeoForge's own {@link IItemHandler#of} bridge, so
+     * the moves below stay exactly as on 1.21.x. Shop code never runs inside a transfer
+     * transaction, which that bridge needs.
      */
+    @SuppressWarnings("removal")
     private static IItemHandler handler(ServerLevel level, BlockPos pos, BlockState state, BlockEntity be) {
-        IItemHandler handler = ShopChestGuard.asShop(() -> {
-            IItemHandler found = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
+        ResourceHandler<ItemResource> handler = ShopChestGuard.asShop(() -> {
+            ResourceHandler<ItemResource> found = level.getCapability(Capabilities.Item.BLOCK, pos, state, be, null);
             for (Direction side : Direction.values()) {
                 if (found != null) break;
-                found = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side);
+                found = level.getCapability(Capabilities.Item.BLOCK, pos, state, be, side);
             }
             return found;
         });
-        if (handler != null) return handler;
+        if (handler != null) return IItemHandler.of(handler);
         if (!(be instanceof Container container)) return null;
         Block block = state.getBlock();
         if (be instanceof ChestBlockEntity && block instanceof ChestBlock chest) {
             Container whole = ChestBlock.getContainer(chest, state, level, pos, true);
             if (whole != null) container = whole;
         }
-        return new InvWrapper(container);
+        return IItemHandler.of(VanillaContainerWrapper.of(container));
     }
 
     int count(ItemStack target) {

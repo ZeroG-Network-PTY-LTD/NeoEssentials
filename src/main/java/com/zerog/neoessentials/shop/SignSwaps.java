@@ -151,7 +151,8 @@ public final class SignSwaps {
             h.level().setBlock(h.pos(), h.state(), 3);
             BlockEntity be = h.level().getBlockEntity(h.pos());
             if (be != null && h.data() != null) {
-                be.loadWithComponents(h.data(), h.level().registryAccess());
+                be.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+                    net.minecraft.util.ProblemReporter.DISCARDING, h.level().registryAccess(), h.data()));
                 be.setChanged();
             }
             ShopBlocks.writeSign(h.level().getServer(), shop);
