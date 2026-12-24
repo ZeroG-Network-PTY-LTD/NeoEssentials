@@ -477,7 +477,7 @@ public class DocumentationManager {
                 
                 **API Version:** 1.2.0
                 
-                NeoEssentials ships a stable public API that other NeoForge 1.21.1 mods can depend on
+                NeoEssentials ships a stable public API that other NeoForge 26.1.x mods can depend on
                 to integrate with its economy, permission, and placeholder systems without any transitive
                 dependencies beyond the mod jar itself.
                 

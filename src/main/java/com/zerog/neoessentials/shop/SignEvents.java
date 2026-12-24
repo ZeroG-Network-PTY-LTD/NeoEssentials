@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * player shop's storage is any block that holds items ({@link ShopStorage}): a chest, a barrel,
  * or another mod's storage block.
  *
- * <p>A new sign is read a moment after it is placed, once its text has arrived: NeoForge 1.21.1
+ * <p>A new sign is read a moment after it is placed, once its text has arrived: NeoForge (1.21.1 and 26.1 alike)
  * has no event for finished sign text. Signs are checked every 5 ticks for up to 30 seconds.
  */
 @EventBusSubscriber(modid = "neoessentials")

@@ -3,7 +3,7 @@
 This guide is for developers of other NeoForge mods. It shows how your mod can use the
 NeoEssentials economy without touching its internals.
 
-Economy API version: **1.0.0**. Minecraft 1.21.1, NeoForge 21.1, Java 21.
+Economy API version: **1.0.0**. Minecraft 26.1.2, NeoForge 26.1.2.76, Java 25.
 
 | Page | What it covers |
 | --- | --- |
