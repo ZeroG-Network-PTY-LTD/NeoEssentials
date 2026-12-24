@@ -42,6 +42,34 @@ public interface DataStore {
     /** Whether a collection has ever been written to (used to decide whether migration is needed). */
     boolean hasAnyData(String collection);
 
+    // Strict reads and durable writes, for imports and for data that must not be guessed.
+    // The lenient methods above log a failed read and answer "empty" or null; these throw instead.
+
+    /**
+     * Every record in a collection, keyed by id. Empty only when the collection really holds
+     * nothing; a read that failed (a database error, a file that is not valid JSON) throws.
+     */
+    Map<String, JsonObject> readAll(String collection) throws StoreReadException;
+
+    /** A record, or {@code null} only if it really doesn't exist; a read that failed throws. */
+    JsonObject read(String collection, String id) throws StoreReadException;
+
+    /**
+     * Stores a record only if there is none with this id yet, as one step, so that of several
+     * servers sharing a database only one succeeds. Pending writes are applied first.
+     *
+     * @return true if this call stored it, false if a record was already there
+     * @throws java.io.IOException if storage could not be read or written; nothing is known then
+     */
+    boolean create(String collection, String id, JsonObject data) throws java.io.IOException;
+
+    /**
+     * Writes every change made so far to disk or the database and waits for it. Throws if one of
+     * them could not be written since the last call, so a caller can hold back anything that
+     * depends on those changes (such as an import's done-marker).
+     */
+    void flush() throws java.io.IOException;
+
     /** Releases any held resources (connections, file handles). Safe to call even if never opened. */
     void close();
 }

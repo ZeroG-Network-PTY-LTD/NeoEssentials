@@ -2,175 +2,143 @@ package com.zerog.neoessentials.vault.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.zerog.neoessentials.api.permissions.PermissionAPI;
+import com.zerog.neoessentials.config.ConfigManager;
+import com.zerog.neoessentials.money.Economy;
 import com.zerog.neoessentials.util.MessageUtil;
 import com.zerog.neoessentials.vault.api.VaultEconomy;
 import com.zerog.neoessentials.vault.api.VaultServiceRegistry;
+import com.zerog.neoessentials.vault.api.VaultServiceRegistry.Registration;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * /vault command — mirrors Vault's /vault-info and /vault-convert for NeoForge.
- *
- * <ul>
- *   <li>{@code /vault info}         — shows active providers</li>
- *   <li>{@code /vault convert <from> <to>} — converts balances between two registered economies</li>
- * </ul>
- *
- * Requires {@code neoessentials.vault.admin} permission or OP level 3.
+ * {@code /vault [info]} lists the registered providers. {@code /vault convert <from> <to>} moves
+ * the balances of online players from one registered economy to another: each player's whole
+ * balance is withdrawn from {@code from} and deposited in {@code to}. Needs OP level 3 or
+ * {@code neoessentials.vault.admin}.
  */
-public class VaultCommand {
+public final class VaultCommand {
+    private static final SuggestionProvider<CommandSourceStack> ECONOMIES = (ctx, b) -> SharedSuggestionProvider.suggest(
+        VaultServiceRegistry.getInstance().getEconomyProviders().stream().map(r -> key(r.provider)), b);
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(VaultCommand.class);
+
+    private VaultCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        if (!com.zerog.neoessentials.config.ConfigManager.isVaultModuleEnabled()) {
-            return;
-        }
-        if (!com.zerog.neoessentials.config.ConfigManager.getInstance().isCommandEnabled("vault")) {
-            return;
-        }
-
+        if (!ConfigManager.isVaultModuleEnabled() || !ConfigManager.getInstance().isCommandEnabled("vault")) return;
         dispatcher.register(Commands.literal("vault")
-            .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) ||
-                com.zerog.neoessentials.api.permissions.PermissionAPI.hasPermission(
-                    src.getEntity() != null ? src.getEntity().getUUID() : null,
-                    "neoessentials.vault.admin"))
-            .then(Commands.literal("info")
-                .executes(ctx -> executeInfo(ctx.getSource())))
+            .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || (src.getPlayer() != null
+                && PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.vault.admin")))
+            .executes(ctx -> info(ctx.getSource()))
+            .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
             .then(Commands.literal("convert")
-                .then(Commands.argument("from", StringArgumentType.word())
-                    .suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                        VaultServiceRegistry.getInstance().getEconomyProviders().stream()
-                            .map(r -> r.provider.getName().replace(" ", "")), b))
-                    .then(Commands.argument("to", StringArgumentType.word())
-                        .suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                            VaultServiceRegistry.getInstance().getEconomyProviders().stream()
-                                .map(r -> r.provider.getName().replace(" ", "")), b))
-                        .executes(ctx -> executeConvert(
-                            ctx.getSource(),
-                            StringArgumentType.getString(ctx, "from"),
-                            StringArgumentType.getString(ctx, "to"))))))
-            .executes(ctx -> executeInfo(ctx.getSource()))
-        );
+                .then(Commands.argument("from", StringArgumentType.word()).suggests(ECONOMIES)
+                    .then(Commands.argument("to", StringArgumentType.word()).suggests(ECONOMIES)
+                        .executes(ctx -> convert(ctx.getSource(), StringArgumentType.getString(ctx, "from"),
+                            StringArgumentType.getString(ctx, "to")))))));
     }
 
-    // ── /vault info ───────────────────────────────────────────────────────────
+    /** What moving one player's balance did. */
+    enum Moved {
+        MOVED,
+        /** Nothing to move, or a step before the withdrawal said no; nothing changed. */
+        SKIPPED,
+        /** The deposit was refused and the money went back where it was. */
+        PUT_BACK,
+        /** The deposit was refused and putting the money back was refused too: it is owed. */
+        LOST
+    }
 
-    private static int executeInfo(CommandSourceStack src) {
+    /**
+     * Adds a player's whole balance in {@code from} to {@code to}. Withdraws first, so a failed
+     * deposit can be put back and no money exists twice. If the put-back fails as well, the
+     * amount is logged and written to the admin notices, so it can be paid by hand.
+     */
+    static Moved move(VaultEconomy from, VaultEconomy to, UUID id, Consumer<String> notice) {
+        if (!from.hasAccount(id)) return Moved.SKIPPED;
+        double balance = from.getBalance(id);
+        if (!(balance > 0)) return Moved.SKIPPED;
+        if (!to.hasAccount(id) && !to.createPlayerAccount(id)) return Moved.SKIPPED;
+        if (!from.withdrawPlayer(id, balance).transactionSuccess()) return Moved.SKIPPED;
+        VaultEconomy.EconomyResponse deposit = to.depositPlayer(id, balance);
+        if (deposit.transactionSuccess()) return Moved.MOVED;
+        VaultEconomy.EconomyResponse back = from.depositPlayer(id, balance);
+        if (back.transactionSuccess()) return Moved.PUT_BACK;
+        String line = "/vault convert: " + balance + " of " + id + " was taken from " + from.getName() + ", " + to.getName()
+            + " refused it (" + deposit.errorMessage + ") and putting it back was refused too (" + back.errorMessage
+            + "). Pay " + balance + " to " + id + " by hand.";
+        LOGGER.error(line);
+        notice.accept(line);
+        return Moved.LOST;
+    }
+
+    private static String key(VaultEconomy economy) { return economy.getName().replace(" ", ""); }
+
+    private static <T> String list(List<Registration<T>> registrations, Function<T, String> name) {
+        String all = registrations.stream().map(r -> name.apply(r.provider) + " [" + r.registeredBy + "]").collect(Collectors.joining(", "));
+        return all.isEmpty() ? "none" : all;
+    }
+
+    private static int info(CommandSourceStack source) {
         VaultServiceRegistry reg = VaultServiceRegistry.getInstance();
-
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.header"), false);
-
-        // Economy
-        String econList = buildProviderList(reg.getEconomyProviders(),
-            r -> r.provider.getName() + " [" + r.registeredBy + "]");
-        Optional<VaultEconomy> eco = reg.getEconomy();
-        final String econName = eco.map(VaultEconomy::getName).orElse("§cnone");
-        final String econAll = econList.isEmpty() ? "none" : econList;
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.economy_line", econName, econAll), false);
-
-        // Permission
-        String permList = buildProviderList(reg.getPermissionProviders(),
-            r -> r.provider.getName() + " [" + r.registeredBy + "]");
-        final String permName = reg.getPermission().map(p -> p.getName()).orElse("§cnone");
-        final String permAll = permList.isEmpty() ? "none" : permList;
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.permission_line", permName, permAll), false);
-
-        // Chat
-        String chatList = buildProviderList(reg.getChatProviders(),
-            r -> r.provider.getName() + " [" + r.registeredBy + "]");
-        final String chatName = reg.getChat().map(c -> c.getName()).orElse("§cnone");
-        final String chatAll = chatList.isEmpty() ? "none" : chatList;
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.chat_line", chatName, chatAll), false);
-
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.header"), false);
+        String economy = reg.getEconomy().map(VaultEconomy::getName).orElse("§cnone");
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.economy_line", economy,
+            list(reg.getEconomyProviders(), VaultEconomy::getName)), false);
+        String permission = reg.getPermission().map(p -> p.getName()).orElse("§cnone");
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.permission_line", permission,
+            list(reg.getPermissionProviders(), p -> p.getName())), false);
+        String chat = reg.getChat().map(c -> c.getName()).orElse("§cnone");
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.chat_line", chat,
+            list(reg.getChatProviders(), c -> c.getName())), false);
         return 1;
     }
 
-    // ── /vault convert <from> <to> ────────────────────────────────────────────
-
-    private static int executeConvert(CommandSourceStack src, String fromName, String toName) {
-        var providers = VaultServiceRegistry.getInstance().getEconomyProviders();
-
+    private static int convert(CommandSourceStack source, String fromName, String toName) {
+        List<Registration<VaultEconomy>> providers = VaultServiceRegistry.getInstance().getEconomyProviders();
         if (providers.size() < 2) {
-            src.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_need_two"));
+            source.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_need_two"));
             return 0;
         }
-
-        VaultEconomy from = null, to = null;
-        StringBuilder nameList = new StringBuilder();
-        for (var reg : providers) {
-            String n = reg.provider.getName().replace(" ", "");
-            if (n.equalsIgnoreCase(fromName)) from = reg.provider;
-            if (n.equalsIgnoreCase(toName))   to   = reg.provider;
-            if (nameList.length() > 0) nameList.append(", ");
-            nameList.append(n);
-        }
-
-        if (from == null) {
-            final String fFromName = fromName, fNameList = nameList.toString();
-            src.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_economy_not_found", fFromName, fNameList));
+        String names = providers.stream().map(r -> key(r.provider)).collect(Collectors.joining(", "));
+        Optional<VaultEconomy> from = providers.stream().map(r -> r.provider).filter(p -> key(p).equalsIgnoreCase(fromName)).findFirst();
+        Optional<VaultEconomy> to = providers.stream().map(r -> r.provider).filter(p -> key(p).equalsIgnoreCase(toName)).findFirst();
+        if (from.isEmpty() || to.isEmpty()) {
+            source.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_economy_not_found", from.isEmpty() ? fromName : toName, names));
             return 0;
         }
-        if (to == null) {
-            final String fToName = toName, fNameList = nameList.toString();
-            src.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_economy_not_found", fToName, fNameList));
-            return 0;
-        }
-
-        final VaultEconomy fromFinal = from;
-        final VaultEconomy toFinal   = to;
-
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_progress",
-            fromFinal.getName(), toFinal.getName()), false);
-
-        // Run on server thread — no offline player scanning needed in NeoForge
-        // We iterate all known accounts from the economy
-        int[] count = {0};
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_progress", from.get().getName(), to.get().getName()), false);
+        int moved = 0, lost = 0;
         try {
-            net.minecraft.server.MinecraftServer server =
-                net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
-            if (server != null) {
-                for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
-                    java.util.UUID id = player.getUUID();
-                    if (!fromFinal.hasAccount(id)) continue;
-                    if (!toFinal.hasAccount(id))   toFinal.createPlayerAccount(id);
-                    double fromBalance = fromFinal.getBalance(id);
-                    double diff = fromBalance - toFinal.getBalance(id);
-                    if (diff > 0)       toFinal.depositPlayer(id, diff);
-                    else if (diff < 0)  toFinal.withdrawPlayer(id, -diff);
-                    // Debit the source economy for the amount that was just matched onto the
-                    // destination, so this is an actual transfer instead of a balance
-                    // duplication (the source account previously kept its full balance while
-                    // the destination was topped up to match it).
-                    if (fromBalance > 0) fromFinal.withdrawPlayer(id, fromBalance);
-                    count[0]++;
-                }
+            for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+                Moved result = move(from.get(), to.get(), player.getUUID(), Economy::adminNotice);
+                if (result == Moved.MOVED) moved++;
+                if (result == Moved.LOST) lost++;
             }
-        } catch (Exception e) {
-            final String errMsg = e.getMessage();
-            src.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_failed", errMsg));
+        } catch (RuntimeException e) {
+            source.sendFailure(MessageUtil.component("commands.neoessentials.vault.convert_failed", String.valueOf(e.getMessage())));
             return 0;
         }
-
-        final int converted = count[0];
-        src.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_complete", converted), false);
-        return 1;
-    }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    @FunctionalInterface
-    private interface ProviderLabel<T> { String label(T t); }
-
-    private static <T> String buildProviderList(
-            Collection<T> regs, ProviderLabel<T> labeler) {
-        StringBuilder sb = new StringBuilder();
-        for (T r : regs) {
-            if (sb.length() > 0) sb.append(", ");
-            sb.append(labeler.label(r));
+        int done = moved;
+        source.sendSuccess(() -> MessageUtil.component("commands.neoessentials.vault.convert_complete", done), false);
+        if (lost > 0) {
+            int owed = lost;
+            source.sendFailure(MessageUtil.error("commands.neoessentials.vault.convert_lost", owed));
         }
-        return sb.toString();
+        return 1;
     }
 }
-
