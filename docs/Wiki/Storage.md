@@ -53,7 +53,7 @@ This only affects local development via `runServer` — installing the built mod
 | System | Collections | Wiki page |
 |---|---|---|
 | Moderation | `player_bans`, `ip_bans`, `mutes`, `ip_mutes`, `kicks`, `warns`, `notes`, `reports`, `jails`, `jail_locations`, `freezes`, `vanishes` | [Moderation System](ModerationSystem) |
-| Economy | `bank_pay_toggles`, `bank_item_prices`, `bank_last_active`, `bank_names`, `bank_imports` | [Economy System](EconomySystem) |
+| Economy | `bank_pay_toggles`, `bank_pay_confirm`, `bank_item_prices`, `bank_last_active`, `bank_names`, `bank_imports` | [Economy System](EconomySystem) |
 | Kits | `kits`, `kit_cooldowns`, `kit_usages` | [Kit Management](KitManagement) |
 | Teleportation | `warps`, `player_warps`, `spawn`, `playerdata_homes`, `playerdata_back_locations` | [Teleportation System](TeleportationSystem) |
 | Chat | `afk_data`, `ignore_lists`, `chat_formats` | [Chat System](ChatSystem) |
