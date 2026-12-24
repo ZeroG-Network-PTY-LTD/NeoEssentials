@@ -89,7 +89,7 @@ final class ShopLinks {
     /** Whether the block entity at {@code pos} carries the link mark for that very spot. */
     static boolean marked(ServerLevel level, BlockPos pos, Place place) {
         BlockEntity be = level.getBlockEntity(pos);
-        return be != null && place.key().equals(be.getPersistentData().getString(MARK));
+        return be != null && place.key().equals(com.zerog.neoessentials.util.CompoundTagCompat.getString(be.getPersistentData(), MARK));
     }
 
     private static void mark(ServerLevel level, BlockPos pos, Place place, boolean on) {
