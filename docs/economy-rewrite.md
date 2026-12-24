@@ -569,6 +569,13 @@ the platform forced:
   `CopperGolemTransportGuard` makes a golem drop a target that became a shop's storage after it
   picked it. Copper chests still work as shop storage. With
   `shop.protectChestsFromAutomation` set to false, golems reach shops like any other chest.
+  Checked live on 2026-12-24: a golem carried all 32 dirt from a plain copper chest to a chest and
+  left the 128 cobblestone in a shop's copper chest next to it, and a hopper under that shop took
+  nothing.
+- A break that a handler cancels on the server sends the client only the block on 26.1, not its
+  block entity, so a refused shop sign could come back blank for that player. `SignEvents` sends
+  the refused block and the shop's sign and storage block back with their block entity data.
+  Checked live: a player sneak-breaking someone else's shop sign got the sign back with its text.
 - Breaking blocks: `BlockEvent.BreakEvent` is `BreakBlockEvent` on 26.1. Same meaning; it now
   also fires on the client, and the shop handlers only act on the server.
 - Smaller renames with no change in behaviour: `ResourceLocation` is `Identifier`, click types

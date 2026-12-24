@@ -61,6 +61,7 @@ migration history) is not carried over.
 - **2026-12-22** ([`faf45b3a2`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/faf45b3a2)): 34 unused translation keys are removed, and the shop key `no_chest` is replaced by `no_storage`.
 
 ### Fixed
+- **2026-12-24** ([`c1de79447`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/c1de79447)): On Minecraft 26.1, a shop sign that a player was not allowed to break could come back blank for that player until the chunk was loaded again. The sign is now sent back with its text.
 - **2026-12-24** ([`11f01cea2`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/11f01cea2)): A refused `/eco give`, `take` or `set` (above the maximum balance, not enough money to take, cancelled by another mod) could leave a new empty account behind. The account now opens only when the change goes through.
 - **2026-12-24** ([`7629ca969`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/7629ca969)): `/listkits` charged its command cost before checking the page number, so `/listkits 99` cost money and showed nothing. A page that does not exist, or an empty kit list, now costs nothing.
 - **2026-12-24** ([`8e7f22995`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/8e7f22995)): `/payconfirmtoggle` changed a setting that `/pay` never read. With it on, `/pay` now asks first, and the same `/pay` again within 30 seconds (or a click on the question) sends the money. It is off until a player turns it on, and it is kept over restarts.
