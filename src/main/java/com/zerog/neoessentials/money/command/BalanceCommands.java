@@ -65,7 +65,7 @@ final class BalanceCommands {
         if (economy == null) return 0;
         // Normally opened at join; this covers an economy that started after the player joined.
         economy.ensureAccount(player.getUUID(), player.getUUID().toString());
-        return show(source, economy, economy.balance(player.getUUID()), player.getGameProfile().getName());
+        return show(source, economy, economy.balance(player.getUUID()), player.getGameProfile().name());
     }
 
     private static int other(CommandSourceStack source, String typed) {

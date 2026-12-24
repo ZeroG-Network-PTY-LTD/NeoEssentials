@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
@@ -45,18 +45,18 @@ public final class PreviewMenu extends CrateScreen {
         for (int i = 0; i < 54; i++) display.forceSetItem(i, ItemStack.EMPTY);
         for (int i = 0; i < PAGE && page * PAGE + i < rewards.size(); i++) {
             Reward r = rewards.get(page * PAGE + i);
-            ItemStack icon = RewardIcons.icon(r, viewer.server.registryAccess());
+            ItemStack icon = RewardIcons.icon(r, viewer.level().getServer().registryAccess());
             if (icon.isEmpty()) continue;
             icon.set(DataComponents.LORE, new ItemLore(List.of(
                 Component.literal(String.format(Locale.ROOT, "%.2f%% chance", crate.chance(r))).withStyle(ChatFormatting.GRAY))));
             display.forceSetItem(i, icon);
         }
-        ItemStack filler = button(Items.LIGHT_GRAY_STAINED_GLASS_PANE, Component.literal(" "));
+        ItemStack filler = button(Items.STAINED_GLASS_PANE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY), Component.literal(" "));
         for (int slot = 45; slot < 54; slot++) display.forceSetItem(slot, filler);
-        display.forceSetItem(48, button(page > 0 ? Items.ARROW : Items.GRAY_DYE,
+        display.forceSetItem(48, button(page > 0 ? Items.ARROW : Items.DYE.pick(net.minecraft.world.item.DyeColor.GRAY),
             Component.translatable("spectatorMenu.previous_page").withStyle(page > 0 ? ChatFormatting.WHITE : ChatFormatting.DARK_GRAY)));
         display.forceSetItem(49, button(Items.BARRIER, Component.translatable("spectatorMenu.close").withStyle(ChatFormatting.RED)));
-        display.forceSetItem(50, button(page + 1 < pages() ? Items.ARROW : Items.GRAY_DYE,
+        display.forceSetItem(50, button(page + 1 < pages() ? Items.ARROW : Items.DYE.pick(net.minecraft.world.item.DyeColor.GRAY),
             Component.translatable("spectatorMenu.next_page").withStyle(page + 1 < pages() ? ChatFormatting.WHITE : ChatFormatting.DARK_GRAY)));
         broadcastChanges();
     }
@@ -67,8 +67,8 @@ public final class PreviewMenu extends CrateScreen {
         return CrateItems.ghost(stack);
     }
 
-    @Override public void clicked(int slot, int button, ClickType type, Player player) {
-        if (type == ClickType.THROW) return;
+    @Override public void clicked(int slot, int button, ContainerInput type, Player player) {
+        if (type == ContainerInput.THROW) return;
         switch (slot) {
             case 48 -> { if (page > 0) { page--; draw(); } }
             case 49 -> viewer.closeContainer();

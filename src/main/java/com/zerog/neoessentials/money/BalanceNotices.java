@@ -77,7 +77,7 @@ public final class BalanceNotices {
                 if (!line.getSiblings().isEmpty()) line.append(Component.literal("   "));
                 line.append(describe(economy, uuid, currency, p));
             });
-            if (!line.getSiblings().isEmpty()) player.displayClientMessage(line, true);
+            if (!line.getSiblings().isEmpty()) player.sendOverlayMessage(line);
         });
         PENDING.clear();
     }

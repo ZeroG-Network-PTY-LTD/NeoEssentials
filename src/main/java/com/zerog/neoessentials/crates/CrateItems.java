@@ -9,7 +9,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,7 +41,7 @@ public final class CrateItems {
     public static ItemStack stack(JsonObject json, HolderLookup.Provider registries) {
         if (json == null || !json.has("item")) return ItemStack.EMPTY;
         try {
-            Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(json.get("item").getAsString())).orElse(null);
+            Item item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(json.get("item").getAsString())).orElse(null);
             if (item == null) {
                 LOGGER.error("Crate item {} is not a known item", json.get("item"));
                 return ItemStack.EMPTY;
@@ -153,7 +153,7 @@ public final class CrateItems {
             player.getInventory().add(piece);
             if (!piece.isEmpty()) {
                 dropped += piece.getCount();
-                player.drop(piece, false);
+                player.drop(piece, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
         return dropped;

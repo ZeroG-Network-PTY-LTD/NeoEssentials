@@ -41,7 +41,7 @@ public final class VaultCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         if (!ConfigManager.isVaultModuleEnabled() || !ConfigManager.getInstance().isCommandEnabled("vault")) return;
         dispatcher.register(Commands.literal("vault")
-            .requires(src -> src.hasPermission(3) || (src.getPlayer() != null
+            .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || (src.getPlayer() != null
                 && PermissionAPI.hasPermission(src.getPlayer().getUUID(), "neoessentials.vault.admin")))
             .executes(ctx -> info(ctx.getSource()))
             .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))

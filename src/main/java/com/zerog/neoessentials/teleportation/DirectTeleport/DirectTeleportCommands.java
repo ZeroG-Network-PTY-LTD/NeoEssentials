@@ -170,7 +170,7 @@ public class DirectTeleportCommands {
                     .executes(ctx -> openRtpMenu(ctx.getSource(), ctx.getSource().getPlayerOrException()))
                     .then(Commands.argument("player", EntityArgument.player())
                         .requires(source -> source.getEntity() instanceof ServerPlayer p
-                            ? PermissionAPI.hasPermission(p.getUUID(), PERMISSION_TPR_MENU_OTHERS) : source.hasPermission(2))
+                            ? PermissionAPI.hasPermission(p.getUUID(), PERMISSION_TPR_MENU_OTHERS) : com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(source, 2))
                         .executes(ctx -> openRtpMenu(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.argument("locationName", StringArgumentType.word())
                     .executes(ctx -> randomTeleport(ctx, StringArgumentType.getString(ctx, "locationName"))))

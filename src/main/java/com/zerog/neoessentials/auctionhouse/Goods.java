@@ -6,7 +6,7 @@ import com.zerog.neoessentials.util.ItemComponentsJson;
 import com.zerog.neoessentials.util.SaveNow;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -42,9 +42,9 @@ final class Goods {
      * components as JSON text (all of them, as the old code saved {@code getComponents()}), or empty.
      */
     static OldListings.Converted fromOld(String itemKey, int count, String nbt, HolderLookup.Provider registries) {
-        ResourceLocation key = ResourceLocation.tryParse(itemKey);
+        Identifier key = Identifier.tryParse(itemKey);
         if (key == null || !BuiltInRegistries.ITEM.containsKey(key)) throw new IllegalArgumentException("unknown item " + itemKey);
-        ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(key), count);
+        ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(key), count);
         if (nbt != null && !nbt.isBlank()) {
             stack.applyComponents(ItemComponentsJson.read(JsonParser.parseString(nbt), registries));
         }
@@ -55,7 +55,7 @@ final class Goods {
     static boolean fits(Inventory inventory, ItemStack stack) {
         int room = 0;
         int max = Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize());
-        for (ItemStack s : inventory.items) {
+        for (ItemStack s : inventory.getNonEquipmentItems()) {
             if (s.isEmpty()) room += max;
             else if (ItemStack.isSameItemSameComponents(s, stack)) room += Math.max(0, max - s.getCount());
             if (room >= stack.getCount()) return true;
@@ -68,7 +68,7 @@ final class Goods {
         ItemStack copy = stack.copy();
         player.getInventory().add(copy);
         // Can't happen after fits() in the same tick; if it does, the item must not vanish.
-        if (!copy.isEmpty()) player.drop(copy, false);
+        if (!copy.isEmpty()) player.drop(copy, false, net.minecraft.util.Prediction.SERVER_ONLY);
         save(player);
     }
 

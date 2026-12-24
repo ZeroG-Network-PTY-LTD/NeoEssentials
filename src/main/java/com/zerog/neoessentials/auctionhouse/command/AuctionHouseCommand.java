@@ -35,7 +35,7 @@ public final class AuctionHouseCommand {
                 .requires(CommandSourceStack::isPlayer)
                 .executes(ctx -> menu(ctx.getSource(), AuctionMenu.View.BOX)))
             .then(Commands.literal("reload")
-                .requires(src -> src.hasPermission(2))
+                .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2))
                 .executes(ctx -> reload(ctx.getSource())))
             .then(Commands.literal("help")
                 .executes(ctx -> {

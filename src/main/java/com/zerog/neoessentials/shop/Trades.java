@@ -46,7 +46,7 @@ final class Trades {
 
     static void sign(ServerPlayer player, String key, boolean customerBuys) {
         Shops shops = Shops.get();
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (shops == null || server == null) return;
         Optional<SignShop> found = shops.sign(key);
         if (found.isEmpty()) return;
@@ -141,7 +141,7 @@ final class Trades {
 
         recordSale(shops, key, price);
         String shown = ShopMoney.format(price);
-        ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") " + (customerBuys ? "bought" : "sold")
+        ShopLifecycle.trade(player.getGameProfile().name() + " (" + player.getUUID() + ") " + (customerBuys ? "bought" : "sold")
             + " " + quantity + "x " + Items.id(target) + (shop.components() == null ? "" : " (with data)") + " for " + shown
             + (customerBuys ? " from " : " to ") + side(shop) + " at sign shop " + key + transaction(seq));
         if (customerBuys) {
@@ -229,7 +229,7 @@ final class Trades {
         SaveNow.player(player);
         recordNpcSale(shops, shopId, price);
         String shownPrice = ShopMoney.format(price);
-        ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") " + (customerBuys ? "bought" : "sold")
+        ShopLifecycle.trade(player.getGameProfile().name() + " (" + player.getUUID() + ") " + (customerBuys ? "bought" : "sold")
             + " " + amount + "x " + listing.itemId() + (listing.components() == null ? "" : " (with data)") + " for " + shownPrice
             + (customerBuys ? " from " : " to ") + "the server at " + key + " (" + shop.name() + ")" + transaction(seq));
         player.sendSystemMessage(MessageUtil.component(SHOP + (customerBuys ? "npc_bought" : "npc_sold"), amount, label, shownPrice));
@@ -268,7 +268,7 @@ final class Trades {
         }
         sold.accept(price);
         String shown = ShopMoney.format(price);
-        ShopLifecycle.trade(player.getGameProfile().getName() + " (" + player.getUUID() + ") bought '" + label + "' for " + shown
+        ShopLifecycle.trade(player.getGameProfile().name() + " (" + player.getUUID() + ") bought '" + label + "' for " + shown
             + " from the server at " + where + transaction(paid.seq()) + "; ran: " + String.join(" | ", commands));
         player.sendSystemMessage(MessageUtil.component(SHOP + "cmd_bought", label, shown));
         Shops shops = Shops.get();
@@ -284,7 +284,7 @@ final class Trades {
      * transaction) has nothing to pay back; one that can't be paid back is written down for an admin.
      */
     private static void refund(ServerPlayer player, ShopMoney.Paid paid, BigDecimal price, String label, String where) {
-        String who = player.getGameProfile().getName() + " (" + player.getUUID() + ")";
+        String who = player.getGameProfile().name() + " (" + player.getUUID() + ")";
         if (paid.seq() <= 0 && ShopMoney.bankPays()) {
             ShopLifecycle.trade(who + " got '" + label + "' for free at " + where + ", but none of its commands worked");
             tell(player, SHOP + "cmd_failed", label);
@@ -304,7 +304,7 @@ final class Trades {
             player.sendSystemMessage(MessageUtil.component(r.key(), r.arg()));
         } else if (outcome instanceof ShopMoney.Unconfirmed u) {
             player.sendSystemMessage(MessageUtil.component("commands.neoessentials.economy.unconfirmed", u.seq()));
-            String line = "UNCONFIRMED #" + u.seq() + " for " + player.getGameProfile().getName() + " (" + player.getUUID() + "): " + note
+            String line = "UNCONFIRMED #" + u.seq() + " for " + player.getGameProfile().name() + " (" + player.getUUID() + "): " + note
                 + ". No goods were moved. If #" + u.seq() + " turns out saved, undo it with /bank undo " + u.seq();
             ShopLifecycle.trade(line);
             ShopLifecycle.notice(line);

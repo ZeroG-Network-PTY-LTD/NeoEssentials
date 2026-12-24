@@ -4,7 +4,7 @@ import com.zerog.neoessentials.util.Place;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
@@ -27,16 +27,16 @@ final class ShopBlocks {
     private ShopBlocks() {}
 
     static Place place(ServerLevel level, BlockPos pos) {
-        return new Place(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+        return new Place(level.dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ());
     }
 
     static BlockPos pos(Place place) { return new BlockPos(place.x(), place.y(), place.z()); }
 
     static Optional<ServerLevel> level(MinecraftServer server, String dimension) {
-        ResourceLocation id = ResourceLocation.tryParse(dimension);
+        Identifier id = Identifier.tryParse(dimension);
         if (id == null) return Optional.empty();
         for (ServerLevel level : server.getAllLevels()) {
-            if (level.dimension().location().equals(id)) return Optional.of(level);
+            if (level.dimension().identifier().equals(id)) return Optional.of(level);
         }
         return Optional.empty();
     }
@@ -135,7 +135,8 @@ final class ShopBlocks {
 
     static String[] readSign(SignBlockEntity sign) {
         String[] lines = new String[4];
-        for (int i = 0; i < 4; i++) lines[i] = sign.getFrontText().getMessage(i, false).getString();
+        var messages = sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).getMessages(false);
+        for (int i = 0; i < 4; i++) lines[i] = messages.get(i).getString();
         return lines;
     }
 
@@ -149,10 +150,10 @@ final class ShopBlocks {
         if (!(be instanceof SignBlockEntity sign)) return;
         String[] lines = SignText.format(shop, shop.item() == null ? "" : Items.name(shop.item(), shop.components()));
         sign.updateText(text -> {
-            var changed = text;
-            for (int i = 0; i < 4; i++) changed = changed.setMessage(i, Component.literal(lines[i]));
-            return changed;
-        }, true);
+            var changed = text.asMutable();
+            for (int i = 0; i < 4; i++) changed = changed.setLine(i, Component.literal(lines[i]));
+            return changed.asImmutable();
+        }, net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
         sign.setChanged();
         BlockState state = level.get().getBlockState(pos);
         level.get().sendBlockUpdated(pos, state, state, 3);

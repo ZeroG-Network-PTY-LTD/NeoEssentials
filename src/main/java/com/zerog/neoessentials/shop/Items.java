@@ -136,14 +136,14 @@ final class Items {
         for (ItemStack original : stacks) {
             ItemStack stack = original.copy();
             player.getInventory().add(stack);
-            if (!stack.isEmpty()) player.drop(stack, false);
+            if (!stack.isEmpty()) player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
         player.inventoryMenu.broadcastChanges();
     }
 
     /** For a player, the main inventory and hotbar only: a trade never takes worn armor or the offhand item. */
     private static int slots(Container container) {
-        return container instanceof Inventory inv ? inv.items.size() : container.getContainerSize();
+        return container instanceof Inventory inv ? inv.getNonEquipmentItems().size() : container.getContainerSize();
     }
 
     private static void changed(Container container) {

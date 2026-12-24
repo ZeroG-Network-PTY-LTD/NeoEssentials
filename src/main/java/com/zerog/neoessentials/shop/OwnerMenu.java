@@ -16,7 +16,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -91,13 +91,13 @@ final class OwnerMenu extends AbstractContainerMenu {
     }
 
     @Override
-    public void clicked(int slot, int button, ClickType type, Player player) {
+    public void clicked(int slot, int button, ContainerInput type, Player player) {
         if (slot < 0 || slot >= SLOTS) {
             // The player's own inventory works as usual, but nothing is shift-clicked into the window.
-            if (type != ClickType.QUICK_MOVE) super.clicked(slot, button, type, player);
+            if (type != ContainerInput.QUICK_MOVE) super.clicked(slot, button, type, player);
             return;
         }
-        if (!(player instanceof ServerPlayer sp) || type != ClickType.PICKUP) {
+        if (!(player instanceof ServerPlayer sp) || type != ContainerInput.PICKUP) {
             sendAllDataToRemote();
             return;
         }
@@ -135,7 +135,7 @@ final class OwnerMenu extends AbstractContainerMenu {
             default -> {
                 int n = slot - FIRST_NEIGHBOUR;
                 if (n >= 0 && n < shownNeighbours.size() && shop.chest() != null) {
-                    ShopBlocks.level(sp.getServer(), shop.chest().dimension())
+                    ShopBlocks.level(sp.level().getServer(), shop.chest().dimension())
                         .ifPresent(level -> ShopLinks.toggle(sp, level, shownNeighbours.get(n).pos()));
                 }
             }
@@ -160,8 +160,8 @@ final class OwnerMenu extends AbstractContainerMenu {
      * click would leave the client and server disagreeing about the new window's slots.
      */
     private static void later(ServerPlayer player, Runnable work) {
-        MinecraftServer server = player.getServer();
-        if (server != null) server.tell(new TickTask(server.getTickCount(), work));
+        MinecraftServer server = player.level().getServer();
+        if (server != null) server.schedule(new TickTask(server.getTickCount(), work));
     }
 
     @Override
@@ -173,7 +173,7 @@ final class OwnerMenu extends AbstractContainerMenu {
     public boolean stillValid(Player player) {
         Optional<SignShop> shop = shop();
         if (shop.isEmpty()) return false;
-        if (!shop.get().sign().dimension().equals(player.level().dimension().location().toString())) return false;
+        if (!shop.get().sign().dimension().equals(player.level().dimension().identifier().toString())) return false;
         BlockPos sign = ShopBlocks.pos(shop.get().sign());
         return player.distanceToSqr(sign.getX() + 0.5, sign.getY() + 0.5, sign.getZ() + 0.5) <= REACH * REACH
             || player.distanceToSqr(openedAt) <= REACH * REACH;
@@ -224,7 +224,7 @@ final class OwnerMenu extends AbstractContainerMenu {
 
         shownNeighbours = List.of();
         if (!shop.admin() && shop.chest() != null) {
-            Optional<ServerLevel> level = ShopBlocks.level(player.getServer(), shop.chest().dimension());
+            Optional<ServerLevel> level = ShopBlocks.level(player.level().getServer(), shop.chest().dimension());
             if (level.isPresent()) {
                 List<ShopLinks.Candidate> all = ShopLinks.candidates(level.get(), shop);
                 shownNeighbours = all.subList(0, Math.min(all.size(), SLOTS - FIRST_NEIGHBOUR));
@@ -257,7 +257,7 @@ final class OwnerMenu extends AbstractContainerMenu {
         lore.add(line("menu_sum_sales", shop.sales().count()));
         if (!shop.admin()) {
             ItemStack target = Items.stack(shop);
-            Optional<ShopStorage> storage = ShopBlocks.chest(player.getServer(), shop.chest());
+            Optional<ShopStorage> storage = ShopBlocks.chest(player.level().getServer(), shop.chest());
             if (storage.isEmpty()) {
                 lore.add(line("menu_sum_no_storage"));
             } else if (!target.isEmpty()) {

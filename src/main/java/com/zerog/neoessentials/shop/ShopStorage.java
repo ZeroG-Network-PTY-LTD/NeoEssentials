@@ -3,7 +3,7 @@ package com.zerog.neoessentials.shop;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
@@ -21,8 +21,10 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +34,11 @@ import java.util.Optional;
  * or any other mod's block that holds items. Items are reached through NeoForge's item handler, the
  * way pipes reach them, or through the vanilla container for blocks that have no handler. The
  * shop's own code gets past the {@link ShopChestGuard}; automation does not.
+ *
+ * <p>26.x: NeoForge's item handler is the transfer API ({@link ResourceHandler} of
+ * {@link ItemResource}, changes inside a {@link Transaction}). Each slot move here is one root
+ * transaction, committed unless it only simulates, so the moves work as they did with the old
+ * {@code IItemHandler}.
  *
  * <p>Server thread only. Open one for each trade: a block can change between ticks.
  */
@@ -49,17 +56,41 @@ final class ShopStorage {
      * network blocks, which hand out the items of a whole row of storage that the shop can't
      * protect. Server owners add others in a data pack.
      */
-    static final TagKey<Block> DENY = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("neoessentials", "shop_storage_deny"));
+    static final TagKey<Block> DENY = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("neoessentials", "shop_storage_deny"));
 
     private final StorageMoves.Slots<ItemStack> slots;
     private final BlockEntity blockEntity;
 
-    private ShopStorage(IItemHandler handler, BlockEntity blockEntity) {
+    private ShopStorage(ResourceHandler<ItemResource> handler, BlockEntity blockEntity) {
         this.slots = new StorageMoves.Slots<>() {
-            @Override public int size() { return handler.getSlots(); }
-            @Override public ItemStack get(int slot) { return handler.getStackInSlot(slot); }
-            @Override public ItemStack extract(int slot, int amount, boolean simulate) { return handler.extractItem(slot, amount, simulate); }
-            @Override public ItemStack insert(int slot, ItemStack stack, boolean simulate) { return handler.insertItem(slot, stack, simulate); }
+            @Override public int size() { return handler.size(); }
+
+            @Override
+            public ItemStack get(int slot) {
+                ItemResource resource = handler.getResource(slot);
+                return resource.isEmpty() ? ItemStack.EMPTY : resource.toStack(handler.getAmountAsInt(slot));
+            }
+
+            @Override
+            public ItemStack extract(int slot, int amount, boolean simulate) {
+                ItemResource resource = handler.getResource(slot);
+                if (amount <= 0 || resource.isEmpty()) return ItemStack.EMPTY;
+                try (Transaction tx = Transaction.openRoot()) {
+                    int taken = handler.extract(slot, resource, amount, tx);
+                    if (!simulate) tx.commit();
+                    return taken <= 0 ? ItemStack.EMPTY : resource.toStack(taken);
+                }
+            }
+
+            @Override
+            public ItemStack insert(int slot, ItemStack stack, boolean simulate) {
+                if (stack.isEmpty()) return ItemStack.EMPTY;
+                try (Transaction tx = Transaction.openRoot()) {
+                    int put = handler.insert(slot, ItemResource.of(stack), stack.getCount(), tx);
+                    if (!simulate) tx.commit();
+                    return put >= stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - put);
+                }
+            }
         };
         this.blockEntity = blockEntity;
     }
@@ -69,8 +100,8 @@ final class ShopStorage {
         BlockState state = level.getBlockState(pos);
         BlockEntity be = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
         if (be == null || cannotStock(state, be)) return Optional.empty();
-        IItemHandler handler = handler(level, pos, state, be);
-        return handler == null || handler.getSlots() == 0 ? Optional.empty() : Optional.of(new ShopStorage(handler, be));
+        ResourceHandler<ItemResource> handler = handler(level, pos, state, be);
+        return handler == null || handler.size() == 0 ? Optional.empty() : Optional.of(new ShopStorage(handler, be));
     }
 
     /** What the block at {@code pos} is, as the storage of a new shop. The chunk must be loaded. */
@@ -78,9 +109,9 @@ final class ShopStorage {
         BlockState state = level.getBlockState(pos);
         BlockEntity be = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
         if (be == null) return StorageRules.Kind.NONE;
-        IItemHandler handler = handler(level, pos, state, be);
+        ResourceHandler<ItemResource> handler = handler(level, pos, state, be);
         if (handler == null) return StorageRules.Kind.NONE;
-        if (cannotStock(state, be) || handler.getSlots() == 0) return StorageRules.Kind.UNSUPPORTED;
+        if (cannotStock(state, be) || handler.size() == 0) return StorageRules.Kind.UNSUPPORTED;
         return be instanceof ChestBlockEntity && state.getBlock() instanceof ChestBlock ? StorageRules.Kind.CHEST : StorageRules.Kind.STORAGE;
     }
 
@@ -102,12 +133,12 @@ final class ShopStorage {
      * without one that is a vanilla container (a mod's block that only implements {@link Container})
      * is wrapped; a vanilla chest is the whole double chest.
      */
-    private static IItemHandler handler(ServerLevel level, BlockPos pos, BlockState state, BlockEntity be) {
-        IItemHandler handler = ShopChestGuard.asShop(() -> {
-            IItemHandler found = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
+    private static ResourceHandler<ItemResource> handler(ServerLevel level, BlockPos pos, BlockState state, BlockEntity be) {
+        ResourceHandler<ItemResource> handler = ShopChestGuard.asShop(() -> {
+            ResourceHandler<ItemResource> found = level.getCapability(Capabilities.Item.BLOCK, pos, state, be, null);
             for (Direction side : Direction.values()) {
                 if (found != null) break;
-                found = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side);
+                found = level.getCapability(Capabilities.Item.BLOCK, pos, state, be, side);
             }
             return found;
         });
@@ -118,7 +149,7 @@ final class ShopStorage {
             Container whole = ChestBlock.getContainer(chest, state, level, pos, true);
             if (whole != null) container = whole;
         }
-        return new InvWrapper(container);
+        return VanillaContainerWrapper.of(container);
     }
 
     int count(ItemStack target) {

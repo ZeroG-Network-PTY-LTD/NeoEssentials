@@ -89,7 +89,7 @@ final class ShopLinks {
     /** Whether the block entity at {@code pos} carries the link mark for that very spot. */
     static boolean marked(ServerLevel level, BlockPos pos, Place place) {
         BlockEntity be = level.getBlockEntity(pos);
-        return be != null && place.key().equals(be.getPersistentData().getString(MARK));
+        return be != null && place.key().equals(com.zerog.neoessentials.util.CompoundTagCompat.getString(be.getPersistentData(), MARK));
     }
 
     private static void mark(ServerLevel level, BlockPos pos, Place place, boolean on) {
@@ -245,7 +245,7 @@ final class ShopLinks {
         List<SignShop> linkedHere = around.stream().filter(s -> s.neighbourAt(place).map(SignShop.Neighbour::linked).orElse(false)).toList();
         if (!linkedHere.isEmpty()) {
             boolean mayUnlink = linkedHere.stream().allMatch(s -> s.ownedBy(me)) || PermissionAPI.hasPermission(me, SignEvents.ADMIN_REMOVE)
-                || player.hasPermissions(3);
+                || com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(player, 3);
             if (!mayUnlink) {
                 tell(player, SHOP + "link_not_owner");
                 return false;
@@ -294,7 +294,7 @@ final class ShopLinks {
     }
 
     static String who(ServerPlayer player) {
-        return player.getGameProfile().getName() + " (" + player.getUUID() + ")";
+        return player.getGameProfile().name() + " (" + player.getUUID() + ")";
     }
 
     private static void tell(ServerPlayer player, String key, Object... args) {

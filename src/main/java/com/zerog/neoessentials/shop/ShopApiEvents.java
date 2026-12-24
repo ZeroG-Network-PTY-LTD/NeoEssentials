@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -62,7 +62,7 @@ final class ShopApiEvents {
     }
 
     private static GlobalPos at(String dimension, int x, int y, int z) {
-        ResourceLocation id = ResourceLocation.tryParse(dimension);
+        Identifier id = Identifier.tryParse(dimension);
         return id == null ? null : GlobalPos.of(ResourceKey.create(Registries.DIMENSION, id), new BlockPos(x, y, z));
     }
 }

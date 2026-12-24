@@ -349,13 +349,13 @@ public final class AuctionHouse {
         try {
             item = Goods.encode(held, server.registryAccess());
         } catch (RuntimeException e) {
-            LOGGER.warn("Could not save the item {} of {} for the auction house", held, seller.getGameProfile().getName(), e);
+            LOGGER.warn("Could not save the item {} of {} for the auction house", held, seller.getGameProfile().name(), e);
             seller.sendSystemMessage(MessageUtil.error("commands.neoessentials.ah.sell.unsellable"));
             return;
         }
         Instant now = market.now();
         String itemId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
-        AuctionLotView proposed = new AuctionLotView(0, seller.getUUID(), seller.getGameProfile().getName(), held, itemId, held.getCount(),
+        AuctionLotView proposed = new AuctionLotView(0, seller.getUUID(), seller.getGameProfile().name(), held, itemId, held.getCount(),
             currency.toAmount(price.getAsLong()), currency.id(), now, now.plusSeconds(s.auctionSecondsDuration()));
         if (!AuctionApiEvents.allowed(seller, new AuctionEvent.Listing(proposed, seller))) return;
         long fee = s.listingFee(price.getAsLong(), currency);
@@ -372,11 +372,11 @@ public final class AuctionHouse {
         }
         Lot lot;
         try {
-            lot = market.list(Lot.listing(seller.getUUID(), seller.getGameProfile().getName(), item,
+            lot = market.list(Lot.listing(seller.getUUID(), seller.getGameProfile().name(), item,
                 itemId, held.getCount(), name, currency.id(), price.getAsLong(), now, now.plusSeconds(s.auctionSecondsDuration())));
         } catch (IOException e) {
-            LOGGER.error("Could not save a new auction listing of {}", seller.getGameProfile().getName(), e);
-            log.write("problem", "A listing of " + held.getCount() + "x " + name + " by " + AuctionLog.who(seller.getGameProfile().getName(), seller.getUUID())
+            LOGGER.error("Could not save a new auction listing of {}", seller.getGameProfile().name(), e);
+            log.write("problem", "A listing of " + held.getCount() + "x " + name + " by " + AuctionLog.who(seller.getGameProfile().name(), seller.getUUID())
                 + " could not be saved (" + e.getMessage() + "), the item stayed with the player"
                 + (e instanceof LotStore.InDoubt ? ". The database did not answer: if the listing shows up anyway, cancel it by hand" : ""), seller.getUUID());
             if (feePaid != null) refundFee(economy, seller, feePaid, fee, name);
@@ -399,7 +399,7 @@ public final class AuctionHouse {
         PaymentResult back = economy.refund(feePaid.transaction(), "auction.list_refund", "server", "Listing of " + name + " could not be saved");
         if (!back.ok()) {
             Economy.adminNotice("Auction listing fee of " + economy.format(fee) + " (transaction #" + feePaid.transaction().seq() + ") owed to "
-                + seller.getGameProfile().getName() + " (" + seller.getUUID() + "): the listing could not be saved and the refund was refused: " + back);
+                + seller.getGameProfile().name() + " (" + seller.getUUID() + "): the listing could not be saved and the refund was refused: " + back);
         }
     }
 
@@ -424,11 +424,11 @@ public final class AuctionHouse {
         }
         if (!AuctionApiEvents.allowed(buyer, new AuctionEvent.Buying(AuctionApiEvents.view(seen, stack), buyer))) return;
         // A seller who has no account yet (such as an imported lot) gets one as part of the payment, not before it.
-        Trades.Purchase p = Trades.buy(market, id, buyer.getUUID(), buyer.getGameProfile().getName(), currency, settings,
+        Trades.Purchase p = Trades.buy(market, id, buyer.getUUID(), buyer.getGameProfile().name(), currency, settings,
             economy.lastTransaction(), payment -> economy.pay(payment, true), lot -> Goods.fits(buyer.getInventory(), stack));
         Lot lot = p.lot() != null ? p.lot() : seen;
         String what = AuctionLog.describe(lot, currency);
-        String buyerText = AuctionLog.who(buyer.getGameProfile().getName(), buyer.getUUID());
+        String buyerText = AuctionLog.who(buyer.getGameProfile().name(), buyer.getUUID());
         String sellerText = AuctionLog.who(lot.sellerName(), lot.seller());
         long seq = p.payment() instanceof PaymentResult.Completed c ? c.transaction().seq() : 0;
         String tx = seq > 0 ? ", transaction #" + seq : "";
@@ -484,14 +484,14 @@ public final class AuctionHouse {
     }
 
     private void reportSold(Lot lot, ItemStack stack, ServerPlayer buyer, long tax, long seq, ItemState state) {
-        AuctionApiEvents.sold(lot, stack, buyer.getUUID(), buyer.getGameProfile().getName(), tax, seq, state);
+        AuctionApiEvents.sold(lot, stack, buyer.getUUID(), buyer.getGameProfile().name(), tax, seq, state);
     }
 
     private void tellSeller(Lot lot, ServerPlayer buyer, Currency currency, long tax) {
         ServerPlayer seller = server.getPlayerList().getPlayer(lot.seller());
         if (seller != null) {
             seller.sendSystemMessage(MessageUtil.success("commands.neoessentials.ah.sold_notice", lot.count() + "x " + lot.itemName(),
-                buyer.getGameProfile().getName(), currency.format(lot.price() - tax)));
+                buyer.getGameProfile().name(), currency.format(lot.price() - tax)));
         }
     }
 
@@ -544,7 +544,7 @@ public final class AuctionHouse {
         Goods.give(player, stack);
         stacks.remove(id);
         log.write("collected", AuctionLog.describe(done.after(), currency()) + " (" + seen.why() + ") by "
-            + AuctionLog.who(player.getGameProfile().getName(), player.getUUID()), player.getUUID(), seen.seller());
+            + AuctionLog.who(player.getGameProfile().name(), player.getUUID()), player.getUUID(), seen.seller());
         player.sendSystemMessage(MessageUtil.component("commands.neoessentials.ah.gui.item_collected"));
     }
 
@@ -552,7 +552,7 @@ public final class AuctionHouse {
         if (change instanceof Market.Change.Failed f) {
             LOGGER.error("Could not save the {} of auction lot {}", what, lot == null ? "?" : lot.id(), f.error());
             log.write("problem", "Could not save the " + what + " of " + (lot == null ? "a lot" : AuctionLog.describe(lot, currency())) + " for "
-                + AuctionLog.who(player.getGameProfile().getName(), player.getUUID()) + ": " + f.error().getMessage()
+                + AuctionLog.who(player.getGameProfile().name(), player.getUUID()) + ": " + f.error().getMessage()
                 + (f.maybe() ? ". The database did not answer; nothing was handed over. If the lot is gone after a restart, give the item back by hand" : ""),
                 player.getUUID());
         }

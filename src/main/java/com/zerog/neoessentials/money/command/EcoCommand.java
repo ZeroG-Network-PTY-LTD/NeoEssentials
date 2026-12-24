@@ -39,9 +39,9 @@ final class EcoCommand {
                         .executes(ctx -> change(ctx.getSource(), Action.RESET, StringArgumentType.getString(ctx, "player"), 0))))
                 .then(Commands.literal("history")
                     .executes(ctx -> history(ctx.getSource(), ctx.getSource().getPlayerOrException().getUUID(),
-                        ctx.getSource().getPlayerOrException().getGameProfile().getName()))
+                        ctx.getSource().getPlayerOrException().getGameProfile().name()))
                     .then(Commands.argument("player", StringArgumentType.word())
-                        .requires(src -> src.hasPermission(2))
+                        .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2))
                         .suggests(Talk.ONLINE_PLAYERS)
                         .executes(ctx -> {
                             var target = Talk.target(ctx.getSource(), StringArgumentType.getString(ctx, "player"),

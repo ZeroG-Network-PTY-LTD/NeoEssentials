@@ -3,11 +3,15 @@ package com.zerog.neoessentials.shop;
 import com.zerog.neoessentials.api.permissions.PermissionAPI;
 import com.zerog.neoessentials.util.EntityTypeCompat;
 import com.zerog.neoessentials.util.MessageUtil;
+import com.zerog.neoessentials.util.CompoundTagCompat;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -38,14 +42,14 @@ public final class NpcEntities {
 
     /** Makes the shop's entity at its spawn point and adds it to the level. Returns the entity's id. */
     static UUID spawn(ServerLevel level, NpcShop shop) {
-        EntityType<?> type = type(shop.entityType()).orElse(EntityType.ARMOR_STAND);
+        EntityType<?> type = type(shop.entityType()).orElse(EntityTypes.ARMOR_STAND);
         Entity entity = EntityTypeCompat.create(type, level);
         if (entity == null) {
             LOGGER.warn("Entity type '{}' could not be made for NPC shop {}; using an armor stand", shop.entityType(), shop.id());
-            entity = new ArmorStand(EntityType.ARMOR_STAND, level);
+            entity = new ArmorStand(EntityTypes.ARMOR_STAND, level);
         }
         if (entity instanceof LivingEntity living) {
-            living.setInvulnerable(true);
+            living.setPermanentlyInvulnerable(true);
             living.setSilent(true);
             living.setCustomName(MessageUtil.component("commands.neoessentials.npcshop.entity_display_name", shop.name()));
             living.setCustomNameVisible(true);
@@ -57,7 +61,7 @@ public final class NpcEntities {
             mob.goalSelector.removeAllGoals(g -> true);
             mob.targetSelector.removeAllGoals(g -> true);
         }
-        entity.getPersistentData().putUUID(SHOP_ID_TAG, shop.id());
+        CompoundTagCompat.putUUID(entity.getPersistentData(), SHOP_ID_TAG, shop.id());
         entity.setPos(shop.spawn().x(), shop.spawn().y(), shop.spawn().z());
         level.addFreshEntity(entity);
         return entity.getUUID();
@@ -65,42 +69,29 @@ public final class NpcEntities {
 
     /** A registered entity type, or empty for an unknown id. Blank means the default armor stand. */
     static Optional<EntityType<?>> type(String id) {
-        if (id == null || id.isBlank()) return Optional.of(EntityType.ARMOR_STAND);
-        try {
-            return EntityType.byString(id);
-        } catch (RuntimeException e) {
-            return Optional.empty();
-        }
+        if (id == null || id.isBlank()) return Optional.of(EntityTypes.ARMOR_STAND);
+        Identifier key = Identifier.tryParse(id);
+        if (key == null) return Optional.empty();
+        return BuiltInRegistries.ENTITY_TYPE.getOptional(key).map(t -> (EntityType<?>) t);
     }
 
     static Optional<UUID> shopId(Entity entity) {
         var data = entity.getPersistentData();
-        return data.hasUUID(SHOP_ID_TAG) ? Optional.of(data.getUUID(SHOP_ID_TAG)) : Optional.empty();
+        return CompoundTagCompat.hasUUID(data, SHOP_ID_TAG) ? Optional.ofNullable(CompoundTagCompat.getUUID(data, SHOP_ID_TAG)) : Optional.empty();
     }
 
     /**
-     * A right-click on a shop entity opens its menu. The client sends a click "at" the entity
-     * first, for every entity; for an armor stand it sends nothing else (the stand takes the click
-     * to swap equipment), so the menu opens here. Cancelling it also keeps players from taking or
-     * putting items on a shop's armor stand.
-     */
-    @SubscribeEvent
-    public static void onInteractAt(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (shopId(event.getTarget()).isEmpty()) return;
-        event.setCanceled(true);
-        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
-        if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player) open(player, event.getTarget());
-    }
-
-    /**
-     * For a mob the client sends a plain click as well, after the one above. The menu is already
-     * open, so this only stops the mob's own reaction (a villager's trades).
+     * A right-click on a shop entity opens its menu. On 26.x the client sends one interaction per
+     * click for every entity, armor stands included (1.21.1 had a separate click "at" the entity),
+     * so this one event opens the menu. Cancelling it also keeps players from taking or putting
+     * items on a shop's armor stand, and stops a mob's own reaction (a villager's trades).
      */
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (shopId(event.getTarget()).isEmpty()) return;
         event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player) open(player, event.getTarget());
     }
 
     private static void open(ServerPlayer player, Entity target) {

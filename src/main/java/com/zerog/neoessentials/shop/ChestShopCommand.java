@@ -80,7 +80,7 @@ public final class ChestShopCommand {
                 .executes(ctx -> importCsv(ctx.getSource(), false))
                 .then(Commands.literal("create").executes(ctx -> importCsv(ctx.getSource(), true))))
             .then(Commands.literal("reload")
-                .requires(src -> src.hasPermission(3) || has(src, "neoessentials.shop.admin.reload"))
+                .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || has(src, "neoessentials.shop.admin.reload"))
                 .executes(ctx -> reload(ctx.getSource())))
             .then(Commands.literal("pricing").executes(ctx -> pricing(ctx.getSource())))
             .then(Commands.literal("hologram")
@@ -128,9 +128,9 @@ public final class ChestShopCommand {
             ServerPlayer self = src.getPlayer();
             if (self == null) return fail(src, CS + "error", "players only");
             owner = self.getUUID();
-            shownName = self.getGameProfile().getName();
+            shownName = self.getGameProfile().name();
         } else {
-            if (!src.hasPermission(3) && !has(src, "neoessentials.shop.list.others")) return fail(src, CS + "no_permission_list_others");
+            if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) && !has(src, "neoessentials.shop.list.others")) return fail(src, CS + "no_permission_list_others");
             ServerPlayer target = src.getServer().getPlayerList().getPlayerByName(name);
             if (target == null) return fail(src, CS + "player_not_found", name);
             owner = target.getUUID();
@@ -160,7 +160,7 @@ public final class ChestShopCommand {
         if (shop.commandShop()) {
             say(src, CS + "info_command", shop.commands().label(), shop.commands().commands().size());
             // The commands may reveal ranks or permissions: only for those who manage the sign.
-            if (src.hasPermission(3) || manages(player, shop)) listCommands(src, shop);
+            if (com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || manages(player, shop)) listCommands(src, shop);
         } else {
             say(src, CS + "info_item", shop.quantity(), shop.item() == null ? "?" : shop.item().replace("minecraft:", ""));
         }
@@ -239,13 +239,13 @@ public final class ChestShopCommand {
             shop = lookedAtBlock(player).flatMap(pos -> ShopBlocks.shopsAtChest(shops, LevelCompat.of(player), pos).stream().findFirst());
         }
         if (shop.isEmpty()) return fail(src, CS + "remove_look_required");
-        if (!player.hasPermissions(3) && !PermissionAPI.hasPermission(player.getUUID(), SignEvents.ADMIN_REMOVE)
+        if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(player, 3) && !PermissionAPI.hasPermission(player.getUUID(), SignEvents.ADMIN_REMOVE)
             && !shop.get().ownedBy(player.getUUID())) {
             return fail(src, CS + "remove_no_permission");
         }
         SignShop removed = shop.get();
         if (shops.sign(removed.key()).isEmpty()) return fail(src, CS + "remove_failed");
-        SignEvents.remove(removed, "/chestshop remove by " + player.getGameProfile().getName() + " (" + player.getUUID() + ")");
+        SignEvents.remove(removed, "/chestshop remove by " + player.getGameProfile().name() + " (" + player.getUUID() + ")");
         src.sendSuccess(() -> MessageUtil.component(CS + "remove_success", removed.ownerName(), removed.sign().x(), removed.sign().y(),
             removed.sign().z()), true);
         return 1;
@@ -254,7 +254,7 @@ public final class ChestShopCommand {
     private static int removeAt(CommandSourceStack src, BlockPos pos) {
         Shops shops = running(src);
         if (shops == null) return 0;
-        if (!src.hasPermission(3) && !has(src, SignEvents.ADMIN_REMOVE)) return fail(src, CS + "no_permission");
+        if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) && !has(src, SignEvents.ADMIN_REMOVE)) return fail(src, CS + "no_permission");
         Place place = ShopBlocks.place(src.getLevel(), pos);
         Optional<SignShop> shop = shops.sign(place);
         if (shop.isEmpty()) return fail(src, CS + "remove_not_found_at", pos.getX(), pos.getY(), pos.getZ());
@@ -268,7 +268,7 @@ public final class ChestShopCommand {
         Shops shops = running(src);
         if (shops == null) return 0;
         if (player == null) return fail(src, CS + "error", "players only");
-        boolean admin = src.hasPermission(3) || has(src, "neoessentials.shop.admin.setprice");
+        boolean admin = com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) || has(src, "neoessentials.shop.admin.setprice");
         if (!admin && !has(src, "neoessentials.shop.setprice")) return fail(src, CS + "no_permission");
         Optional<SignShop> found = lookedAt(src);
         if (found.isEmpty()) return fail(src, CS + "no_shop_at_sign");
@@ -285,7 +285,7 @@ public final class ChestShopCommand {
         shops.put(changed);
         ShopBlocks.writeSign(src.getServer(), changed);
         ShopHolograms.refresh(changed);
-        ShopLifecycle.change(player.getGameProfile().getName() + " (" + player.getUUID() + ") set the " + type + " price to "
+        ShopLifecycle.change(player.getGameProfile().name() + " (" + player.getUUID() + ") set the " + type + " price to "
             + price.toPlainString() + ": " + SignEvents.describe(changed));
         say(src, CS + "setprice_success", type, Economy.symbol(), price.toPlainString());
         return 1;
@@ -300,7 +300,7 @@ public final class ChestShopCommand {
         if (found.isEmpty()) return fail(src, CS + "look_at_sign");
         SignShop shop = found.get();
         if (!shop.commandShop()) return fail(src, CS + "cmd_not_command_shop");
-        if (!src.hasPermission(3) && !manages(player, shop)) return fail(src, CS + "no_permission");
+        if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) && !manages(player, shop)) return fail(src, CS + "no_permission");
         SignShop.CommandSale sale = shop.commands();
         if (action.equals("list")) {
             listCommands(src, shop);
@@ -322,7 +322,7 @@ public final class ChestShopCommand {
         }
         SignShop changed = shop.withCommands(new SignShop.CommandSale(commands, asPlayer, permission, sale.label()));
         shops.put(changed);
-        ShopLifecycle.change(player.getGameProfile().getName() + " (" + player.getUUID() + ") changed the commands (" + action
+        ShopLifecycle.change(player.getGameProfile().name() + " (" + player.getUUID() + ") changed the commands (" + action
             + (value == null ? "" : " " + value) + ") of " + SignEvents.describe(changed) + "; now: " + String.join(" | ", commands));
         say(src, CS + "cmd_edit_success", action, commands.size());
         return 1;
@@ -339,7 +339,7 @@ public final class ChestShopCommand {
     private static int export(CommandSourceStack src) {
         Shops shops = running(src);
         if (shops == null) return 0;
-        if (!src.hasPermission(3) && !has(src, "neoessentials.shop.admin.csv.export")) return fail(src, CS + "no_permission");
+        if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) && !has(src, "neoessentials.shop.admin.csv.export")) return fail(src, CS + "no_permission");
         // Every sign shop is written, command shops and shops still waiting for an item too.
         java.util.Collection<SignShop> all = shops.signs();
         String csv = ShopCsv.export(all);
@@ -362,7 +362,7 @@ public final class ChestShopCommand {
     private static int importCsv(CommandSourceStack src, boolean create) {
         Shops shops = running(src);
         if (shops == null) return 0;
-        if (!src.hasPermission(3) && !has(src, "neoessentials.shop.admin.csv.import")) return fail(src, CS + "no_permission");
+        if (!com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 3) && !has(src, "neoessentials.shop.admin.csv.import")) return fail(src, CS + "no_permission");
         Path file = ShopLifecycle.csvPath();
         String shown = ShopCsv.shown(file, Path.of(""));
         MinecraftServer server = src.getServer();

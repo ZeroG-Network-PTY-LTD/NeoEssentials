@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public final class OpeningMenu extends CrateScreen {
         this.crate = crate;
         this.pending = pending;
         this.crates = crates;
-        this.won = RewardIcons.icon(Reward.fromJson(pending.reward(), pending.rewardId()), viewer.server.registryAccess());
+        this.won = RewardIcons.icon(Reward.fromJson(pending.reward(), pending.rewardId()), viewer.level().getServer().registryAccess());
         if (crate.animation() == CrateDefinition.Animation.ROULETTE) {
             for (int i = 0; i < REEL_LENGTH; i++) reel.add(i == TARGET ? won : randomIcon());
         }
@@ -110,10 +110,10 @@ public final class OpeningMenu extends CrateScreen {
     private ItemStack randomIcon() {
         List<Reward> rewards = crate.rewards();
         if (rewards.isEmpty()) return won;
-        return RewardIcons.icon(rewards.get(ThreadLocalRandom.current().nextInt(rewards.size())), viewer.server.registryAccess());
+        return RewardIcons.icon(rewards.get(ThreadLocalRandom.current().nextInt(rewards.size())), viewer.level().getServer().registryAccess());
     }
 
-    @Override public void clicked(int slot, int button, ClickType type, Player player) {
+    @Override public void clicked(int slot, int button, ContainerInput type, Player player) {
         // Only to watch.
     }
 

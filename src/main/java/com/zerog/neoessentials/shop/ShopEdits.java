@@ -28,7 +28,7 @@ final class ShopEdits {
 
     static OwnerMenuRules.Who who(ServerPlayer player, SignShop shop) {
         java.util.UUID id = player.getUUID();
-        return new OwnerMenuRules.Who(shop.ownedBy(id), shop.admin(), shop.commandShop(), player.hasPermissions(3),
+        return new OwnerMenuRules.Who(shop.ownedBy(id), shop.admin(), shop.commandShop(), com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(player, 3),
             PermissionAPI.hasPermission(id, SignEvents.CREATE_ADMIN), PermissionAPI.hasPermission(id, SignEvents.ADMIN_REMOVE),
             PermissionAPI.hasPermission(id, ADMIN_SETPRICE), PermissionAPI.hasPermission(id, SETPRICE));
     }
@@ -127,9 +127,9 @@ final class ShopEdits {
         Optional<SignShop> found = current(player, key, OwnerMenuRules.Action.OPEN_STORAGE);
         if (found.isEmpty()) return;
         SignShop shop = found.get();
-        Optional<ServerLevel> level = ShopBlocks.level(player.getServer(), shop.chest().dimension());
+        Optional<ServerLevel> level = ShopBlocks.level(player.level().getServer(), shop.chest().dimension());
         BlockPos pos = ShopBlocks.pos(shop.chest());
-        if (level.isEmpty() || level.get() != player.serverLevel() || !level.get().isLoaded(pos)) {
+        if (level.isEmpty() || level.get() != player.level() || !level.get().isLoaded(pos)) {
             tell(player, SHOP + "menu_storage_away");
             return;
         }
@@ -138,7 +138,7 @@ final class ShopEdits {
             tell(player, SHOP + "storage_not_yours");
             return;
         }
-        Direction face = Direction.getNearest(sign.getX() - pos.getX(), sign.getY() - pos.getY(), sign.getZ() - pos.getZ());
+        Direction face = Direction.getApproximateNearest(sign.getX() - pos.getX(), sign.getY() - pos.getY(), sign.getZ() - pos.getZ());
         BlockState state = level.get().getBlockState(pos);
         player.closeContainer();
         state.useWithoutItem(level.get(), player, new BlockHitResult(Vec3.atCenterOf(pos).relative(face, 0.5), face, pos, false));
