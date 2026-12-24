@@ -90,13 +90,14 @@ final class FirstImport {
 
     /**
      * A message that starts a sentence, made to go on after "because": "The storage collection" becomes
-     * "the storage collection". A first word in capitals, such as "MySQL", stays as it is.
+     * "the storage collection", and "A file is missing" becomes "a file is missing". A first word with
+     * more capitals, such as "MySQL", stays as it is, and so does "I".
      */
     static String midSentence(String message) {
         if (message == null || message.isEmpty()) return "of an unknown error";
         int space = message.indexOf(' ');
         String firstWord = space < 0 ? message : message.substring(0, space);
-        boolean plainWord = firstWord.length() > 1 && Character.isUpperCase(firstWord.charAt(0))
+        boolean plainWord = Character.isUpperCase(firstWord.charAt(0)) && !firstWord.equals("I")
             && firstWord.substring(1).chars().noneMatch(Character::isUpperCase);
         return plainWord ? Character.toLowerCase(message.charAt(0)) + message.substring(1) : message;
     }

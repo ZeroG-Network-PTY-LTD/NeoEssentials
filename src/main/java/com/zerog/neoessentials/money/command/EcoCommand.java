@@ -58,18 +58,17 @@ final class EcoCommand {
                         .executes(ctx -> change(ctx, Action.RESET, 0))))
                 .then(Commands.literal("history")
                     .executes(ctx -> history(ctx.getSource(), ctx.getSource().getPlayerOrException().getUUID(),
-                        ctx.getSource().getPlayerOrException().getGameProfile().name()))
+                        ctx.getSource().getPlayerOrException().getGameProfile().name(), false))
                     .then(Commands.argument(PLAYER, EntityArgument.players())
                         .requires(src -> com.zerog.neoessentials.util.PermissionLevelCompat.hasPermission(src, 2))
                         .executes(ctx -> {
                             if (Talk.economy(ctx.getSource()) == null) return 0;
                             List<Talk.Target> targets = targets(ctx, "commands.neoessentials.eco.player_not_found");
-                            for (Talk.Target t : targets) {
-                                if (targets.size() > 1) {
-                                    ctx.getSource().sendSuccess(() -> MessageUtil.info("commands.neoessentials.eco.history_for", t.name()), false);
-                                }
-                                history(ctx.getSource(), t.uuid(), t.name());
-                            }
+                            // With several players, each history carries its own name. For a player
+                            // source the history is read off the server thread and arrives later, so
+                            // the name is sent with it, not before it.
+                            boolean named = targets.size() > 1;
+                            for (Talk.Target t : targets) history(ctx.getSource(), t.uuid(), t.name(), named);
                             return targets.size();
                         }))));
         }
@@ -256,11 +255,17 @@ final class EcoCommand {
         return new Tally(players.size(), done, failed, total);
     }
 
-    /** The newest bank transactions, then the old economy's free-text history. Read off the server thread. */
-    static int history(CommandSourceStack source, UUID player, String name) {
+    /**
+     * The newest bank transactions, then the old economy's free-text history. Read off the server thread.
+     *
+     * @param named whether to start with the player's name, for a history that is one of several;
+     *              sent together with the history, so it stays above the right one
+     */
+    static int history(CommandSourceStack source, UUID player, String name, boolean named) {
         Economy economy = Talk.economy(source);
         if (economy == null) return 0;
         Talk.read(source, economy, () -> economy.historyLines(player, HISTORY_LINES), lines -> {
+            if (named) source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.eco.history_for", name), false);
             var old = economy.oldHistory(player);
             if (lines.isEmpty() && old.isEmpty()) {
                 source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.history.empty"), false);
