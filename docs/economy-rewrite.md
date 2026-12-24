@@ -621,8 +621,8 @@ It behaves the same as on 1.21.x. Where Minecraft or NeoForge changed, the code 
 
 - The pull request from `feat/economy-rewrite-1.21.x` into `1.21.x` is a draft until the hand checks
   pass.
-- It is built for 1.21.x only. The ports to 26.1.x, 26.2.x and 26.3.x follow as separate pull
-  requests once 1.21.x is merged and settled, one branch at a time, with the same task list.
+- This branch is the 26.2.x port. As decided in B8, 26.1.x, 26.2.x and 26.3.x are ported in
+  parallel, one pull request per branch, each on top of the 1.21.x code.
 - The changelog entries are in the pull request. The 26.x ports add theirs to the CurseForge and
   Modrinth files of each branch.
 - The open items in Part B of [economy-rewrite-task-list.md](economy-rewrite-task-list.md),
