@@ -15,9 +15,11 @@ import com.zerog.neoessentials.money.api.ApiEvents;
 import com.zerog.neoessentials.util.MessageUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 
+import java.time.Clock;
 import java.util.OptionalLong;
 
 /**
@@ -26,6 +28,9 @@ import java.util.OptionalLong;
  */
 @SuppressWarnings("deprecation") // EconomyTransactionEvent still fires for old listeners
 final class PayCommands {
+    /** For players who turned on {@code /payconfirmtoggle}. */
+    private static final PayConfirmations CONFIRMATIONS = new PayConfirmations(Clock.systemUTC());
+
     private PayCommands() {}
 
     static void registerPay(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -92,6 +97,14 @@ final class PayCommands {
         long net = units - fee;
         if (net <= 0) {
             source.sendFailure(MessageUtil.error("commands.neoessentials.economy.bad_amount", economy.currency().decimals()));
+            return 0;
+        }
+        // A player who turned on /payconfirmtoggle repeats the same /pay to confirm it.
+        if (!CONFIRMATIONS.mayPay(economy.payToggles().confirms(sender.getUUID()), sender.getUUID(), recipient.uuid(), units)) {
+            String again = "/pay " + recipient.name() + " " + economy.amount(units).toPlainString();
+            String asked = Talk.money(economy, units);
+            source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.pay.confirm", asked, recipient.name(), again,
+                PayConfirmations.WINDOW.toSeconds()).copy().withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand(again))), false);
             return 0;
         }
 

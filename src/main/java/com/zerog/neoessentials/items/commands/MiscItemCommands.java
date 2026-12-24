@@ -43,8 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class MiscItemCommands {
     private static final Logger LOGGER = LoggerFactory.getLogger(MiscItemCommands.class);
 
-    // Per-player toggles — survive server restart only via NeoEssentialsManager persistence
-    private static final Set<UUID> payConfirmDisabled = ConcurrentHashMap.newKeySet();
+    // Per-player toggle, kept in memory only. /payconfirmtoggle's setting is the economy's (PayToggles), saved.
     private static final Set<UUID> ciConfirmDisabled  = ConcurrentHashMap.newKeySet();
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -397,6 +396,7 @@ public class MiscItemCommands {
 
     // ── /payconfirmtoggle ────────────────────────────────────────────────────
     // Essentials: Commandpayconfirmtoggle — toggle whether /pay asks for confirmation.
+    // The setting is saved with the economy's pay toggles, and /pay reads it (#140).
     private static void registerPayConfirmToggle(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("payconfirmtoggle")
             .requires(src -> {
@@ -412,23 +412,18 @@ public class MiscItemCommands {
         var player = src.getPlayer();
         if (player == null) { src.sendFailure(MessageUtil.error("commands.neoessentials.general.player_only")); return 0; }
 
-        UUID uuid = player.getUUID();
-        boolean nowDisabled;
-        if (payConfirmDisabled.contains(uuid)) {
-            payConfirmDisabled.remove(uuid);
-            nowDisabled = false;
-        } else {
-            payConfirmDisabled.add(uuid);
-            nowDisabled = true;
+        var economy = com.zerog.neoessentials.money.Economy.get();
+        if (economy == null) {
+            src.sendFailure(MessageUtil.error("commands.neoessentials.eco.disabled"));
+            src.sendFailure(MessageUtil.error("commands.neoessentials.economy.off_reason", com.zerog.neoessentials.money.Economy.offReason()));
+            return 0;
         }
-        String state = nowDisabled ? "§cdisabled" : "§aenabled";
+        UUID uuid = player.getUUID();
+        boolean confirm = !economy.payToggles().confirms(uuid);
+        economy.payToggles().setConfirms(uuid, confirm);
+        String state = confirm ? "§aenabled" : "§cdisabled";
         src.sendSuccess(() -> MessageUtil.success("commands.neoessentials.payconfirmtoggle.toggled", state), false);
         return 1;
-    }
-
-    /** Returns true if pay confirmation prompts are disabled for this player. */
-    public static boolean isPayConfirmDisabled(UUID uuid) {
-        return payConfirmDisabled.contains(uuid);
     }
 
     // ── /ciconfirmtoggle ─────────────────────────────────────────────────────

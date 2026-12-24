@@ -9,12 +9,19 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Who accepts payments from other players ({@code /paytoggle}). Stored as {@code bank_pay_toggles}. */
+/**
+ * Who accepts payments from other players ({@code /paytoggle}), stored as {@code bank_pay_toggles},
+ * and who wants {@code /pay} to ask before it pays ({@code /payconfirmtoggle}), stored as
+ * {@code bank_pay_confirm}. Confirmation is off until a player turns it on, so {@code /pay} pays at
+ * once as it always did.
+ */
 public final class PayToggles {
     private static final Logger LOGGER = LoggerFactory.getLogger(PayToggles.class);
     static final String COLLECTION = "bank_pay_toggles";
+    static final String CONFIRM_COLLECTION = "bank_pay_confirm";
 
     private final Map<UUID, Boolean> accepts = new ConcurrentHashMap<>();
+    private final Map<UUID, Boolean> confirms = new ConcurrentHashMap<>();
     private final Saves saves;
     private volatile boolean byDefault;
 
@@ -29,6 +36,13 @@ public final class PayToggles {
                 LOGGER.error("Unreadable pay toggle {}: {}. That player gets the default.", id, record);
             }
         });
+        saves.store().readAll(CONFIRM_COLLECTION).forEach((id, record) -> {
+            try {
+                confirms.put(UUID.fromString(id), record.get("confirm").getAsBoolean());
+            } catch (RuntimeException e) {
+                LOGGER.error("Unreadable pay confirmation setting {}: {}. That player gets no confirmation.", id, record);
+            }
+        });
     }
 
     public boolean accepts(UUID player) { return accepts.getOrDefault(player, byDefault); }
@@ -41,6 +55,16 @@ public final class PayToggles {
     }
 
     void defaultTo(boolean accept) { byDefault = accept; }
+
+    /** Whether {@code /pay} asks this player to confirm before it pays. Off until they turn it on. */
+    public boolean confirms(UUID player) { return confirms.getOrDefault(player, false); }
+
+    public void setConfirms(UUID player, boolean confirm) {
+        confirms.put(player, confirm);
+        JsonObject record = new JsonObject();
+        record.addProperty("confirm", confirm);
+        saves.put(CONFIRM_COLLECTION, player.toString(), record);
+    }
 
     /** Brings in old toggles, keeping any that already exist here. */
     int importOld(Map<UUID, Boolean> old) {
