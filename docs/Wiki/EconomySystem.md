@@ -151,7 +151,7 @@ and the setting is kept over restarts. The command has its own toggle in the `co
 | `/eco take` | `/eco take <player> <amount>` | same | Take money (to the server account). |
 | `/eco set` | `/eco set <player> <amount>` | same | Set a balance. |
 | `/eco reset` | `/eco reset <player>` | same | Set a balance back to the starting balance. |
-| `/eco history` | `/eco history [player]` | same; `[player]` also needs OP 2 | The newest 20 bank transactions, then the history kept from the old economy. A selector shows each matched player's history. |
+| `/eco history` | `/eco history [player]` | same; `[player]` also needs OP 2 | The newest 20 bank transactions, then the history kept from the old economy. A selector shows each matched player's history, with the player's name above it. |
 | `/economy` | alias | same | Alias of `/eco`. |
 | `/bank tx` | `/bank tx <number>` | `neoessentials.economy.bank.lookup` or OP 2 | Show one transaction with every balance change. |
 | `/bank statement` | `/bank statement <player> [count]` | same | A player's newest transactions (10 by default, up to 100). `server` and `tax` name the server's own accounts; `"system:<name>"` in quotes any other. |
