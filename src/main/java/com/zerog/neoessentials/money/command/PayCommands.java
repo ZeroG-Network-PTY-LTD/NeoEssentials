@@ -104,7 +104,7 @@ final class PayCommands {
             String again = "/pay " + recipient.name() + " " + economy.amount(units).toPlainString();
             String asked = Talk.money(economy, units);
             source.sendSuccess(() -> MessageUtil.info("commands.neoessentials.pay.confirm", asked, recipient.name(), again,
-                PayConfirmations.WINDOW.toSeconds()).copy().withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, again))), false);
+                PayConfirmations.WINDOW.toSeconds()).copy().withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand(again))), false);
             return 0;
         }
 
