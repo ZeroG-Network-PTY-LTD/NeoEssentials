@@ -216,7 +216,7 @@ public class Kit {
                         if (!com.zerog.neoessentials.util.ItemComponentsJson.isServerBound()) {
                             // KitManager.initialize() runs this eager first pass during
                             // RegisterCommandsEvent, well before ServerStartedEvent sets the
-                            // server reference ItemComponentsJson needs — deserializing
+                            // server reference ItemComponentsJson needs, so deserializing
                             // components is guaranteed to fail right now, not because the data
                             // is bad. KitManager.reloadKitItemsAfterServerStart() re-runs this
                             // whole load correctly once the server IS bound, so this item isn't

@@ -12,12 +12,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Closes the second way a hopper reaches a shop's storage block. A hopper first asks for the
- * block's item handler, which {@link ShopChestGuard} locks. When that handler has no room, NeoForge
- * lets the hopper go on to vanilla's own code, which puts items straight into a vanilla container
- * (a chest, a barrel, or a mod's block that is a vanilla container). This makes that vanilla code
- * find no container at a protected shop's storage, so a hopper can't feed it either. Droppers and
- * other mods that use vanilla's look-up are kept out the same way.
+ * Hides the vanilla container of a shop's storage block from hoppers. A vanilla hopper on 26.x
+ * tries the vanilla container first and the item handler only when the block has no container.
+ * This makes that vanilla look-up find no container at a protected shop's storage, so the hopper
+ * goes on to the item handler and gets {@link ShopChestGuard}'s stock-only view (or, for a linked
+ * hopper, the real one). Hopper minecarts, droppers and other mods that use vanilla's look-up are
+ * sent the same way.
  */
 @Mixin(HopperBlockEntity.class)
 public abstract class HopperContainerGuard {

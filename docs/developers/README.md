@@ -3,7 +3,7 @@
 This guide is for developers of other NeoForge mods. It shows how your mod can use the
 NeoEssentials economy without touching its internals.
 
-Economy API version: **1.0.0**. Minecraft 1.21.1, NeoForge 21.1, Java 21.
+Economy API version: **1.0.0**. Minecraft 26.3, NeoForge 26.3, Java 25.
 
 | Page | What it covers |
 | --- | --- |
@@ -48,13 +48,19 @@ themselves come with the NeoEssentials mod jar at run time, so you compile again
 only.
 
 The jar is not on a public Maven repository yet. Build it from the NeoEssentials repository
-(branch `experimental/economy-rewrite`) into your local Maven repository:
+into your local Maven repository, from the branch for your Minecraft version (`26.3.x` for
+Minecraft 26.3, `1.21.x` for Minecraft 1.21.1):
 
 ```
 ./gradlew publishApiPublicationToMavenLocal
 ```
 
 This also publishes the sources and Javadoc jars.
+
+Every branch publishes the API with the same name and version, `neoessentials-api:1.0.0`, but
+each one is compiled against its own Minecraft version. The last one you published is the one in
+your local Maven repository. If you build mods for more than one Minecraft version, publish again
+from the right branch before you switch.
 
 ### Gradle
 

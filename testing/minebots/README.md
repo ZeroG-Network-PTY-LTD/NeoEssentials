@@ -3,6 +3,11 @@
 Bots that play Minecraft on the test server like real players, then trade with each other using
 NeoEssentials money. They use Mineflayer (offline accounts, Minecraft 1.21.1).
 
+**On this branch (Minecraft 26.3) these tools do not work yet.** The Mineflayer bots here and the
+Python clients in `testing/bots/` (`bot.py`, `client.py`) only speak Minecraft 1.21.1, so they can't
+join a 26.3 server. Test 26.3 with a real client, or a client written for 26.3. The
+`testing/start-*.bat` scripts also open a console window of their own.
+
 ## Start
 
 1. Start the test server: `testing/start-server.bat` (game port 25667).

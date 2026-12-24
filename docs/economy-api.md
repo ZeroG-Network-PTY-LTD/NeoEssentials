@@ -28,6 +28,9 @@ dependencies {
 `compileOnly`: the classes come with the NeoEssentials mod jar at run time. Sources and Javadoc jars
 are published next to it.
 
+The jar built on this branch is for Minecraft 26.3. The 1.21.x branch publishes a jar with the same
+name and version, built for Minecraft 1.21.1, so build from the branch for your Minecraft version.
+
 In `neoforge.mods.toml`, make NeoEssentials optional:
 
 ```toml

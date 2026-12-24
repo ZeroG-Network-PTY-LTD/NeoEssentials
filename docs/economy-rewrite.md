@@ -337,8 +337,9 @@ take a fresh copy.
   does with the items is up to the owner: a linked hopper passes them on to whatever is under it,
   so keep the chain inside your own build; the link message says so. Linking a pipe of a network
   (AE2 or Refined Storage storage buses, Mekanism or Pipez networks) opens the shop to everything
-  on that network, including anyone else who joins it. A vanilla hopper that finds no room through the item
-  handler would try the vanilla container next; that path has no side and stays closed.
+  on that network, including anyone else who joins it. A vanilla hopper on 26.3 tries the vanilla
+  container first; the container of shop storage is hidden from it, so it goes on to the item
+  handler and gets the stock-only view, or the real one from a linked side.
 - The owner window: the owner's right-click on their own shop sign (not sneaking) opens a chest
   window instead of printing the shop's details. It shows the item with quantity, prices, owner,
   sales, stock and free room, and has buttons for: info in chat (the old details), opening the
@@ -579,7 +580,10 @@ The behaviour is meant to be the same. Where the platform made the code differen
 
 - Shop storage and the hopper guard use NeoForge's transfer API (`ResourceHandler<ItemResource>`,
   `Capabilities.Item.BLOCK`, transactions) instead of `IItemHandler`. Each slot move is one root
-  transaction, committed unless it only simulates.
+  transaction, committed unless it only simulates. The transfer API hands out all that is asked in
+  one go, with no cap at a stack, so the shop asks for one ordinary stack at a time, as the old item
+  handler gave. Otherwise a drawer slot of 2000 could hand a buyer one stack of 1000, and if that
+  stack were dropped on the ground it could not be saved (26.3 saves at most 99 in a stack).
 - A 26.3 hopper tries the vanilla container first and the item handler only after that (1.21.1 asked
   the item handler first). `HopperContainerGuard` hides a shop's vanilla container, so the hopper
   goes on to the item handler and gets the stock-only view, or the real one from a linked side.

@@ -37,6 +37,8 @@ run
 runs
 run-data
 run-26.1-port
+# Server logs a test run leaves in the project root
+/logs/
 
 repo
 
