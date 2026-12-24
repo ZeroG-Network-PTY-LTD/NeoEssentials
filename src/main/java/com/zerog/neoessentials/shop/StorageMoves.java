@@ -98,24 +98,29 @@ final class StorageMoves {
      * Takes {@code amount} matching items and returns the stacks as they came out, so worn or named
      * items move on unchanged. Takes nothing at all if a dry run finds fewer than {@code amount}.
      * If the storage then gives less than its dry run promised, what it gave is returned, and the
-     * caller must put it back. If a slot gives more than asked, the extra is put back; what will
-     * not go back is returned too, after the amount asked for, and {@link #split} cuts it off.
+     * caller must put it back. Each slot is asked for at most one ordinary stack at a time, so no
+     * returned stack is bigger than the item stacks to. If a slot gives more than asked, the extra
+     * is put back; what will not go back is returned too, after the amount asked for, and
+     * {@link #split} cuts it off.
      */
     static <S> List<S> take(Slots<S> slots, Stacks<S> stacks, Predicate<S> matches, int amount) {
         List<S> taken = new ArrayList<>();
         if (amount <= 0 || count(slots, stacks, matches) < amount) return taken;
         int left = amount;
         for (int i = 0; i < slots.size() && left > 0; i++) {
-            // A slot may hold more than one stack's worth (storage upgrades), and hand out one stack at a time.
+            // A slot may hold more than one stack's worth (storage upgrades). Ask for one ordinary
+            // stack at a time: some storage hands out all that is asked in one stack, and a stack
+            // bigger than the item's own size can't be saved once it is dropped on the ground.
             while (left > 0) {
                 S slot = slots.get(i);
                 if (stacks.empty(slot) || !matches.test(slot)) break;
-                S took = slots.extract(i, Math.min(left, stacks.count(slot)), false);
+                int ask = Math.min(Math.min(left, stacks.count(slot)), Math.max(1, stacks.maxStackSize(slot)));
+                S took = slots.extract(i, ask, false);
                 if (stacks.empty(took)) break;
                 List<S> stuck = List.of();
-                if (stacks.count(took) > left) {
-                    stuck = put(slots, stacks, List.of(stacks.withCount(took, stacks.count(took) - left)));
-                    took = stacks.withCount(took, left);
+                if (stacks.count(took) > ask) {
+                    stuck = put(slots, stacks, List.of(stacks.withCount(took, stacks.count(took) - ask)));
+                    took = stacks.withCount(took, ask);
                 }
                 taken.add(took);
                 taken.addAll(stuck);

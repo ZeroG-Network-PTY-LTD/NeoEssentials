@@ -43,6 +43,8 @@ class StorageMovesTest {
         int overgive;
         /** Refuses any stack bigger than an ordinary stack, like a mod that never expects one. */
         boolean refusesOversized;
+        /** Hands out all that is asked in one stack, with no cap at a stack, like NeoForge's transfer API on 26.x. */
+        boolean givesAllAsked;
         int changes;
 
         FakeSlots(int size, int limit) {
@@ -67,7 +69,8 @@ class StorageMovesTest {
         @Override public Stack extract(int slot, int amount, boolean simulate) {
             Stack in = slots[slot];
             if (noTake[slot] || in.empty() || amount <= 0) return Stack.EMPTY;
-            int n = Math.min(Math.min(amount, in.count()), MAX_STACK);
+            int n = Math.min(amount, in.count());
+            if (!givesAllAsked) n = Math.min(n, MAX_STACK);
             if (!simulate) {
                 n = Math.min(in.count(), Math.max(0, n - shortchange + overgive));
                 if (n == 0) return Stack.EMPTY;
@@ -174,6 +177,23 @@ class StorageMovesTest {
         assertEquals(150, StorageMoves.total(STACKS, taken));
         assertEquals(List.of(64, 64, 22), taken.stream().map(Stack::count).toList(), "one stack per call");
         assertEquals(362, slots.total("diamond"));
+    }
+
+    @Test void aSlotThatGivesAllAskedStillHandsOutOrdinaryStacks() {
+        FakeSlots slots = new FakeSlots(1, 4096).with(0, "diamond", 2000);
+        slots.givesAllAsked = true;
+        List<Stack> taken = StorageMoves.take(slots, STACKS, is("diamond"), 1000);
+        assertEquals(1000, StorageMoves.total(STACKS, taken));
+        assertTrue(taken.stream().allMatch(s -> s.count() <= MAX_STACK), "no stack bigger than 64: " + taken);
+        assertEquals(1000, slots.total("diamond"), "the owner keeps the rest");
+    }
+
+    @Test void aSlotThatGivesAllAskedUsesTheItemsOwnStackSize() {
+        FakeSlots slots = new FakeSlots(1, 4096).with(0, "pearl", 100);
+        slots.givesAllAsked = true;
+        List<Stack> taken = StorageMoves.take(slots, STACKS, is("pearl"), 40);
+        assertEquals(List.of(16, 16, 8), taken.stream().map(Stack::count).toList(), "pearls stack to 16");
+        assertEquals(60, slots.total("pearl"));
     }
 
     @Test void takesNothingWhenADryRunFindsTooFew() {

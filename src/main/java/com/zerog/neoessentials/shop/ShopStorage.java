@@ -37,8 +37,8 @@ import java.util.Optional;
  *
  * <p>26.x: NeoForge's item handler is the transfer API ({@link ResourceHandler} of
  * {@link ItemResource}, changes inside a {@link Transaction}). Each slot move here is one root
- * transaction, committed unless it only simulates, so the moves work as they did with the old
- * {@code IItemHandler}.
+ * transaction, committed unless it only simulates, and takes at most one ordinary stack, so the
+ * moves work as they did with 1.21.1's item handler.
  *
  * <p>Server thread only. Open one for each trade: a block can change between ticks.
  */
@@ -75,8 +75,11 @@ final class ShopStorage {
             public ItemStack extract(int slot, int amount, boolean simulate) {
                 ItemResource resource = handler.getResource(slot);
                 if (amount <= 0 || resource.isEmpty()) return ItemStack.EMPTY;
+                // The transfer API hands out all that is asked, with no cap at a stack. One stack at
+                // a time, as the old item handler did: a bigger stack can't be saved once dropped.
+                int ask = Math.min(amount, Math.max(1, resource.getMaxStackSize()));
                 try (Transaction tx = Transaction.openRoot()) {
-                    int taken = handler.extract(slot, resource, amount, tx);
+                    int taken = handler.extract(slot, resource, ask, tx);
                     if (!simulate) tx.commit();
                     return taken <= 0 ? ItemStack.EMPTY : resource.toStack(taken);
                 }
