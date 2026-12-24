@@ -572,6 +572,29 @@ in `neoessentials/languages` keeps its old wording for those until the owner upd
 - The dashboard's economy and shop changes from the built-in page and the external Laravel app. The
   request handling is unit tested.
 
+## The 26.2.x port
+
+Branch `feat/economy-rewrite-26.2.x` carries the same code to Minecraft 26.2 and NeoForge 26.2.0.63.
+It behaves the same as on 1.21.x. Where Minecraft or NeoForge changed, the code was adapted:
+
+- Item storage: NeoForge 26.2 hands out an item `ResourceHandler<ItemResource>` (its transfer API)
+  where 1.21.1 has `IItemHandler`. `ShopStorage` reads and moves items through NeoForge's own
+  `IItemHandler.of` view of it, so the moves are unchanged. `ShopChestGuard`'s stock-only view is a
+  `ResourceHandler<ItemResource>`: the shop's own item goes in, nothing comes out, nothing else goes in.
+- Hoppers and droppers on 26.2 try the vanilla container of a block first and the item capability
+  second (1.21.1: the other way round). `HopperContainerGuard` hides a protected shop's vanilla
+  container, so they ask the capability and get the stock-only view, or the real one from a linked
+  block's side. Tested live: a hopper under a shop chest took nothing, a hopper above put in only the
+  shop's item.
+- NPC shops: Minecraft 26.2 sends one click per entity and NeoForge fires one `EntityInteract`
+  event for it (there is no `EntityInteractSpecific`). The menu opens from that event.
+- Breaking blocks is NeoForge's `BreakBlockEvent` (1.21.1: `BlockEvent.BreakEvent`).
+- Smaller renames, the same as elsewhere on 26.2.x: `Identifier`, `ContainerInput`, the permission
+  level check through `PermissionLevelCompat`, the name cache through `services().nameToIdCache()`,
+  `TagValueInput` to load a block entity back, `sendOverlayMessage` for the balance line, colored
+  items through `Items.CONCRETE.pick(...)` and the like, `Direction.getApproximateNearest`.
+- The example add-on in `examples/neoessentials-example-addon` targets Minecraft 26.2 and Java 25.
+
 ## Left before merge
 
 - The pull request from `feat/economy-rewrite-1.21.x` into `1.21.x` is a draft until the hand checks
