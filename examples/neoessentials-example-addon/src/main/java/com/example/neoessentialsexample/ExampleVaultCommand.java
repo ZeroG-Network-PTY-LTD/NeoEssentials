@@ -9,6 +9,8 @@ import com.zerog.neoessentials.vault.api.VaultEconomy.EconomyResponse;
 import com.zerog.neoessentials.vault.api.VaultServiceRegistry;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -31,7 +33,7 @@ final class ExampleVaultCommand {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("examplevault")
-            .requires(source -> source.hasPermission(2))
+            .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
             .then(Commands.argument("player", EntityArgument.player())
                 .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0))
                     .executes(ExampleVaultCommand::run))));
@@ -41,7 +43,7 @@ final class ExampleVaultCommand {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = EntityArgument.getPlayer(ctx, "player");
         UUID playerId = player.getUUID();
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         double amount = DoubleArgumentType.getDouble(ctx, "amount");
         double half = amount / 2;
         MinecraftServer server = source.getServer();

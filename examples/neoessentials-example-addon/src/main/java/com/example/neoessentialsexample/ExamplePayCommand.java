@@ -13,6 +13,8 @@ import com.zerog.neoessentials.api.economy.PaymentRequest;
 import com.zerog.neoessentials.api.economy.PaymentResult;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +38,7 @@ final class ExamplePayCommand {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("examplepay")
-            .requires(source -> source.hasPermission(2))
+            .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
             .then(Commands.argument("payer", EntityArgument.player())
                 .then(Commands.argument("payee", EntityArgument.player())
                     .then(Commands.argument("amount", StringArgumentType.word())
@@ -81,8 +83,8 @@ final class ExamplePayCommand {
 
         PaymentResult result = economy.payNow(request);
         if (result instanceof PaymentResult.Completed done) {
-            source.sendSuccess(() -> Component.literal("Paid " + economy.format(amount) + " from " + payer.getGameProfile().getName()
-                + " to " + payee.getGameProfile().getName() + " (fee " + economy.format(fee) + "), transaction #" + done.transaction()), true);
+            source.sendSuccess(() -> Component.literal("Paid " + economy.format(amount) + " from " + payer.getGameProfile().name()
+                + " to " + payee.getGameProfile().name() + " (fee " + economy.format(fee) + "), transaction #" + done.transaction()), true);
             return 1;
         }
         if (result instanceof PaymentResult.Refused refused) {

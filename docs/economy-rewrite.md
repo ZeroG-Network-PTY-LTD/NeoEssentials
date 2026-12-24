@@ -337,8 +337,9 @@ take a fresh copy.
   does with the items is up to the owner: a linked hopper passes them on to whatever is under it,
   so keep the chain inside your own build; the link message says so. Linking a pipe of a network
   (AE2 or Refined Storage storage buses, Mekanism or Pipez networks) opens the shop to everything
-  on that network, including anyone else who joins it. A vanilla hopper that finds no room through the item
-  handler would try the vanilla container next; that path has no side and stays closed.
+  on that network, including anyone else who joins it. On Minecraft 26.1 a vanilla hopper tries the
+  block's vanilla container first, which has no side; that path stays closed for shop storage, so
+  the hopper asks for the item handler and gets the guard's answer.
 - The owner window: the owner's right-click on their own shop sign (not sneaking) opens a chest
   window instead of printing the shop's details. It shows the item with quantity, prices, owner,
   sales, stock and free room, and has buttons for: info in chat (the old details), opening the
@@ -525,6 +526,36 @@ New translation keys are only in `en_us.json`. Other languages show the English 
 Some shop texts now say "storage block" instead of "chest" (`chest_protected`, `chest_taken`,
 `sell_fail_space`, `no_linked_chest`, `info_chest`). A server with its own copy of a language file
 in `neoessentials/languages` keeps its old wording for those until the owner updates the copy.
+
+## Minecraft 26.1.x
+
+This branch carries the same rewrite as 1.21.x. Commands, permissions, messages, files and
+behaviour are the same. Where Minecraft 26.1.2 or NeoForge 26.1.2.76 changed an API, the code was
+adapted the way the rest of 26.1.x already is (the `util/*Compat` helpers). The differences that
+the platform forced:
+
+- Items in other mods' storage: NeoForge 26.1 replaced the item handler (`IItemHandler`,
+  `Capabilities.ItemHandler.BLOCK`) with the transfer API (`ResourceHandler<ItemResource>`,
+  `Capabilities.Item.BLOCK`). The shop guard (`ShopChestGuard`) now answers with a
+  `ResourceHandler`: the same stock-only view, items of the shop's own kind go in, nothing comes
+  out, linked sides get the real handler. The shop's own trades (`ShopStorage`) read the storage
+  through NeoForge's `IItemHandler.of` bridge, so the moves are unchanged.
+- Hoppers: on 26.1 a vanilla hopper looks for the block's vanilla container first and asks for
+  the item handler only when there is none (1.21.1 asks for the item handler first).
+  `HopperContainerGuard` hides the vanilla container of a shop's storage, so the hopper then asks
+  for the item handler and gets the guard. The result is the same as on 1.21.x. Checked live: a
+  hopper under a shop chest took nothing, a hopper above it put in the shop's item and kept the
+  dirt.
+- Breaking blocks: `BlockEvent.BreakEvent` is `BreakBlockEvent` on 26.1. Same meaning; it now
+  also fires on the client, and the shop handlers only act on the server.
+- Smaller renames with no change in behaviour: `ResourceLocation` is `Identifier`, click types
+  are `ContainerInput`, OP level checks go through `PermissionLevelCompat`, the profile cache is
+  `nameToIdCache()`, the hotbar notice uses `sendOverlayMessage`, a sign's contents are put back
+  with `TagValueInput`, and the direction from a storage block to its sign uses
+  `Direction.getApproximateNearest` (the same calculation as 1.21.1's `getNearest`).
+- The example add-on in `examples/neoessentials-example-addon` targets Minecraft 26.1.2, NeoForge
+  26.1.2.76 and Java 25 on this branch.
+- The `clientOwner` run uses its own folder, `run-26.1-clientOwner`, like the other 26.1 runs.
 
 ## Not tested
 

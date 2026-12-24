@@ -56,7 +56,7 @@ final class PaymentListeners {
     /** Before-event: a seller is about to take a listing back. Only looks. */
     static void logAuctionCancel(AuctionEvent.Cancelling event) {
         ExampleAddon.LOGGER.info("[example] auction lot {} is being taken back by {}{}", event.lot().lotId(),
-            event.seller().getGameProfile().getName(), event.toBox() ? " (to the collection box)" : "");
+            event.seller().getGameProfile().name(), event.toBox() ? " (to the collection box)" : "");
     }
 
     /** After-event: /sell took the items and paid. */

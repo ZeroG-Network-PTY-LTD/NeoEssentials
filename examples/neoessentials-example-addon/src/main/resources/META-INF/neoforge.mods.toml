@@ -14,14 +14,14 @@ a crate reward type and an item price source. Does nothing without NeoEssentials
 [[dependencies.neoessentials_example]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "[26.1,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.neoessentials_example]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1,1.21.2)"
+versionRange = "[26.1.0,26.2)"
 ordering = "NONE"
 side = "BOTH"
 
