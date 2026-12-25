@@ -672,7 +672,7 @@ neoessentials.spawnmob.spawn - General mob-spawn gate, only checked when
 # endpoint was a separate spawn-mob code path that bypassed this entirely until fixed.
 
 # /crate - Crate opening, previewing, admin management
-neoessentials.crate.open - Open a crate with a key (default: false)
+neoessentials.crate.open - Open a crate with a key (default: true; a key is still needed, and only admins give keys)
 neoessentials.crate.preview - Preview a crate's possible rewards and their drop rates (default: true, so every player can see the odds)
 neoessentials.crate.admin - Crate administration (create/edit/give keys/reload) (default: false)
 # Pattern: neoessentials.crate.open.<crateId>
