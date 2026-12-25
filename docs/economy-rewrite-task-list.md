@@ -410,8 +410,9 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > Checked again for this list in `NeoEssentials-Dashboard/app/Services/MinecraftApiService.php`.
       > It sends the amount as a PHP float. It allows 0 (`min:0`), which the mod refuses for give
       > and take with a 400; Laravel shows the mod's error text.
-- [ ] A live connection to a test server.
-      > Not done. See B4.
+- [x] A live connection to a test server.
+      > Done 2026-12-25 (B4): a local copy of the Laravel app on 127.0.0.1:8001, SQLite, connected
+      > to the test server's dashboard on 127.0.0.1:25690 with a test API key.
 
 ## A17. Languages, config toggles, permission nodes
 
@@ -678,7 +679,7 @@ in its own `run/` folder.
       > did not open crates).
 
       > Your hand test 2026-12-22 with a second account: pay, sell, shops and /ah all work correctly.
-- [ ] **`/pay` confirmation.** In `bank.json`, set `pay.confirm.byDefault` to `true` and
+- [x] **`/pay` confirmation.** In `bank.json`, set `pay.confirm.byDefault` to `true` and
       `fromAmount` to `50`, then `/neoessentials reload`. As WhiteyHyena:
       - `/pay <you> 10` pays at once (below 50).
       - `/pay <you> 60` only asks: the amount, the fee and what you get, with **[Confirm]** and
@@ -687,6 +688,12 @@ in its own `run/` folder.
       - `/pay <you> 60`, wait longer than `seconds` (30), click Confirm: nothing paid.
       - `/payconfirmtoggle` (turns it off for that player only), `/pay <you> 60`: pays at once.
       Set `byDefault` back to `false` afterwards.
+      > Your hand test 2026-12-25 as WhiteyHyena: the question, Confirm, Cancel and the
+      > `/pay confirm` / `/pay cancel` commands all work.
+- [x] **Crate preview for everyone, no gambling words (#156).** As WhiteyHyena (default group),
+      `/crate preview common` opens and shows "Drop rate: ...%" on each reward.
+      > Your hand test 2026-12-25: works. The test crate still says `"animation": "roulette"`, the
+      > old name, and opens with the scroll animation.
 ## B2. Notepad on the record files
 
 - [x] **Readable records.** Open `run/neoessentials/bank/records/transactions/` (newest day) in
@@ -730,13 +737,18 @@ in its own `run/` folder.
       > Your check 2026-12-22: works correctly.
 ## B4. The Laravel website
 
-- [ ] **Connect to the test server.** Point a local copy of the Laravel app at the test server's
+- [x] **Connect to the test server.** Point a local copy of the Laravel app at the test server's
       dashboard (127.0.0.1:25690 or 25691) with a test API key. Never the live server.
-- [ ] **Balances.** A player's profile shows the same balance as `/balance <player>`.
-- [ ] **Economy stats.** The economy page shows total wealth, top players and the distribution.
+      > Done 2026-12-25 through the setup wizard. On Windows the wizard broke `.env` when it saved
+      > the SQLite path (backslashes); fixed in the Dashboard repo (`WritesEnvFile`).
+- [x] **Balances.** A player's profile shows the same balance as `/balance <player>`.
+      > Your hand test 2026-12-25: matches.
+- [x] **Economy stats.** The economy page shows total wealth, top players and the distribution.
+      > Your hand test 2026-12-25: shown.
 - [ ] **Change a balance.** Give `12.5` from the website. The balance changes, and the website
       says "Balance updated.". Give `0.005`: the website shows the mod's refusal. Give `0`: it
       shows "'amount' must be more than 0", not a crash.
+      > Your hand test 2026-12-25: giving `12.5` works. `0.005` and `0` not tried yet.
 
 ## B5. MySQL with a throwaway database
 
