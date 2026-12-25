@@ -55,10 +55,12 @@ public final class CrateCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         if (!ConfigManager.isCratesModuleEnabled()) return;
         dispatcher.register(Commands.literal("crate")
-            .requires(allowed(OPEN))
+            // Anyone with a crate permission sees /crate; each part checks its own node below, so a
+            // player with preview but not open can still use /crate preview (#156).
+            .requires(anyOf(OPEN, PREVIEW, ADMIN))
             .executes(ctx -> list(ctx.getSource()))
             .then(Commands.literal("list").executes(ctx -> list(ctx.getSource())))
-            .then(Commands.literal("open").then(crateArg().executes(ctx -> open(ctx.getSource(), crateName(ctx)))))
+            .then(Commands.literal("open").requires(allowed(OPEN)).then(crateArg().executes(ctx -> open(ctx.getSource(), crateName(ctx)))))
             .then(Commands.literal("preview").requires(allowed(PREVIEW)).then(crateArg().executes(ctx -> preview(ctx.getSource(), crateName(ctx)))))
             .then(Commands.literal("keys")
                 .executes(ctx -> keys(ctx.getSource(), null))
@@ -104,6 +106,14 @@ public final class CrateCommands {
 
     private static Predicate<CommandSourceStack> allowed(String node) {
         return source -> source.getPlayer() == null || PermissionAPI.hasPermission(source.getPlayer().getUUID(), node);
+    }
+
+    private static Predicate<CommandSourceStack> anyOf(String... nodes) {
+        return source -> {
+            if (source.getPlayer() == null) return true;
+            for (String node : nodes) if (PermissionAPI.hasPermission(source.getPlayer().getUUID(), node)) return true;
+            return false;
+        };
     }
 
     /** Who did it, for the journal: a player's UUID, else the source's name such as "Server". */
