@@ -178,10 +178,10 @@ a block whose crate no longer exists.
 
 | Command | Permission | Description |
 |---|---|---|
-| `/crate list` | `neoessentials.crate.open` | List defined crates |
-| `/crate open <crate>` | `neoessentials.crate.open` | Open virtually (consumes a virtual key) |
+| `/crate list` | any crate permission | List defined crates |
+| `/crate open <crate>` | `neoessentials.crate.open` (every player by default) | Open virtually (consumes a virtual key) |
 | `/crate preview <crate>` | `neoessentials.crate.preview` (every player by default) | Show the rewards and each one's drop rate, no key cost |
-| `/crate keys [player]` | `neoessentials.crate.open` | Show key balances |
+| `/crate keys [player]` | any crate permission | Show key balances |
 | `/crate key give\|take <player> <crate> <amount>` | `neoessentials.crate.admin` | Adjust a player's virtual key balance |
 | `/crate key giveitem <player> <crate> <amount>` | `neoessentials.crate.admin` | Give real, tradeable physical key item(s) |
 | `/crate admin create <id> <displayName>` | `neoessentials.crate.admin` | Define a new crate |
@@ -196,8 +196,9 @@ a block whose crate no longer exists.
 
 ### Restricting specific crates to specific ranks
 
-A key alone is normally enough to open any crate. `neoessentials.crate.open` doesn't
-distinguish *which* crate. To additionally gate individual crates (e.g. keep a "legendary"
+A key alone is normally enough to open any crate: `neoessentials.crate.open` is granted to every
+player by default, and keys only come from admins. Deny it with `-neoessentials.crate.open` to
+stop a group opening crates at all. It doesn't distinguish *which* crate. To additionally gate individual crates (e.g. keep a "legendary"
 crate VIP-only even if a lower rank somehow gets a key for it), set
 `crateSettings.permission-based-crate-open: true` in `config.json`, then grant
 `neoessentials.crate.open.<crateId>` per rank (e.g. `neoessentials.crate.open.legendary`).
