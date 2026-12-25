@@ -696,8 +696,8 @@ in its own `run/` folder.
       > old name, and opens with the scroll animation.
       > The same test found that `/crate` itself was closed to default players (it needed
       > `crate.open`, off by default). Fixed in `d8248e669`: `/crate` opens for any crate
-      > permission and `crate.open` is on by default. Your retest after a restart: works, and
-      > `/crate key` and `/crate admin` stay refused. Vanish was granted to `guest` in the test
+      > permission and `crate.open` is on by default. Your retest after a restart: works.
+      > `/crate key` and `/crate admin` (admin only) were not retested by hand. Vanish was granted to `guest` in the test
       > server's own permissions.json (left from an earlier test, not the shipped file); removed.
 ## B2. Notepad on the record files
 
