@@ -186,7 +186,7 @@ class CrateImportTest {
         Map<String, CrateDefinition> crates = CrateDefinition.all(root, problems);
         assertEquals(List.of(), problems);
         CrateDefinition common = crates.get("common");
-        assertEquals(CrateDefinition.Animation.ROULETTE, common.animation());
+        assertEquals(CrateDefinition.Animation.SCROLL, common.animation());
         assertEquals(List.of("diamonds", "iron", "emerald_block"), common.rewards().stream().map(CrateDefinition.Reward::id).toList());
         assertEquals(5 * 100.0 / 85, common.chance(common.rewards().get(2)), 1e-9);
         assertTrue(common.rewards().get(2).broadcastRare());

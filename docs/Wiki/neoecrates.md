@@ -81,12 +81,12 @@ commands are convenience helpers on top, not a full editor.
     // "chatDisplayName": "&7Common Crate",     // optional, see Display names above
     // "crateKeyDisplayName": "&7Common Key",   // optional, see Display names above
     "block": "minecraft:chest",          // cosmetic only
-    "animation": "roulette",              // "roulette" | "sequential" | "instant"
+    "animation": "scroll",                // "scroll" | "sequential" | "instant"
     "keyItem": { "item": "minecraft:tripwire_hook", "count": 1 },
     "rewards": [
       { "id": "diamonds", "weight": 30, "item": { "item": "minecraft:diamond", "count": 3 } },
       { "id": "emerald_block", "weight": 5, "item": { "item": "minecraft:emerald_block", "count": 1 },
-        "broadcastRare": true, "broadcastMessage": "&6{player} won an Emerald Block!",
+        "broadcastRare": true, "broadcastMessage": "&6{player} received an Emerald Block!",
         "commands": ["give {player} minecraft:emerald 5"] }
     ]
   }
@@ -99,31 +99,47 @@ commands are convenience helpers on top, not a full editor.
 | `chatDisplayName` | string | falls back to `displayName` | Plain name used in chat messages |
 | `crateKeyDisplayName` | string | `"&6" + displayName + " Key"` | Name of the physical key item |
 | `block` | string | `minecraft:chest` | Block ID used for the look of physical crate blocks. Cosmetic only. |
-| `animation` | string | `sequential` | Opening animation: `roulette`, `sequential`, or `instant` |
+| `animation` | string | `sequential` | Opening animation: `scroll`, `sequential`, or `instant` (`roulette` is the old name for `scroll`) |
 | `keyItem` | item | (none) | The physical key item (`item`, `count`, optional `components`). Set in game with `/crate admin setkey`. |
 | `rewards` | list | empty | The reward pool. Each entry is described below. |
 | `rewards[].id` | string | from its position (`reward1`, `reward2`, ...) | Reward ID, used in logs and by `/crate admin addreward` |
-| `rewards[].weight` | number | `1.0` | Relative chance. Doesn't need to add up to 100. |
-| `rewards[].money` | number | (none) | Money paid through the bank when this reward is won. An amount that rounds to less than the currency's smallest unit is not paid, and the player is told. Money the bank refuses is owed and paid at the next join. |
+| `rewards[].weight` | number | `1.0` | Relative weight. Doesn't need to add up to 100. A weight of 0 is never drawn and is not shown in the preview. |
+| `rewards[].money` | number | (none) | Money paid through the bank when this reward is drawn. An amount that rounds to less than the currency's smallest unit is not paid, and the player is told. Money the bank refuses is owed and paid at the next join. |
 | `rewards[].item` | item | (none) | The item given to the winner, with full data (`item`, `count`, `components`) |
-| `rewards[].commands` | list of strings | empty | Commands run when this reward is won. They run from the server console, and `{player}` is replaced with the winner's name. A leading `/` is optional. |
-| `rewards[].broadcastRare` | boolean | `false` | Announce server-wide when this reward is won |
-| `rewards[].broadcastMessage` | string | `"&6{player} &7won a rare reward from &6<crate>&7!"` | Message for the broadcast. `{player}` is replaced with the winner's name. |
+| `rewards[].commands` | list of strings | empty | Commands run when this reward is drawn. They run from the server console, and `{player}` is replaced with the player's name. A leading `/` is optional. |
+| `rewards[].broadcastRare` | boolean | `false` | Announce server-wide when this reward is drawn |
+| `rewards[].broadcastMessage` | string | `"&6{player} &7received a rare reward from &6<crate>&7!"` | Message for the broadcast. `{player}` is replaced with the player's name. |
 
 Reward items support full item data (enchantments, custom names, etc., the same `{item, count, components}`
-serialization used by kits). `broadcastRare` announces server-wide when that specific reward is won.
+serialization used by kits). `broadcastRare` announces server-wide when that specific reward is drawn.
 
 Per-crate permission gating is switched on in `config.json` (`crateSettings.permission-based-crate-open`,
 default `false`). See [Restricting specific crates to specific ranks](#restricting-specific-crates-to-specific-ranks) below.
 
 ---
 
+## Odds and wording
+
+- Every player can see each reward's drop rate, in `/crate preview` or by left-clicking a crate
+  block. `neoessentials.crate.preview` is granted to everyone by default; deny it with
+  `-neoessentials.crate.preview` only if you have a reason to. Rates are shown with two
+  decimals, and very rare rewards show as `<0.01%`, never `0.00%`. Rewards with weight 0 can
+  never be drawn and are not shown.
+- Messages say a player "received" a reward, not "won" it. Keep your own crate names, reward
+  names and broadcast messages free of gambling words such as loot box, jackpot, casino,
+  roulette or bet. Mojang's Marketplace rules (MCR-200) ban them in titles and descriptions.
+- The mod never sells keys. If your server sells keys or in-game money for real money (for
+  example through a web store that runs `/crate key give`), Mojang's usage guidelines and your
+  local laws on paid random rewards apply to you.
+
+---
+
 ## Opening animations
 
-- **`roulette`**: a CS:GO-style horizontal strip scrolls and slows down until it lands on the
-  winning reward.
+- **`scroll`**: a horizontal strip of rewards scrolls and slows down until it stops on the
+  reward. The old name `roulette` still works and means `scroll`.
 - **`sequential`**: a handful of slots flicker random rewards a few times before settling.
-  Lighter than roulette.
+  Lighter than scroll.
 - **`instant`**: no animation. The reward is granted and announced immediately.
 
 The reward is always resolved **before** the animation starts. The animation only reveals an
@@ -164,7 +180,7 @@ a block whose crate no longer exists.
 |---|---|---|
 | `/crate list` | `neoessentials.crate.open` | List defined crates |
 | `/crate open <crate>` | `neoessentials.crate.open` | Open virtually (consumes a virtual key) |
-| `/crate preview <crate>` | `neoessentials.crate.preview` | Show the reward pool + odds, no key cost |
+| `/crate preview <crate>` | `neoessentials.crate.preview` (every player by default) | Show the rewards and each one's drop rate, no key cost |
 | `/crate keys [player]` | `neoessentials.crate.open` | Show key balances |
 | `/crate key give\|take <player> <crate> <amount>` | `neoessentials.crate.admin` | Adjust a player's virtual key balance |
 | `/crate key giveitem <player> <crate> <amount>` | `neoessentials.crate.admin` | Give real, tradeable physical key item(s) |
@@ -174,7 +190,7 @@ a block whose crate no longer exists.
 | `/crate admin setkey <crate>` | `neoessentials.crate.admin` | Set the crate's key item to your held item |
 | `/crate admin setchatname <crate> <name>` | `neoessentials.crate.admin` | Set the plain chat-message display name |
 | `/crate admin setkeyname <crate> <name>` | `neoessentials.crate.admin` | Set the key item's display name |
-| `/crate admin setanimation <crate> <type>` | `neoessentials.crate.admin` | `roulette`\|`sequential`\|`instant` |
+| `/crate admin setanimation <crate> <type>` | `neoessentials.crate.admin` | `scroll`\|`sequential`\|`instant` |
 | `/crate admin setblock <crate>` / `removeblock` | `neoessentials.crate.admin` | Physical block placement (see above) |
 | `/crate admin reload` | `neoessentials.crate.admin` | Reload `crates.json`. `/neoe reload` reloads it too. |
 
