@@ -41,14 +41,18 @@ class PayTogglesTest {
 
     @Test void theServerDefaultAppliesUntilAPlayerChooses() throws Exception {
         JsonFileDataStore store = new JsonFileDataStore(dir.toFile());
+        Saves saves = new Saves(store);
         try {
-            PayToggles toggles = new PayToggles(new Saves(store), true, true);
+            PayToggles toggles = new PayToggles(saves, true, true);
             assertTrue(toggles.confirms(ALICE), "bank.json turned it on for everyone");
             toggles.setConfirms(ALICE, false);
             assertFalse(toggles.confirms(ALICE), "a player's own choice wins");
             toggles.confirmDefaultTo(false);
             assertFalse(toggles.confirms(BOB), "a /neoessentials reload of bank.json takes effect");
         } finally {
+            // Finish the background write before the temporary folder is deleted (Windows keeps open files locked).
+            saves.sync();
+            saves.close();
             store.close();
         }
     }
