@@ -394,7 +394,7 @@ public final class Crates {
         SaveNow.player(player);
         if (reward.broadcastRare()) {
             String template = !reward.broadcastMessage().isEmpty() ? reward.broadcastMessage()
-                : "&6{player} &7won a rare reward from &6" + chatName(p.crate()) + "&7!";
+                : "&6{player} &7received a rare reward from &6" + chatName(p.crate()) + "&7!";
             Component message = RichTextFormatter.processTablistText(template.replace("{player}", name));
             for (ServerPlayer other : server.getPlayerList().getPlayers()) other.sendSystemMessage(message);
         }

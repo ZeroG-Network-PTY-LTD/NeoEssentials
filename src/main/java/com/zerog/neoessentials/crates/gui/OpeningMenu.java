@@ -48,7 +48,7 @@ public final class OpeningMenu extends CrateScreen {
         this.pending = pending;
         this.crates = crates;
         this.won = RewardIcons.icon(Reward.fromJson(pending.reward(), pending.rewardId()), viewer.level().registryAccess());
-        if (crate.animation() == CrateDefinition.Animation.ROULETTE) {
+        if (crate.animation() == CrateDefinition.Animation.SCROLL) {
             for (int i = 0; i < REEL_LENGTH; i++) reel.add(i == TARGET ? won : randomIcon());
         }
     }
@@ -78,7 +78,7 @@ public final class OpeningMenu extends CrateScreen {
                 broadcastChanges();
                 if (step >= FLICKERS) end();
             }
-            case ROULETTE -> {
+            case SCROLL -> {
                 if (ticks < nextStep) return;
                 for (int i = 0; i < 9; i++) {
                     int at = step - 4 + i;

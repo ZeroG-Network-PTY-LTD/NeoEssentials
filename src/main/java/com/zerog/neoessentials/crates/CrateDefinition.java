@@ -23,20 +23,22 @@ import java.util.random.RandomGenerator;
 public record CrateDefinition(String id, String displayName, String chatDisplayName, String crateKeyDisplayName, String block,
                               Animation animation, JsonObject keyItem, List<Reward> rewards, JsonObject json) {
 
-    /** How the opening screen reveals the reward. It never changes which reward is won. */
+    /** How the opening screen reveals the reward. It never changes which reward is drawn. */
     public enum Animation {
-        /** A strip of rewards that scrolls and slows down onto the won one. */
-        ROULETTE,
+        /** A strip of rewards that scrolls and slows down onto the drawn one. Was called "roulette" (#156). */
+        SCROLL,
         /** A few quick flickers before settling. */
         SEQUENTIAL,
         /** No animation. */
         INSTANT;
 
-        /** Unknown or missing values mean {@code SEQUENTIAL}, as before. */
+        /** Unknown or missing values mean {@code SEQUENTIAL}, as before. The old name "roulette" means {@link #SCROLL}. */
         public static Animation parse(String value) {
             if (value == null) return SEQUENTIAL;
+            String name = value.trim().toUpperCase(Locale.ROOT);
+            if (name.equals("ROULETTE")) return SCROLL;
             try {
-                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+                return valueOf(name);
             } catch (IllegalArgumentException e) {
                 return SEQUENTIAL;
             }
@@ -175,10 +177,20 @@ public record CrateDefinition(String id, String displayName, String chatDisplayN
         return last;
     }
 
-    /** A reward's chance in percent, for the preview. */
+    /** A reward's drop rate in percent, for the preview. */
     public double chance(Reward reward) {
         double total = 0;
         for (Reward r : rewards) if (r.weight() > 0) total += r.weight();
         return total <= 0 || reward.weight() <= 0 ? 0 : reward.weight() * 100 / total;
+    }
+
+    /** The rewards the preview shows: only those that can be drawn, so nothing is shown that nobody can get (#156). */
+    public List<Reward> drawable() { return rewards.stream().filter(r -> r.weight() > 0).toList(); }
+
+    /** A drop rate as the preview shows it: two decimals, and "<0.01" instead of "0.00" for very rare rewards (#156). */
+    public static String rate(double percent) {
+        if (percent <= 0) return "0";
+        if (percent < 0.005) return "<0.01";
+        return String.format(Locale.ROOT, "%.2f", percent);
     }
 }
