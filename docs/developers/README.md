@@ -17,7 +17,7 @@ Every class also has Javadoc. It ships as `neoessentials-api-1.0.0-javadoc.jar`.
 
 ## What you can build
 
-- **Pay players and charge them.** Quest rewards, fees, a lottery, a bounty. Every payment is
+- **Pay players and charge them.** Quest rewards, fees, a bounty. Every payment is
   recorded in the bank's records with your own reason, such as `mymod:quest.reward`.
 - **Make several moves at once.** A price with tax, a split between two players. All moves happen,
   or none does.

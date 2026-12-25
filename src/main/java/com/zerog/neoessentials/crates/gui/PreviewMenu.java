@@ -18,9 +18,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.List;
-import java.util.Locale;
 
-/** The rewards of a crate and their chances, 45 to a page. Costs nothing and gives nothing. */
+/**
+ * The rewards of a crate and their drop rates, 45 to a page. Costs nothing and gives nothing.
+ * Rewards that can never be drawn (weight 0) are left out (#156).
+ */
 public final class PreviewMenu extends CrateScreen {
     private static final int PAGE = 45;
 
@@ -38,17 +40,18 @@ public final class PreviewMenu extends CrateScreen {
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new PreviewMenu(id, player, crate), title));
     }
 
-    private int pages() { return Math.max(1, (crate.rewards().size() + PAGE - 1) / PAGE); }
+    private int pages() { return Math.max(1, (crate.drawable().size() + PAGE - 1) / PAGE); }
 
     private void draw() {
-        List<Reward> rewards = crate.rewards();
+        List<Reward> rewards = crate.drawable();
         for (int i = 0; i < 54; i++) display.forceSetItem(i, ItemStack.EMPTY);
         for (int i = 0; i < PAGE && page * PAGE + i < rewards.size(); i++) {
             Reward r = rewards.get(page * PAGE + i);
             ItemStack icon = RewardIcons.icon(r, viewer.level().getServer().registryAccess());
             if (icon.isEmpty()) continue;
             icon.set(DataComponents.LORE, new ItemLore(List.of(
-                Component.literal(String.format(Locale.ROOT, "%.2f%% chance", crate.chance(r))).withStyle(ChatFormatting.GRAY))));
+                Component.literal(MessageUtil.localize("commands.neoessentials.crate.gui.drop_rate", CrateDefinition.rate(crate.chance(r))))
+                    .withStyle(ChatFormatting.GRAY))));
             display.forceSetItem(i, icon);
         }
         ItemStack filler = button(Items.STAINED_GLASS_PANE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY), Component.literal(" "));
