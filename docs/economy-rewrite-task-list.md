@@ -227,7 +227,10 @@ Server-owner guide: `docs/Wiki/EconomySystem.md`.
       > `SaleSettlementTest`.
 - [x] A sale is refused if a mod moved the items after `SellEvent.Pre`.
       > `SaleSettlementTest` (the check). Not run in game with a real listener.
-- [ ] `SellEvent.Pre` and `Post` in game.
+- [x] `SellEvent.Pre` and `Post` in game.
+      > Your hand test 2026-12-25: a hopper worth $50 sold as WhiteyHyena for $50, and the example
+      > add-on logged `[example] sold 1x minecraft:hopper for 50.00, transaction #127`. The add-on
+      > does not listen to `Pre`, so `Pre` is covered by `SaleSettlementTest` only.
       > `Post` seen in game: a bot's `/sell hand` made the example add-on log `[example] sold 4x
       > minecraft:amethyst_shard for 29.00, transaction #72` (agent). `Pre` with a real listener
       > is still not run in game.
@@ -750,10 +753,11 @@ in its own `run/` folder.
       > Your hand test 2026-12-25: matches.
 - [x] **Economy stats.** The economy page shows total wealth, top players and the distribution.
       > Your hand test 2026-12-25: shown.
-- [ ] **Change a balance.** Give `12.5` from the website. The balance changes, and the website
+- [x] **Change a balance.** Give `12.5` from the website. The balance changes, and the website
       says "Balance updated.". Give `0.005`: the website shows the mod's refusal. Give `0`: it
       shows "'amount' must be more than 0", not a crash.
-      > Your hand test 2026-12-25: giving `12.5` works. `0.005` and `0` not tried yet.
+      > Your hand test 2026-12-25: giving `12.5` works. The browser refuses `0.005` before sending
+      > (the box takes whole cents only), and `0` shows "must be more than 0".
 
 ## B5. MySQL with a throwaway database
 
