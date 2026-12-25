@@ -47,6 +47,7 @@ Compatibility: **Minecraft 1.21.1 – 1.21.11 (`1.21.x`) · Minecraft 26.1–26.
 - **2026-12-22** ([`27f26461c`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/27f26461c)): Linked blocks: a hopper, dropper or pipe that a shop's owner places against the shop's storage after making the shop can be linked by sneak-right-clicking it with empty hands, with `/chestshop link`, or from the owner window. A linked block may take items out, for example to feed your sorting system. Other players can't link, break or open a linked block, or build hoppers, pipes or rails against it.
 
 ### Changed
+- **2026-12-24** ([`1df6073e5`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/1df6073e5)): Crates no longer use gambling words, following Mojang's Marketplace rule MCR-200 (#156). The `roulette` animation is now called `scroll` (configs that say `roulette` keep working), the preview shows "Drop rate: 2.50%" instead of "2.50% chance", and messages say a player "received" a reward instead of "won" it. Every player can now open the preview and see the drop rates (`neoessentials.crate.preview` is on by default). Rewards that can never be drawn (weight 0) are no longer shown, and very rare rewards show as "<0.01%" instead of "0.00%". `crates.json` and the wiki have a note for owners about crate names and selling keys for real money.
 - **2026-12-22** ([`3bf6727b3`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/3bf6727b3)): Reading a balance never opens an account. Accounts open when a player first joins or receives money. `/pay` to a player who has no account yet is refused.
 - **2026-12-22** ([`3bf6727b3`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/3bf6727b3)): Going above a player's maximum balance is refused instead of cut off. Amounts with more decimals than the currency has are refused, never rounded. Kit costs are charged exactly, decimals included.
 - **2026-12-22** ([`3bf6727b3`](https://github.com/ZeroG-Network-PTY-LTD/NeoEssentials/commit/3bf6727b3)): Inactive accounts are paid back to the server and left at 0 instead of deleted, so a returning player does not get the starting balance again. Each closing is a normal transaction that `/bank undo` can reverse.
@@ -291,7 +292,7 @@ Compatibility: **Minecraft 1.21.1 – 1.21.11 (`1.21.x`) · Minecraft 26.1–26.
 - **Crates system** — weighted reward-pool crates opened with a key (a virtual per-player
   balance, not just an item, so a duplicated key item alone can never grant an extra open),
   either virtually (`/crate open`) or by right-clicking a physical crate block placed in the
-  world. Three opening animations (a CS:GO-style spinning-roulette reveal, a lighter sequential
+  world. Three opening animations (a scrolling reveal, a lighter sequential
   flicker, or instant), full reward items (enchantments/custom names/etc., same serialization
   `kits.json` already uses), rare-reward server broadcasts, a no-cost `/crate preview` odds
   viewer, and admin commands to define crates/rewards/key items/animation/physical blocks
